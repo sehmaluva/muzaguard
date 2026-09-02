@@ -3,14 +3,15 @@
 Django + Django REST Framework + **GeoDjango (PostGIS)** API for Muzaguard.
 
 > ⚠️ **Scaffold step.** The project/configuration exists, GeoDjango is wired up,
-> and the placeholder domain apps are registered- but **no models, APIs,
-> business logic, ML, authentication, or flood detection are implemented yet.**
+> and dashboard authentication is implemented- but the domain apps still have no
+> business logic, ML, or flood detection implemented yet.
 
 ## Stack
 
 - Python **3.12**
 - Django (5.1.x)
 - Django REST Framework
+- `djangorestframework-simplejwt` for dashboard JWT authentication
 - `django.contrib.gis` (**GeoDjango**) for spatial queries (proximity, distance
   ranking against flood zones)
 - PostgreSQL + **PostGIS** (local or Neon-hosted)
@@ -83,6 +84,10 @@ cp .env.neon.example .env
 
 Then edit `.env` and fill in real credentials / secret key.
 
+The local example uses your installed PostgreSQL/PostGIS service over the Unix
+socket (`DATABASE_URL=postgis:///muzaguard`), not Docker. Use it when the local
+database authenticates through your OS user.
+
 ### Run
 
 ```bash
@@ -91,6 +96,41 @@ python manage.py runserver
 ```
 
 Admin: <http://localhost:8000/admin/>
+
+---
+
+## Dashboard authentication
+
+The React dashboard authenticates with JWT access and refresh tokens:
+
+- `POST /api/auth/login/` with `username` and `password` returns `access` and
+  `refresh` tokens.
+- `POST /api/auth/refresh/` with a `refresh` token returns a new access token.
+- `POST /api/auth/logout/` with a `refresh` token blacklists that refresh
+  token. No access token is required, so logout still works once the access
+  token has expired.
+- `GET /api/auth/me/` with a bearer access token returns the logged-in user,
+  profile, and role.
+
+Dashboard accounts use Django's built-in `User` model plus a `core.Profile`
+role:
+
+- `admin`: full dashboard access.
+- `rescue_coordinator`: sensor, alert, and rescue triage access; can update
+  rescue report status when those APIs are implemented.
+- `viewer`: read-only dashboard access for supervisors or examiners.
+
+JWT lifetimes default to 30 minutes for access tokens and 7 days for refresh
+tokens. Set `JWT_SIGNING_KEY` in the environment for real deployments; the dev
+fallback uses `DJANGO_SECRET_KEY`.
+
+Create or refresh local demo users after migrations:
+
+```bash
+python manage.py create_demo_users
+```
+
+The command prints the demo usernames and passwords to the console.
 
 ---
 

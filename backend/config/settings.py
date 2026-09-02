@@ -1,9 +1,10 @@
 """
 Django settings for the Muzaguard backend.
 
-Configuration is intentionally lean for the scaffold step: it wires up
-GeoDjango (PostGIS), Django REST Framework, and CORS, and registers the
-placeholder domain apps- but implements no models, APIs, or business logic.
+Configuration is intentionally lean: it wires up GeoDjango (PostGIS), Django
+REST Framework, JWT dashboard authentication (``core``), and CORS, and
+registers the placeholder domain apps- which still implement no models, APIs,
+or business logic of their own.
 
 The database is configured entirely from the ``DATABASE_URL`` environment
 variable (parsed by ``dj-database-url``), so the same codebase can point at a
@@ -11,9 +12,11 @@ local PostGIS instance or a Neon-hosted PostGIS instance simply by swapping the
 active ``.env`` file. See ``backend/README.md``.
 """
 
+from datetime import timedelta
 from pathlib import Path
 
 import dj_database_url
+from django.core.exceptions import ImproperlyConfigured
 from dotenv import load_dotenv
 import os
 
@@ -50,6 +53,13 @@ DEBUG = env_bool("DJANGO_DEBUG", True)
 
 ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
 
+JWT_SIGNING_KEY = os.environ.get("JWT_SIGNING_KEY")
+if not JWT_SIGNING_KEY:
+    if DEBUG:
+        JWT_SIGNING_KEY = SECRET_KEY
+    else:
+        raise ImproperlyConfigured("JWT_SIGNING_KEY must be set when DEBUG is false.")
+
 
 # ---------------------------------------------------------------------------
 # Applications
@@ -67,11 +77,13 @@ DJANGO_APPS = [
 
 THIRD_PARTY_APPS = [
     "rest_framework",
+    "rest_framework_simplejwt.token_blacklist",
     "corsheaders",
 ]
 
 # Placeholder domain apps (no functionality implemented yet).
 LOCAL_APPS = [
+    "core.apps.CoreConfig",
     "sensors",
     "monitoring",
     "forecasting",
@@ -173,10 +185,24 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # Django REST Framework (minimal- expanded in later steps)
 # ---------------------------------------------------------------------------
 REST_FRAMEWORK = {
+    "DEFAULT_AUTHENTICATION_CLASSES": [
+        "rest_framework_simplejwt.authentication.JWTAuthentication",
+    ],
     "DEFAULT_RENDERER_CLASSES": [
         "rest_framework.renderers.JSONRenderer",
         "rest_framework.renderers.BrowsableAPIRenderer",
     ],
+}
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(
+        minutes=int(os.environ.get("JWT_ACCESS_TOKEN_MINUTES", "30"))
+    ),
+    "REFRESH_TOKEN_LIFETIME": timedelta(
+        days=int(os.environ.get("JWT_REFRESH_TOKEN_DAYS", "7"))
+    ),
+    "SIGNING_KEY": JWT_SIGNING_KEY,
+    "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
 
