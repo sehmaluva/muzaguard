@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
 
-class UncertaintyConfig(AppConfig):
+class SimulationConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
-    name = "uncertainty"
+    name = "apps.simulation"

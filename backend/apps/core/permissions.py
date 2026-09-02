@@ -1,7 +1,7 @@
 from django.core.exceptions import ObjectDoesNotExist
 from rest_framework.permissions import BasePermission
 
-from backend.apps.core.models import Profile
+from apps.core.models import Profile
 
 ROLE_RANKS = {
     Profile.ROLE_VIEWER: 1,

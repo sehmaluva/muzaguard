@@ -6,8 +6,8 @@ from rest_framework import status
 from rest_framework.test import APIRequestFactory, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
-from backend.apps.core.models import Profile
-from backend.apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
+from apps.core.models import Profile
+from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
 
 
 class AuthAPITests(APITestCase):

@@ -1,6 +1,6 @@
 from django.urls import path
 
-from backend.apps.core.views import LoginView, LogoutView, MeView, RefreshView
+from apps.core.views import LoginView, LogoutView, MeView, RefreshView
 
 app_name = "core"
 

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from backend.apps.core.models import Profile
+from apps.core.models import Profile
 
 
 @admin.register(Profile)

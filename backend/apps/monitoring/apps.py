@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
 
-class AlertsConfig(AppConfig):
+class MonitoringConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
-    name = "alerts"
+    name = "apps.monitoring"

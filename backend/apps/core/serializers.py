@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from backend.apps.core.models import Profile
+from apps.core.models import Profile
 
 
 class ProfileSerializer(serializers.ModelSerializer):

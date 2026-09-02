@@ -83,15 +83,15 @@ THIRD_PARTY_APPS = [
 
 # Placeholder domain apps (no functionality implemented yet).
 LOCAL_APPS = [
-    "core.apps.CoreConfig",
-    "sensors",
-    "monitoring",
-    "forecasting",
-    "uncertainty",
-    "alerts",
-    "rescue",
-    "simulation",
-    "analytics",
+    "apps.core",
+    "apps.sensors",
+    "apps.monitoring",
+    "apps.forecasting",
+    "apps.uncertainty",
+    "apps.alerts",
+    "apps.rescue",
+    "apps.simulation",
+    "apps.analytics",
 ]
 
 INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS

@@ -1,6 +1,6 @@
 from django.apps import AppConfig
 
 
-class MonitoringConfig(AppConfig):
+class UncertaintyConfig(AppConfig):
     default_auto_field = "django.db.models.BigAutoField"
-    name = "monitoring"
+    name = "apps.uncertainty"
