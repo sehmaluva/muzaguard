@@ -1,0 +1,77 @@
+# ─────────────────────────────────────────────────────────────
+# Muzaguard- local development stack
+#
+# This compose file is for LOCAL DEVELOPMENT CONVENIENCE ONLY.
+#
+# NOTE: production/demo deployments may instead point the backend at a
+# Neon-hosted PostGIS database via the DATABASE_URL environment variable,
+# bypassing the local `postgis` service entirely. In that case only the
+# `backend`, `frontend`, and (optionally) `redis` services are needed.
+#
+# This is an initial skeleton: services are intentionally minimal so they
+# can be fleshed out incrementally in later steps. Do not treat this as a
+# production deployment configuration.
+# ─────────────────────────────────────────────────────────────
+
+services:
+  # ---- PostGIS (GeoDjango requires the PostGIS extension) ----
+  # Uses postgis/postgis (NOT plain postgres) so the `postgis` extension
+  # is available for GeoDjango spatial queries.
+  postgis:
+    image: postgis/postgis:16-3.4
+    environment:
+      POSTGRES_DB: muzaguard
+      POSTGRES_USER: muzaguard
+      POSTGRES_PASSWORD: muzaguard
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgis_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U muzaguard -d muzaguard"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---- Redis (cache / channels / task queue- future use) ----
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  # ---- Backend (Django + DRF + GeoDjango) ----
+  # Placeholder: build/command to be added in a later step.
+  backend:
+    build: ./backend
+    env_file:
+      - ./backend/.env
+    environment:
+      # When using local PostGIS, point at the `postgis` service by name.
+      DATABASE_URL: postgis://muzaguard:muzaguard@postgis:5432/muzaguard
+      REDIS_URL: redis://redis:6379/0
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgis:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    # command: python manage.py runserver 0.0.0.0:8000   # enabled in a later step
+
+  # ---- Frontend (React + TypeScript + Vite) ----
+  # Placeholder: build/command to be added in a later step.
+  frontend:
+    build: ./frontend
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000/api
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+    # command: npm run dev -- --host 0.0.0.0                # enabled in a later step
+
+volumes:
+  postgis_data:
+  redis_data:

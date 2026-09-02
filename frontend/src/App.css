@@ -1,0 +1,11 @@
+.app-shell {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 4rem 2rem;
+  text-align: center;
+}
+
+.app-hint {
+  opacity: 0.6;
+  font-size: 0.9rem;
+}

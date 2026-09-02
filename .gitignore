@@ -1,0 +1,140 @@
+# ─────────────────────────────────────────────────────────────
+# Muzaguard- root .gitignore
+# ─────────────────────────────────────────────────────────────
+
+# ---- Secrets / environment ----
+.env
+.env.*
+!.env.example
+!.env.*.example
+*.pem
+*.key
+
+# ---- Python ----
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.nox/
+
+# ---- Virtual environments ----
+.venv/
+venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# ---- Django ----
+*.log
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+/backend/static/
+
+# ---- Node / React / Vite ----
+node_modules/
+.pnp
+.pnp.js
+.npm
+.yarn-integrity
+.eslintcache
+dist/
+dist-ssr/
+*.local
+.vite/
+frontend/build/
+coverage/
+
+# ---- ML model artifacts ----
+*.h5
+*.hdf5
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.pb
+*.tflite
+*.joblib
+*.pkl
+*.pickle
+*.npy
+*.npz
+mlruns/
+wandb/
+checkpoints/
+ml/models/*.bin
+
+# ---- Generated / large datasets ----
+data/raw/*
+data/processed/*
+data/synthetic/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+!data/synthetic/.gitkeep
+experiments/results/*
+!experiments/results/.gitkeep
+aerial/imagery/*
+!aerial/imagery/.gitkeep
+*.csv
+*.parquet
+*.tif
+*.tiff
+*.geotiff
+
+# ---- IoT / PlatformIO (ESP32) ----
+iot/esp32/.pio/
+iot/esp32/.pioenvs/
+iot/esp32/.piolibdeps/
+
+# ---- IDE / editors ----
+.idea/
+.vscode/
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+*.sublime-project
+*.sublime-workspace
+
+# ---- OS ----
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+desktop.ini
+
+# ---- Docker ----
+*.pid
+
+# ---- Temporary scaffold helpers ----
+backend/_bootstrap.sh
+frontend/_bootstrap.sh

@@ -1,0 +1,202 @@
+"""
+Django settings for the Muzaguard backend.
+
+Configuration is intentionally lean for the scaffold step: it wires up
+GeoDjango (PostGIS), Django REST Framework, and CORS, and registers the
+placeholder domain apps- but implements no models, APIs, or business logic.
+
+The database is configured entirely from the ``DATABASE_URL`` environment
+variable (parsed by ``dj-database-url``), so the same codebase can point at a
+local PostGIS instance or a Neon-hosted PostGIS instance simply by swapping the
+active ``.env`` file. See ``backend/README.md``.
+"""
+
+from pathlib import Path
+
+import dj_database_url
+from dotenv import load_dotenv
+import os
+
+# ---------------------------------------------------------------------------
+# Paths & environment
+# ---------------------------------------------------------------------------
+BASE_DIR = Path(__file__).resolve().parent.parent
+
+# Load a local .env file if present (never committed). Component-level env
+# files live at backend/.env- see .env.local.example / .env.neon.example.
+load_dotenv(BASE_DIR / ".env")
+
+
+def env_bool(name: str, default: bool = False) -> bool:
+    return os.environ.get(name, str(default)).strip().lower() in {
+        "1",
+        "true",
+        "yes",
+        "on",
+    }
+
+
+def env_list(name: str, default: str = "") -> list[str]:
+    raw = os.environ.get(name, default)
+    return [item.strip() for item in raw.split(",") if item.strip()]
+
+
+# ---------------------------------------------------------------------------
+# Core
+# ---------------------------------------------------------------------------
+SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "insecure-dev-key-change-me")
+
+DEBUG = env_bool("DJANGO_DEBUG", True)
+
+ALLOWED_HOSTS = env_list("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1")
+
+
+# ---------------------------------------------------------------------------
+# Applications
+# ---------------------------------------------------------------------------
+DJANGO_APPS = [
+    "django.contrib.admin",
+    "django.contrib.auth",
+    "django.contrib.contenttypes",
+    "django.contrib.sessions",
+    "django.contrib.messages",
+    "django.contrib.staticfiles",
+    # GeoDjango- required for PostGIS spatial fields & queries.
+    "django.contrib.gis",
+]
+
+THIRD_PARTY_APPS = [
+    "rest_framework",
+    "corsheaders",
+]
+
+# Placeholder domain apps (no functionality implemented yet).
+LOCAL_APPS = [
+    "sensors",
+    "monitoring",
+    "forecasting",
+    "uncertainty",
+    "alerts",
+    "rescue",
+    "simulation",
+    "analytics",
+]
+
+INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+
+
+# ---------------------------------------------------------------------------
+# Middleware
+# ---------------------------------------------------------------------------
+MIDDLEWARE = [
+    "corsheaders.middleware.CorsMiddleware",
+    "django.middleware.security.SecurityMiddleware",
+    "django.contrib.sessions.middleware.SessionMiddleware",
+    "django.middleware.common.CommonMiddleware",
+    "django.middleware.csrf.CsrfViewMiddleware",
+    "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "django.contrib.messages.middleware.MessageMiddleware",
+    "django.middleware.clickjacking.XFrameOptionsMiddleware",
+]
+
+ROOT_URLCONF = "config.urls"
+
+TEMPLATES = [
+    {
+        "BACKEND": "django.template.backends.django.DjangoTemplates",
+        "DIRS": [],
+        "APP_DIRS": True,
+        "OPTIONS": {
+            "context_processors": [
+                "django.template.context_processors.debug",
+                "django.template.context_processors.request",
+                "django.contrib.auth.context_processors.auth",
+                "django.contrib.messages.context_processors.messages",
+            ],
+        },
+    },
+]
+
+WSGI_APPLICATION = "config.wsgi.application"
+ASGI_APPLICATION = "config.asgi.application"
+
+
+# ---------------------------------------------------------------------------
+# Database (GeoDjango / PostGIS)
+# ---------------------------------------------------------------------------
+# Parsed from DATABASE_URL. We force the PostGIS backend so spatial features
+# are always available regardless of whether the URL scheme is postgres:// or
+# postgis://. A local default is provided so management commands that don't hit
+# the DB (e.g. `check`) work without a .env file.
+DATABASES = {
+    "default": dj_database_url.config(
+        env="DATABASE_URL",
+        default="postgis://muzaguard:muzaguard@localhost:5432/muzaguard",
+        conn_max_age=600,
+        engine="django.contrib.gis.db.backends.postgis",
+    )
+}
+
+
+# ---------------------------------------------------------------------------
+# Password validation
+# ---------------------------------------------------------------------------
+AUTH_PASSWORD_VALIDATORS = [
+    {
+        "NAME": "django.contrib.auth.password_validation.UserAttributeSimilarityValidator"
+    },
+    {"NAME": "django.contrib.auth.password_validation.MinimumLengthValidator"},
+    {"NAME": "django.contrib.auth.password_validation.CommonPasswordValidator"},
+    {"NAME": "django.contrib.auth.password_validation.NumericPasswordValidator"},
+]
+
+
+# ---------------------------------------------------------------------------
+# Internationalization
+# ---------------------------------------------------------------------------
+LANGUAGE_CODE = "en-us"
+TIME_ZONE = "UTC"
+USE_I18N = True
+USE_TZ = True
+
+
+# ---------------------------------------------------------------------------
+# Static files
+# ---------------------------------------------------------------------------
+STATIC_URL = "static/"
+STATIC_ROOT = BASE_DIR / "staticfiles"
+
+DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
+
+
+# ---------------------------------------------------------------------------
+# Django REST Framework (minimal- expanded in later steps)
+# ---------------------------------------------------------------------------
+REST_FRAMEWORK = {
+    "DEFAULT_RENDERER_CLASSES": [
+        "rest_framework.renderers.JSONRenderer",
+        "rest_framework.renderers.BrowsableAPIRenderer",
+    ],
+}
+
+
+# ---------------------------------------------------------------------------
+# CORS (permissive in dev; lock down for production in a later step)
+# ---------------------------------------------------------------------------
+CORS_ALLOWED_ORIGINS = env_list(
+    "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+)
+
+
+# ---------------------------------------------------------------------------
+# GeoDjango- GDAL / GEOS libraries
+# ---------------------------------------------------------------------------
+# GeoDjango locates libgdal / libgeos_c automatically via ctypes in most
+# environments. If auto-detection fails, set explicit paths here (or via the
+# GDAL_LIBRARY_PATH / GEOS_LIBRARY_PATH environment variables), e.g.:
+# GDAL_LIBRARY_PATH = os.environ.get("GDAL_LIBRARY_PATH")
+# GEOS_LIBRARY_PATH = os.environ.get("GEOS_LIBRARY_PATH")
+if os.environ.get("GDAL_LIBRARY_PATH"):
+    GDAL_LIBRARY_PATH = os.environ["GDAL_LIBRARY_PATH"]
+if os.environ.get("GEOS_LIBRARY_PATH"):
+    GEOS_LIBRARY_PATH = os.environ["GEOS_LIBRARY_PATH"]

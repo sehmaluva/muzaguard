@@ -1,0 +1,22 @@
+# Muzaguard backend- Python dependencies (Python 3.12)
+#
+# NOTE: GeoDjango (django.contrib.gis) talks to the native GDAL/GEOS C
+# libraries via ctypes- it does NOT require the `GDAL` Python package.
+# Those libraries are a SYSTEM dependency (see backend/README.md), not a pip
+# install, so they are intentionally absent from this file.
+
+# ---- Core framework ----
+Django>=5.1,<5.3
+
+# ---- REST API ----
+djangorestframework>=3.15,<3.17
+
+# ---- Database: DATABASE_URL parsing + PostgreSQL driver ----
+dj-database-url>=2.1,<3.0
+psycopg[binary]>=3.1,<4.0
+
+# ---- Environment (.env loading for local/Neon switching) ----
+python-dotenv>=1.0,<2.0
+
+# ---- CORS (frontend dev server <-> backend API) ----
+django-cors-headers>=4.3,<5.0
