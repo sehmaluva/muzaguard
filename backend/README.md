@@ -132,6 +132,35 @@ python manage.py create_demo_users
 
 The command prints the demo usernames and passwords to the console.
 
+## Sensors
+
+The Sensors app receives environmental readings from simulated sensor nodes and
+will later support real ESP32 hardware using the same API contract.
+
+Main endpoints:
+
+- `POST /api/sensors/readings/` uses the `X-Device-API-Key` header and the
+  `MUZAGUARD_DEVICE_API_KEY` environment variable.
+- `GET /api/sensors/readings/` and `GET /api/sensors/readings/latest/` use JWT
+  authentication and require the existing viewer-or-above permission.
+
+Run the external simulator from the repository root:
+
+```bash
+export MUZAGUARD_API_BASE_URL=http://localhost:8000
+export MUZAGUARD_DEVICE_API_KEY=change-me
+export MUZAGUARD_DEVICE_ID=ESP32-SIM-001
+export MUZAGUARD_SENSOR_LAT=-16.123
+export MUZAGUARD_SENSOR_LNG=31.456
+python scripts/simulate_sensor.py --scenario normal
+python scripts/simulate_sensor.py --scenario rising --interval 5
+```
+
+`MUZAGUARD_SENSOR_LAT` and `MUZAGUARD_SENSOR_LNG` default to demonstration
+coordinates and are not a precise real sensor location. The simulator also
+supports `--interval <seconds>` (default `5`) and the `normal`/`rising`
+scenarios.
+
 ---
 
 ## Enabling PostGIS

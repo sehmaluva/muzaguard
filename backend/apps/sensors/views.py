@@ -1,3 +1,72 @@
-from django.shortcuts import render
+import secrets
 
-# Create your views here.
+from django.conf import settings
+from django.utils.dateparse import parse_datetime
+from rest_framework import status
+from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from apps.core.permissions import IsViewerOrAbove
+from apps.sensors.models import SensorReading
+from apps.sensors.serializers import SensorReadingSerializer
+
+
+class SensorReadingPagination(PageNumberPagination):
+    page_size = 50
+    page_size_query_param = "page_size"
+    max_page_size = 200
+
+
+class SensorReadingListCreateView(APIView):
+    def post(self, request):
+        supplied_key = request.headers.get("X-Device-API-Key", "")
+        expected_key = getattr(settings, "MUZAGUARD_DEVICE_API_KEY", "")
+        if not expected_key or not secrets.compare_digest(supplied_key, expected_key):
+            return Response(
+                {"detail": "Invalid or missing device API key."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        serializer = SensorReadingSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        reading = serializer.save()
+        return Response(
+            SensorReadingSerializer(reading).data,
+            status=status.HTTP_201_CREATED,
+        )
+
+    def get_permissions(self):
+        return [IsViewerOrAbove()] if self.request.method == "GET" else [AllowAny()]
+
+    def get(self, request):
+        queryset = SensorReading.objects.all()
+        device_id = request.query_params.get("device_id")
+        if device_id:
+            queryset = queryset.filter(device_id=device_id)
+        since = request.query_params.get("since")
+        if since:
+            parsed_since = parse_datetime(since)
+            if parsed_since is None:
+                return Response(
+                    {"since": ["Enter a valid ISO-8601 timestamp."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            queryset = queryset.filter(recorded_at__gte=parsed_since)
+
+        paginator = SensorReadingPagination()
+        page = paginator.paginate_queryset(queryset, request, view=self)
+        serializer = SensorReadingSerializer(page, many=True)
+        return paginator.get_paginated_response(serializer.data)
+
+
+class LatestSensorReadingsView(APIView):
+    permission_classes = [IsViewerOrAbove]
+
+    def get(self, request):
+        # PostgreSQL DISTINCT ON selects the newest row per device in one query.
+        readings = SensorReading.objects.order_by(
+            "device_id", "-recorded_at", "-created_at", "-pk"
+        ).distinct("device_id")
+        return Response(SensorReadingSerializer(readings, many=True).data)

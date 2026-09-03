@@ -19,5 +19,8 @@ psycopg[binary]>=3.1,<4.0
 # ---- Environment (.env loading for local/Neon switching) ----
 python-dotenv>=1.0,<2.0
 
+# ---- External sensor simulator ----
+requests>=2.31,<3.0
+
 # ---- CORS (frontend dev server <-> backend API) ----
 django-cors-headers>=4.3,<5.0
