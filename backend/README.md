@@ -19,7 +19,9 @@ Django + Django REST Framework + **GeoDjango (PostGIS)** API for Muzaguard.
 ## Placeholder apps
 
 `sensors`, `monitoring`, `forecasting`, `uncertainty`, `alerts`, `rescue`,
-`simulation`, `analytics`- registered in `INSTALLED_APPS` but empty for now.
+`simulation`, `analytics`- registered in `INSTALLED_APPS`. The forecasting app
+is implemented as a computation layer over sensor readings; the other listed
+apps remain placeholders.
 
 ---
 
@@ -160,6 +162,37 @@ python scripts/simulate_sensor.py --scenario rising --interval 5
 coordinates and are not a precise real sensor location. The simulator also
 supports `--interval <seconds>` (default `5`) and the `normal`/`rising`
 scenarios.
+
+---
+
+## Forecasting
+
+Forecasting uses a confidence-gated three-tier decision flow:
+
+1. `ml_prediction`: use the forecast model when its data-adjusted confidence
+   meets `FORECASTING_CONFIDENCE_THRESHOLD` (default `0.6`).
+2. `fallback`: when confidence is too low but at least two usable water-level
+   readings exist, assess the rate of rise directly from those readings.
+3. `unknown`: when no usable water-level data exists, report an explicit
+   unknown status instead of guessing.
+
+This graceful degradation is central to Muzaguard's research: the system should
+make its uncertainty visible when sensing infrastructure is degraded. The
+`FloodForecastModel` currently contains a clearly marked placeholder heuristic,
+not a trained CNN-LSTM. A trained implementation can replace its `predict`
+method without changing the uncertainty or decision layers.
+
+Thresholds and sampling defaults are configurable in Django settings, including
+`FORECASTING_CONFIDENCE_THRESHOLD`, the expected sampling interval, and the
+rate-of-rise thresholds.
+
+The API endpoint is:
+
+```text
+GET /api/forecasting/assessment/<device_id>/
+```
+
+It requires a JWT bearer token from a viewer, rescue coordinator, or admin.
 
 ---
 

@@ -198,7 +198,7 @@ REST_FRAMEWORK = {
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(
-        minutes=int(os.environ.get("JWT_ACCESS_TOKEN_MINUTES", "30"))
+        minutes=int(os.environ.get("JWT_ACCESS_TOKEN_MINUTES", "300"))
     ),
     "REFRESH_TOKEN_LIFETIME": timedelta(
         days=int(os.environ.get("JWT_REFRESH_TOKEN_DAYS", "7"))
@@ -213,6 +213,26 @@ SIMPLE_JWT = {
 # ---------------------------------------------------------------------------
 CORS_ALLOWED_ORIGINS = env_list(
     "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
+)
+
+# Forecasting defaults. The forecasting app reads these values with fallbacks,
+# allowing deployments and tests to override them without schema changes.
+FORECASTING_CONFIDENCE_THRESHOLD = float(
+    os.environ.get("FORECASTING_CONFIDENCE_THRESHOLD", "0.6")
+)
+FORECASTING_EXPECTED_INTERVAL_MINUTES = float(
+    os.environ.get("FORECASTING_EXPECTED_INTERVAL_MINUTES", "5")
+)
+FORECASTING_RECENT_WINDOW_MINUTES = float(
+    os.environ.get("FORECASTING_RECENT_WINDOW_MINUTES", "30")
+)
+FORECASTING_MIN_READINGS = int(os.environ.get("FORECASTING_MIN_READINGS", "3"))
+FORECASTING_MAX_READINGS = int(os.environ.get("FORECASTING_MAX_READINGS", "30"))
+FORECASTING_RATE_MODERATE_CM_PER_MIN = float(
+    os.environ.get("FORECASTING_RATE_MODERATE_CM_PER_MIN", "0.2")
+)
+FORECASTING_RATE_HIGH_CM_PER_MIN = float(
+    os.environ.get("FORECASTING_RATE_HIGH_CM_PER_MIN", "0.5")
 )
 
 
