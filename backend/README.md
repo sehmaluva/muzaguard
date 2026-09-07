@@ -194,6 +194,45 @@ GET /api/forecasting/assessment/<device_id>/
 
 It requires a JWT bearer token from a viewer, rescue coordinator, or admin.
 
+## Alerts
+
+Alerts are triggered manually from a forecast for a specific device. A high
+risk assessment sends an SMS to every active primary `AlertRecipient` and
+stores one delivery record per recipient. Low, moderate, and unknown
+assessments do not send an alert.
+
+Africa's Talking is selected automatically. Set both
+`AFRICASTALKING_USERNAME` and `AFRICASTALKING_API_KEY` to use the official SDK
+(and optionally set `AFRICASTALKING_SENDER_ID`). If either credential is absent,
+the app uses a local mock client that logs the SMS and returns a fake sandbox
+message ID, so development and tests do not make network calls.
+
+The current workflow is intentionally manual; Celery or another scheduler has
+not been added yet:
+
+```text
+POST /api/alerts/trigger/<device_id>/       rescue coordinator or admin
+POST /api/alerts/escalate-check/             admin only
+GET  /api/alerts/?device_id=...&status=sent viewer, coordinator, or admin
+GET  /api/alerts/<alert_id>/                 viewer, coordinator, or admin
+POST /api/alerts/<alert_id>/acknowledge/     rescue coordinator or admin
+```
+
+The acknowledgment endpoint simulates the future USSD "reply to confirm"
+flow. It marks an alert acknowledged and records `acknowledged_at`; actual
+USSD callbacks and menu/session handling are not implemented.
+
+Create local test recipients (one primary and one secondary) with:
+
+```bash
+python manage.py seed_alert_recipients
+```
+
+The escalation check finds sent alerts older than `ALERTS_ESCALATION_MINUTES`
+(default `15`) that have not been acknowledged, sends contextual follow-up
+SMS messages to active secondary recipients, and marks the original alerts as
+escalated.
+
 ---
 
 ## Enabling PostGIS

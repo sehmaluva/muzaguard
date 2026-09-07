@@ -14,4 +14,5 @@ urlpatterns = [
     path("api/auth/", include("apps.core.urls")),
     path("api/sensors/", include("apps.sensors.urls")),
     path("api/forecasting/", include("apps.forecasting.urls")),
+    path("api/alerts/", include("apps.alerts.urls")),
 ]

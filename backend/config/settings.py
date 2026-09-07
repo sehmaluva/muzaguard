@@ -235,6 +235,11 @@ FORECASTING_RATE_HIGH_CM_PER_MIN = float(
     os.environ.get("FORECASTING_RATE_HIGH_CM_PER_MIN", "0.5")
 )
 
+AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "")
+AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "")
+AFRICASTALKING_SENDER_ID = os.environ.get("AFRICASTALKING_SENDER_ID")
+ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "15"))
+
 
 # ---------------------------------------------------------------------------
 # GeoDjango- GDAL / GEOS libraries
