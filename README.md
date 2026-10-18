@@ -1,6 +1,6 @@
 # Muzaguard
 
-**Muzaguard** is a classroom/research prototype for an intelligent **flood early-warning system**, combining IoT environmental sensing, machine-learning forecasting, uncertainty estimation, sensor-degradation experiments, simulated drone/aerial flood detection, and rescue coordination.
+**Muzaguard** is a classroom/research prototype for a flood early-warning system for Chadereka Ward 1. It ingests water-level and rainfall readings, accepts indigenous-knowledge reports by USSD, WhatsApp, and a focal-person page, and shows a LightGBM explanation beside threshold and persistence baselines. SMS in Shona and English is sent only after a person approves the warning.
 
 > ⚠️ **Status: Step 1- project scaffold only.**
 > This repository currently contains only the project structure and development
@@ -19,7 +19,6 @@ Muzaguard will eventually contain:
 - **Confidence-gated decisions**- act only when model confidence clears a threshold
 - **Rate-of-rise fallback**- deterministic safety net when the model is uncertain
 - **Sensor dropout simulation**- measuring model robustness under degraded/missing sensors
-- **Simulated aerial/drone sensing**- computer-vision flood segmentation over imagery
 - **GIS visualization**- PostGIS-backed spatial queries (proximity, distance ranking)
 - **Rescue coordination and triage**- routing responders to affected zones
 - **Alerts and dissemination**- SMS / USSD notifications
@@ -36,7 +35,6 @@ muzaguard/
 ├── iot/            # ESP32 firmware (sensors, buzzer, LEDs)
 ├── data/           # raw / processed / synthetic datasets (git-ignored contents)
 ├── experiments/    # sensor-dropout & evaluation experiments + results
-├── aerial/         # simulated drone imagery, segmentation, inference
 ├── docs/           # architecture / research / api documentation
 ├── docker-compose.yml
 ├── .env.example

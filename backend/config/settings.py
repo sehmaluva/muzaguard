@@ -91,6 +91,7 @@ LOCAL_APPS = [
     "apps.forecasting",
     "apps.uncertainty",
     "apps.alerts",
+    "apps.iks",
     "apps.rescue",
     "apps.simulation",
     "apps.analytics",
@@ -239,6 +240,13 @@ AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "")
 AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "")
 AFRICASTALKING_SENDER_ID = os.environ.get("AFRICASTALKING_SENDER_ID")
 ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "15"))
+
+# Chadereka Ward 1, near the Hoya and Musengezi confluence, used when a
+# report does not carry its own coordinates.
+IKS_DEFAULT_LAT = float(os.environ.get("IKS_DEFAULT_LAT", "-16.40"))
+IKS_DEFAULT_LNG = float(os.environ.get("IKS_DEFAULT_LNG", "31.05"))
+IKS_CORROBORATION_HOURS = float(os.environ.get("IKS_CORROBORATION_HOURS", "12"))
+WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "muzaguard-dev")
 
 
 # ---------------------------------------------------------------------------

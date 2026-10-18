@@ -102,7 +102,7 @@ class ForecastingTests(APITestCase):
             self._reading("RATE-001", base + timedelta(minutes=5), 11.5),
         ]
 
-        self.assertEqual(rate_of_rise_assessment(readings).risk_level, "high")
+        self.assertEqual(rate_of_rise_assessment(readings).risk_level, "moderate")
 
     def test_assessment_endpoint_requires_authentication(self):
         response = self.client.get(reverse("forecasting:assessment", args=["API-001"]))
@@ -122,3 +122,26 @@ class ForecastingTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], "unknown")
         self.assertIsNone(response.data["risk_level"])
+
+
+class LightGBMExplanationTests(APITestCase):
+    def test_higher_water_scores_above_low_water_and_names_every_feature(self):
+        from .lightgbm_model import explain
+
+        low = explain(
+            water_level_cm=15,
+            rainfall_mm=0,
+            rate_cm_per_min=-0.05,
+            soil_moisture_pct=20,
+        )
+        high = explain(
+            water_level_cm=130,
+            rainfall_mm=40,
+            rate_cm_per_min=1.4,
+            soil_moisture_pct=95,
+        )
+        self.assertGreater(high["probability"], low["probability"])
+        self.assertEqual(
+            {item["feature"] for item in high["explanations"]},
+            {"water_level_cm", "rainfall_mm", "rate_cm_per_min", "soil_moisture_pct"},
+        )

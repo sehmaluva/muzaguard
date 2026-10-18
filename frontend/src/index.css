@@ -1,14 +1,21 @@
 :root {
   font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
+  line-height: 1.45;
   font-weight: 400;
+  color: #17211c;
+  background: #f3efe6;
   color-scheme: light;
-  color: #1c2430;
-  background-color: #f4f1ea;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }

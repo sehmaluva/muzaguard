@@ -15,4 +15,5 @@ urlpatterns = [
     path("api/sensors/", include("apps.sensors.urls")),
     path("api/forecasting/", include("apps.forecasting.urls")),
     path("api/alerts/", include("apps.alerts.urls")),
+    path("api/iks/", include("apps.iks.urls")),
 ]

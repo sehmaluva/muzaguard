@@ -2,8 +2,9 @@
 
 React + TypeScript + Vite dashboard for Muzaguard.
 
-> ⚠️ **Scaffold step.** Only the basic project structure exists- the dashboard,
-> charts, and API integration are **not** built yet.
+The dashboard is the reviewer and focal-person console. It signs in to the
+API, shows sensor readings with the model and baselines, and records IKS
+reports.
 
 ## Stack
 
