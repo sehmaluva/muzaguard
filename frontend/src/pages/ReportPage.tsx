@@ -68,89 +68,124 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
   }
 
   return (
-    <div className="report-grid">
-      <section>
-        <h2>Focal person</h2>
-        {canReport ? (
-          <form onSubmit={saveFocal}>
+    <div className="report">
+      {message ? (
+        <p className="notice" role="status">
+          {message}
+        </p>
+      ) : null}
+      <div className="channels">
+        <section className="panel focal">
+          <header className="panel-head">
+            <div>
+              <p className="eyebrow">In person</p>
+              <h2>Focal person</h2>
+            </div>
+          </header>
+          {canReport ? (
+            <form className="field-grid" onSubmit={saveFocal}>
+              <label className="wide">
+                Indicator
+                <select value={code} onChange={(event) => setCode(event.target.value)}>
+                  {indicators.map((indicator) => (
+                    <option key={indicator.code} value={indicator.code}>
+                      {indicator.name_en} / {indicator.name_sn}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Confidence (1–5)
+                <input
+                  type="number"
+                  min={1}
+                  max={5}
+                  value={confidence}
+                  onChange={(event) => setConfidence(Number(event.target.value))}
+                />
+              </label>
+              <label>
+                Latitude
+                <input value={lat} onChange={(event) => setLat(event.target.value)} required />
+              </label>
+              <label>
+                Longitude
+                <input value={lng} onChange={(event) => setLng(event.target.value)} required />
+              </label>
+              <label className="wide">
+                Notes
+                <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
+              </label>
+              <div className="wide">
+                <button className="btn" type="submit">
+                  Save report
+                </button>
+              </div>
+            </form>
+          ) : (
+            <p className="quiet">A rescue coordinator records focal-person reports.</p>
+          )}
+        </section>
+
+        <section className="panel handset-panel">
+          <header className="panel-head">
+            <div>
+              <p className="eyebrow">Feature phone</p>
+              <h2>USSD</h2>
+            </div>
+          </header>
+          <p className="quiet">Sandbox session for the Africa&apos;s Talking callback.</p>
+          <div className="handset">
+            <div className="earpiece" />
+            <pre>{ussdScreen}</pre>
+          </div>
+          <form className="ussd-actions" onSubmit={answerUssd}>
+            <input
+              value={ussdChoice}
+              onChange={(event) => setUssdChoice(event.target.value)}
+              placeholder="Menu choice"
+              aria-label="USSD choice"
+            />
+            <button className="btn ghost" type="button" onClick={startUssd}>
+              Start
+            </button>
+            <button className="btn" type="submit">
+              Send
+            </button>
+          </form>
+        </section>
+
+        <section className="panel chat-panel">
+          <header className="panel-head">
+            <div>
+              <p className="eyebrow">Phone message</p>
+              <h2>WhatsApp</h2>
+            </div>
+          </header>
+          <p className="quiet">
+            Write <span className="mono">indicator confidence latitude longitude</span>. A gateway
+            posts the same body.
+          </p>
+          <form className="chat" onSubmit={sendWhatsapp}>
+            <div className="chat-bar">Muzaguard</div>
             <label>
-              Indicator
-              <select value={code} onChange={(event) => setCode(event.target.value)}>
-                {indicators.map((indicator) => (
-                  <option key={indicator.code} value={indicator.code}>
-                    {indicator.name_en} / {indicator.name_sn}
-                  </option>
-                ))}
-              </select>
+              Sender number
+              <input value={phone} onChange={(event) => setPhone(event.target.value)} required />
             </label>
             <label>
-              Confidence (1–5)
-              <input
-                type="number"
-                min={1}
-                max={5}
-                value={confidence}
-                onChange={(event) => setConfidence(Number(event.target.value))}
+              Message
+              <textarea
+                value={whatsappText}
+                onChange={(event) => setWhatsappText(event.target.value)}
+                required
               />
             </label>
-            <label>
-              Latitude
-              <input value={lat} onChange={(event) => setLat(event.target.value)} required />
-            </label>
-            <label>
-              Longitude
-              <input value={lng} onChange={(event) => setLng(event.target.value)} required />
-            </label>
-            <label>
-              Notes
-              <textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
-            </label>
-            <button type="submit">Save report</button>
+            <button className="btn" type="submit">
+              Send WhatsApp report
+            </button>
           </form>
-        ) : (
-          <p>A rescue coordinator records focal-person reports.</p>
-        )}
-      </section>
-      <section>
-        <h2>USSD</h2>
-        <p>Sandbox session for the Africa&apos;s Talking callback at /api/iks/ussd/.</p>
-        <pre className="handset">{ussdScreen}</pre>
-        <form onSubmit={answerUssd}>
-          <input
-            value={ussdChoice}
-            onChange={(event) => setUssdChoice(event.target.value)}
-            placeholder="Menu choice"
-            aria-label="USSD choice"
-          />
-          <button type="button" onClick={startUssd}>
-            Start
-          </button>
-          <button type="submit">Send</button>
-        </form>
-      </section>
-      <section>
-        <h2>WhatsApp</h2>
-        <p>
-          Send <span className="code">indicator confidence latitude longitude</span>. The same
-          body is what a WhatsApp gateway posts to /api/iks/whatsapp/.
-        </p>
-        <form onSubmit={sendWhatsapp}>
-          <label>
-            Sender number
-            <input value={phone} onChange={(event) => setPhone(event.target.value)} required />
-          </label>
-          <label>
-            Message
-            <textarea
-              value={whatsappText}
-              onChange={(event) => setWhatsappText(event.target.value)}
-              required
-            />
-          </label>
-          <button type="submit">Send WhatsApp report</button>
-        </form>
-      </section>
-      {message ? <p className="notice">{message}</p> : null}
+        </section>
+      </div>
     </div>
   );
 }
