@@ -1,11 +1,90 @@
-.app-shell {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 4rem 2rem;
-  text-align: center;
+.reader {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  background: #f4f1ea;
+  color: #1c2430;
 }
 
-.app-hint {
-  opacity: 0.6;
-  font-size: 0.9rem;
+.reader-header {
+  display: flex;
+  justify-content: space-between;
+  gap: 1.5rem;
+  align-items: flex-end;
+  padding: 1.25rem 1.5rem 1rem;
+  border-bottom: 1px solid #d9d1c3;
+  background: #fffdf8;
+}
+
+.reader-institution {
+  margin: 0 0 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #5c6b62;
+}
+
+.reader h1 {
+  margin: 0;
+  font-size: 1.75rem;
+  line-height: 1.1;
+}
+
+.reader-title {
+  max-width: 46rem;
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.reader-meta {
+  margin: 0.45rem 0 0;
+  color: #3e4a44;
+  font-size: 0.92rem;
+}
+
+.reader-actions {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0.6rem;
+}
+
+.reader-actions a {
+  display: inline-block;
+  padding: 0.55rem 0.85rem;
+  border: 1px solid #1f4d3a;
+  border-radius: 6px;
+  color: #1f4d3a;
+  background: #fff;
+  text-decoration: none;
+  font-size: 0.92rem;
+  font-weight: 600;
+}
+
+.reader-actions a:first-child {
+  color: #fffdf8;
+  background: #1f4d3a;
+}
+
+.reader-actions a:hover {
+  filter: brightness(1.05);
+}
+
+.reader-frame {
+  flex: 1;
+  width: 100%;
+  min-height: calc(100vh - 9.5rem);
+  border: 0;
+  background: #fff;
+}
+
+@media (max-width: 720px) {
+  .reader-header {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .reader-actions {
+    flex-wrap: wrap;
+  }
 }
