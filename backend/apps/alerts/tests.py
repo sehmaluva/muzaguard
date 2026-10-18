@@ -38,16 +38,24 @@ class AlertsTests(APITestCase):
 
     @patch("apps.alerts.services.AfricasTalkingClient")
     @patch("apps.alerts.services.assess_flood_risk")
-    def test_high_risk_creates_alert_and_invokes_client(self, assess, client_class):
+    def test_high_risk_queues_warning_until_a_person_approves(self, assess, client_class):
         assess.return_value = self._assessment()
-        client = MockAfricasTalkingClient()
-        client_class.return_value = client
         alerts = trigger_alert_for_device("SIM-001")
         self.assertEqual(len(alerts), 1)
-        self.assertEqual(Alert.objects.count(), 1)
-        self.assertEqual(alerts[0].status, Alert.STATUS_SENT)
-        self.assertTrue(alerts[0].sandbox_message_id.startswith("AT-MOCK-"))
-        client_class.assert_called_once_with()
+        self.assertEqual(alerts[0].status, Alert.STATUS_PENDING)
+        self.assertIn("Endai panzvimbo yakakwirira", alerts[0].message_shona)
+        self.assertIn("higher ground", alerts[0].message_english)
+        client_class.assert_not_called()
+
+        from .services import approve_alert
+
+        client_class.return_value = MockAfricasTalkingClient()
+        approved = approve_alert(alerts[0].pk, self.rescue, "River gauge and reports agree.")
+        self.assertEqual(approved.status, Alert.STATUS_SENT)
+        self.assertTrue(approved.sandbox_message_id.startswith("AT-MOCK-"))
+        self.assertEqual(approved.approved_by, self.rescue)
+        self.assertIn("Endai panzvimbo yakakwirira", approved.message_sent)
+        self.assertIn("higher ground", approved.message_sent)
 
     @patch("apps.alerts.services.assess_flood_risk")
     def test_non_high_and_unknown_create_no_alert(self, assess):
@@ -58,14 +66,17 @@ class AlertsTests(APITestCase):
 
     @patch("apps.alerts.services.AfricasTalkingClient")
     @patch("apps.alerts.services.assess_flood_risk")
-    def test_trigger_continues_after_one_recipient_failure(self, assess, client_class):
+    def test_approval_continues_after_one_recipient_failure(self, assess, client_class):
+        from .services import approve_alert
+
         assess.return_value = self._assessment()
         client = client_class.return_value
         client.send_sms.side_effect = [RuntimeError("network"), {"sandbox_message_id": "AT-OK"}]
         AlertRecipient.objects.create(name="Primary 2", phone_number="+263773333333", role=AlertRecipient.ROLE_PRIMARY)
         alerts = trigger_alert_for_device("SIM-001")
-        self.assertEqual(len(alerts), 2)
-        self.assertEqual({a.status for a in alerts}, {Alert.STATUS_FAILED, Alert.STATUS_SENT})
+        self.assertEqual({alert.status for alert in alerts}, {Alert.STATUS_PENDING})
+        results = [approve_alert(alert.pk, self.rescue, "Confirmed on the gauge.") for alert in alerts]
+        self.assertEqual({alert.status for alert in results}, {Alert.STATUS_FAILED, Alert.STATUS_SENT})
 
     def test_trigger_endpoint_authentication_and_roles(self):
         url = "/api/alerts/trigger/SIM-001/"

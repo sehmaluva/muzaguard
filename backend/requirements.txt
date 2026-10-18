@@ -25,5 +25,8 @@ requests>=2.31,<3.0
 # Africa's Talking outbound SMS integration
 africastalking>=1.0,<2.0
 
+# Flood-risk classifier. SHAP values come from LightGBM pred_contrib.
+lightgbm>=4.5,<5.0
+
 # ---- CORS (frontend dev server <-> backend API) ----
 django-cors-headers>=4.3,<5.0

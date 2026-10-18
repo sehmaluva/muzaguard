@@ -10,8 +10,11 @@ from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
 from .models import Alert
 from .serializers import AlertSerializer
 from .services import (
+    ApprovalError,
     NoActivePrimaryRecipients,
+    approve_alert,
     check_and_escalate_unacknowledged_alerts,
+    reject_alert,
     trigger_alert_for_device,
 )
 
@@ -55,6 +58,28 @@ class AlertDetailView(APIView):
     def get(self, request, alert_id):
         alert = get_object_or_404(Alert, pk=alert_id)
         return Response(AlertSerializer(alert).data)
+
+
+class AlertDecisionView(APIView):
+    permission_classes = [IsRescueCoordinator]
+
+    def post(self, request, alert_id, action):
+        handler = approve_alert if action == "approve" else reject_alert
+        try:
+            alert = handler(alert_id, request.user, request.data.get("reason", ""))
+        except ApprovalError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
+        return Response(AlertSerializer(alert).data)
+
+
+class AlertApproveView(AlertDecisionView):
+    def post(self, request, alert_id):
+        return super().post(request, alert_id, "approve")
+
+
+class AlertRejectView(AlertDecisionView):
+    def post(self, request, alert_id):
+        return super().post(request, alert_id, "reject")
 
 
 class AlertAcknowledgeView(APIView):

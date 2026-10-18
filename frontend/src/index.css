@@ -1,14 +1,60 @@
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
+  --ink: #10211b;
+  --deep: #14352c;
+  --deeper: #0e261f;
+  --reed: #2f6b52;
+  --paper: #f3efe4;
+  --card: #fffcf6;
+  --line: #e3dacb;
+  --clay: #9c341f;
+  --amber: #8a5a12;
+  --moss: #1e6b45;
+  --muted: #5c6a62;
+  --gold: #e6d3a3;
+  --serif: "Fraunces", "Iowan Old Style", Palatino, Georgia, serif;
+  --sans: "Figtree", "Avenir Next", "Segoe UI", sans-serif;
+  --mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  color-scheme: light;
+  font-family: var(--sans);
   line-height: 1.5;
-  font-weight: 400;
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
+  font-weight: 450;
+  color: var(--ink);
+  background: var(--paper);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
   min-width: 320px;
   min-height: 100vh;
+  background:
+    radial-gradient(1200px 500px at 100% -10%, rgba(47, 107, 82, 0.08), transparent 55%),
+    var(--paper);
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+::selection {
+  background: #d5e6da;
+}
+
+:focus-visible {
+  outline: 2px solid var(--reed);
+  outline-offset: 2px;
 }

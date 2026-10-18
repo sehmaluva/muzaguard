@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.db import models
 
 
@@ -25,12 +26,14 @@ class Alert(models.Model):
     STATUS_FAILED = "failed"
     STATUS_ACKNOWLEDGED = "acknowledged"
     STATUS_ESCALATED = "escalated"
+    STATUS_REJECTED = "rejected"
     STATUS_CHOICES = (
-        (STATUS_PENDING, "Pending"),
+        (STATUS_PENDING, "Pending approval"),
         (STATUS_SENT, "Sent"),
         (STATUS_FAILED, "Failed"),
         (STATUS_ACKNOWLEDGED, "Acknowledged"),
         (STATUS_ESCALATED, "Escalated"),
+        (STATUS_REJECTED, "Rejected"),
     )
 
     device_id = models.CharField(max_length=100, db_index=True)
@@ -39,10 +42,24 @@ class Alert(models.Model):
     confidence = models.FloatField(null=True, blank=True)
     explanation = models.TextField()
     message_sent = models.TextField()
+    message_shona = models.TextField(blank=True)
+    message_english = models.TextField(blank=True)
     channel = models.CharField(max_length=8, choices=CHANNEL_CHOICES, default=CHANNEL_SMS)
     recipient_phone = models.CharField(max_length=32)
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PENDING)
     sandbox_message_id = models.CharField(max_length=255, null=True, blank=True)
+    approval_reason = models.TextField(blank=True)
+    approved_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="approved_alerts",
+    )
+    breach_detected_at = models.DateTimeField(null=True, blank=True)
+    queued_at = models.DateTimeField(null=True, blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    rejected_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     sent_at = models.DateTimeField(null=True, blank=True)
     acknowledged_at = models.DateTimeField(null=True, blank=True)
