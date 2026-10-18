@@ -354,7 +354,6 @@ textarea {
   font-weight: 560;
   letter-spacing: -0.03em;
   line-height: 1;
-  text-transform: capitalize;
 }
 
 .chip {
@@ -597,9 +596,20 @@ textarea {
 }
 
 .chat label,
-.chat .btn {
+.chat .btn,
+.bubble {
   margin-left: 12px;
   margin-right: 12px;
+}
+
+.bubble {
+  margin-top: 0;
+  margin-bottom: 12px;
+  background: #fff;
+  border-radius: 4px 14px 14px 14px;
+  padding: 10px 12px;
+  color: var(--ink);
+  font-weight: 450;
 }
 
 .register-list {

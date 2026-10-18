@@ -16,6 +16,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
   const [lng, setLng] = useState("31.05");
   const [notes, setNotes] = useState("");
   const [message, setMessage] = useState("");
+  const [reply, setReply] = useState("");
   const [ussdText, setUssdText] = useState("");
   const [ussdScreen, setUssdScreen] = useState("Press Start to open the USSD menu.");
   const [ussdChoice, setUssdChoice] = useState("");
@@ -58,9 +59,10 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
   async function sendWhatsapp(event: FormEvent) {
     event.preventDefault();
     setMessage("");
+    setReply("");
     try {
       const result = await api.whatsapp(phone, whatsappText);
-      setMessage(result.replies.map((item) => item.reply).join(" "));
+      setReply(result.replies.map((item) => item.reply).join(" "));
       if (result.replies.some((item) => item.saved)) onSaved();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "WhatsApp report was not saved");
@@ -180,6 +182,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
                 required
               />
             </label>
+            {reply ? <p className="bubble">{reply}</p> : null}
             <button className="btn" type="submit">
               Send WhatsApp report
             </button>

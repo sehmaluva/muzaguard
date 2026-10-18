@@ -23,6 +23,21 @@ function featureLabel(feature: string) {
   return FEATURE_LABELS[feature] ?? feature.replace(/_/g, " ");
 }
 
+function readable(text: string) {
+  return text
+    .replace(/water_level_cm/g, "water level")
+    .replace(/rate_cm_per_min/g, "rate of rise")
+    .replace(/rainfall_mm/g, "rainfall")
+    .replace(/soil_moisture_pct/g, "soil moisture");
+}
+
+function statusLabel(status: string) {
+  if (status === "ml_prediction") return "Model used";
+  if (status === "fallback") return "Fallback rule";
+  if (status === "unknown") return "Unknown";
+  return status.replace(/_/g, " ");
+}
+
 function levelClass(level: string | null) {
   return level ? `chip chip-${level}` : "chip";
 }
@@ -207,7 +222,7 @@ export default function ReviewPage({
               </header>
               {model ? (
                 <>
-                  <p>{model.explanation}</p>
+                  <p>{readable(model.explanation)}</p>
                   <div className="shap">
                     {model.explanations.map((item) => (
                       <div className="shap-row" key={item.feature}>
@@ -266,7 +281,7 @@ export default function ReviewPage({
               <p className="quiet">{review.gated_decision.explanation}</p>
             </div>
             <div className="model-score">
-              <strong>{review.gated_decision.status}</strong>
+              <strong>{statusLabel(review.gated_decision.status)}</strong>
               <span className={levelClass(review.gated_decision.risk_level)}>
                 {review.gated_decision.risk_level ?? "unknown"}
               </span>
