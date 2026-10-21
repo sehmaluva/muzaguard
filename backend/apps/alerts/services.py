@@ -2,6 +2,7 @@
 
 from datetime import timedelta
 import logging
+import os
 
 from django.conf import settings
 from django.shortcuts import get_object_or_404
@@ -11,8 +12,16 @@ from apps.forecasting.decision import assess_flood_risk
 
 from .africastalking_client import AfricasTalkingClient
 from .models import Alert, AlertRecipient
+from .twilio_client import TwilioClient
 
 logger = logging.getLogger(__name__)
+
+
+def get_sms_client():
+    provider = getattr(settings, "SMS_PROVIDER", os.environ.get("SMS_PROVIDER", "")).lower()
+    if provider == "twilio" or (provider != "africastalking" and getattr(settings, "TWILIO_ACCOUNT_SID", None)):
+        return TwilioClient()
+    return AfricasTalkingClient()
 
 
 class NoActivePrimaryRecipients(Exception):
@@ -30,6 +39,8 @@ def _message_id(response):
         return None
     if response.get("sandbox_message_id"):
         return response["sandbox_message_id"]
+    if response.get("sid"):
+        return response["sid"]
     data = response.get("SMSMessageData", {})
     recipients = data.get("Recipients", []) if isinstance(data, dict) else []
     if recipients and isinstance(recipients[0], dict):
@@ -129,7 +140,7 @@ def approve_alert(alert_id: int, user, reason: str) -> Alert:
     alert.approval_reason = cleaned
     alert.approved_by = user
     alert.approved_at = timezone.now()
-    client = AfricasTalkingClient()
+    client = get_sms_client()
     try:
         response = client.send_sms(alert.recipient_phone, alert.message_sent)
         message_id = _message_id(response)
@@ -173,7 +184,7 @@ def check_and_escalate_unacknowledged_alerts() -> list[Alert]:
     secondary = list(
         AlertRecipient.objects.filter(role=AlertRecipient.ROLE_SECONDARY, is_active=True)
     )
-    client = AfricasTalkingClient()
+    client = get_sms_client()
     for original in originals:
         message = (
             f"Muzaguard ESCALATION: Alert for device {original.device_id} remains unacknowledged. "

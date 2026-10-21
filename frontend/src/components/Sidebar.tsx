@@ -1,0 +1,151 @@
+import React from "react";
+import {
+  Activity,
+  AlertTriangle,
+  BookOpen,
+  Cpu,
+  LogOut,
+  Radio,
+  Shield,
+  Waves,
+} from "lucide-react";
+import { NavScreen, SessionUser } from "../types";
+
+interface SidebarProps {
+  currentScreen: NavScreen;
+  onNavigate: (screen: NavScreen) => void;
+  user: SessionUser;
+  pendingAlertsCount: number;
+  iksReportsCount: number;
+  onLogout: () => void;
+}
+
+export const Sidebar: React.FC<SidebarProps> = ({
+  currentScreen,
+  onNavigate,
+  user,
+  pendingAlertsCount,
+  iksReportsCount,
+  onLogout,
+}) => {
+  const roleFormat = (role: string) => {
+    return role.replace(/_/g, " ").toUpperCase();
+  };
+
+  return (
+    <aside className="eoc-sidebar">
+      <div className="eoc-brand">
+        <div className="eoc-logo-mark">
+          <Shield size={22} className="logo-shield" />
+        </div>
+        <div className="eoc-brand-text">
+          <span className="eoc-title">Muzaguard EOC</span>
+          <span className="eoc-subtitle">Chadereka Ward 1</span>
+        </div>
+      </div>
+
+      <div className="eoc-nav-section-label">OPERATIONS & SENSORS</div>
+
+      <nav className="eoc-nav">
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "situation" ? "active" : ""}`}
+          onClick={() => onNavigate("situation")}
+          aria-current={currentScreen === "situation" ? "page" : undefined}
+        >
+          <Activity size={18} className="nav-icon" />
+          <span className="nav-label">Situation Overview</span>
+        </button>
+
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "hydrology" ? "active" : ""}`}
+          onClick={() => onNavigate("hydrology")}
+          aria-current={currentScreen === "hydrology" ? "page" : undefined}
+        >
+          <Waves size={18} className="nav-icon" />
+          <span className="nav-label">Water Level & Graphs</span>
+        </button>
+
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "forecast" ? "active" : ""}`}
+          onClick={() => onNavigate("forecast")}
+          aria-current={currentScreen === "forecast" ? "page" : undefined}
+        >
+          <Cpu size={18} className="nav-icon" />
+          <span className="nav-label">Predictive ML Models</span>
+        </button>
+
+        <div className="eoc-nav-section-label" style={{ marginTop: "14px" }}>
+          COMMUNITY & WARNINGS
+        </div>
+
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "iks" ? "active" : ""}`}
+          onClick={() => onNavigate("iks")}
+          aria-current={currentScreen === "iks" ? "page" : undefined}
+        >
+          <BookOpen size={18} className="nav-icon" />
+          <span className="nav-label">Indigenous Knowledge (IKS)</span>
+          {iksReportsCount > 0 ? (
+            <span className="nav-counter" title={`${iksReportsCount} reports on file`}>
+              {iksReportsCount}
+            </span>
+          ) : null}
+        </button>
+
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "alerts" ? "active" : ""}`}
+          onClick={() => onNavigate("alerts")}
+          aria-current={currentScreen === "alerts" ? "page" : undefined}
+        >
+          <AlertTriangle size={18} className="nav-icon" />
+          <span className="nav-label">Early Warnings & SMS</span>
+          {pendingAlertsCount > 0 ? (
+            <span className="nav-counter alert-counter" title={`${pendingAlertsCount} pending approvals`}>
+              {pendingAlertsCount}
+            </span>
+          ) : null}
+        </button>
+
+        <div className="eoc-nav-section-label" style={{ marginTop: "14px" }}>
+          INTEGRATION
+        </div>
+
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "channels" ? "active" : ""}`}
+          onClick={() => onNavigate("channels")}
+          aria-current={currentScreen === "channels" ? "page" : undefined}
+        >
+          <Radio size={18} className="nav-icon" />
+          <span className="nav-label">Gateways & Backend</span>
+        </button>
+      </nav>
+
+      <div className="eoc-sidebar-footer">
+        <div className="eoc-user-badge">
+          <div className="eoc-user-avatar">
+            {user.username.slice(0, 1).toUpperCase()}
+          </div>
+          <div className="eoc-user-info">
+            <span className="eoc-username">{user.username}</span>
+            <span className="eoc-role">{roleFormat(user.role)}</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          className="eoc-signout-btn"
+          onClick={onLogout}
+          title="Sign out of EOC"
+        >
+          <LogOut size={16} />
+          <span>Sign Out</span>
+        </button>
+      </div>
+    </aside>
+  );
+};

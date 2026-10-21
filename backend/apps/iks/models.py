@@ -42,12 +42,25 @@ class IksReport(models.Model):
         (SOURCE_WHATSAPP, "WhatsApp"),
     )
 
+    MEDIA_NONE = "none"
+    MEDIA_IMAGE = "image"
+    MEDIA_AUDIO = "audio"
+    MEDIA_CHOICES = (
+        (MEDIA_NONE, "None"),
+        (MEDIA_IMAGE, "Image / Photo"),
+        (MEDIA_AUDIO, "Audio / Voice note"),
+    )
+
     indicator = models.ForeignKey(Indicator, on_delete=models.PROTECT, related_name="reports")
     source = models.CharField(max_length=32, choices=SOURCE_CHOICES)
     location = models.PointField(srid=4326)
     reported_at = models.DateTimeField()
     confidence = models.PositiveSmallIntegerField()
     reporter_phone_hash = models.CharField(max_length=64, blank=True)
+    media_type = models.CharField(max_length=16, choices=MEDIA_CHOICES, default=MEDIA_NONE)
+    media_url = models.CharField(max_length=512, blank=True)
+    media_caption = models.TextField(blank=True)
+    media_mime_type = models.CharField(max_length=64, blank=True)
     notes = models.TextField(blank=True)
     raw_message = models.TextField(blank=True)
     recorded_by = models.ForeignKey(

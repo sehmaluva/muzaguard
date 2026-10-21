@@ -37,7 +37,13 @@ class IksReportSerializer(serializers.ModelSerializer):
             "location",
             "reported_at",
             "confidence",
+            "media_type",
+            "media_url",
+            "media_caption",
+            "media_mime_type",
             "notes",
+            "raw_message",
+            "reporter_phone_hash",
             "recorded_by",
             "created_at",
         )

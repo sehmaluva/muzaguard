@@ -1,14 +1,19 @@
 import { FormEvent, useState } from "react";
-
+import { Lock, Shield, User } from "lucide-react";
 import { api, SessionUser } from "../services/api";
+import { OrbitingEarthBackground } from "../components/OrbitingEarthBackground";
 
 interface LoginPageProps {
-  onLogin: (session: { token: string; user: SessionUser }) => void;
+  onLogin: (session: {
+    token: string;
+    refreshToken?: string;
+    user: SessionUser;
+  }) => void;
 }
 
 export default function LoginPage({ onLogin }: LoginPageProps) {
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
+  const [username, setUsername] = useState("rescue");
+  const [password, setPassword] = useState("rescue123");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -19,80 +24,110 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     try {
       onLogin(await api.login(username, password));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Authentication failed. Check credentials.",
+      );
     } finally {
       setBusy(false);
     }
   }
 
+  const fillAccount = (user: string) => {
+    setUsername(user);
+    setPassword("Pass12345!");
+  };
+
   return (
-    <main className="gate">
-      <section className="gate-brand">
-        <svg className="brand-water" viewBox="0 0 640 280" preserveAspectRatio="none" aria-hidden="true">
-          <path
-            d="M0 120c70-40 120 30 200-8s110 46 180 4 120-50 180-16 70 40 80 28v152H0Z"
-            fill="#0e261f"
-          />
-          <path
-            d="M0 176c80-28 130 24 210-4s120 36 190 2 130-40 180-10 50 28 60 18v98H0Z"
-            fill="#102c24"
-          />
-        </svg>
-        <div className="brand-copy">
-          <p className="kicker">Early warning · Muzarabani</p>
-          <h1>Muzaguard</h1>
-          <p className="lede">
-            Chadereka Ward 1. Read the gauge, hear the signs people already know, and send a warning
-            only after a person says so.
+    <main className="eoc-gate-container">
+      <OrbitingEarthBackground />
+      <div className="eoc-gate-card">
+        <div className="gate-header">
+          <div className="gate-icon-circle">
+            <Shield size={32} />
+          </div>
+          <h2>Muzaguard EOC</h2>
+          <p className="gate-subtitle">
+            Chadereka Ward 1 Flood Early Warning System
           </p>
-          <ol className="steps">
-            <li>
-              <span>01</span> Review the river
-            </li>
-            <li>
-              <span>02</span> Record community signs
-            </li>
-            <li>
-              <span>03</span> Approve the message
-            </li>
-          </ol>
         </div>
-        <p className="brand-foot">Shona and English · human approval</p>
-      </section>
-      <section className="gate-form">
-        <form className="stack" onSubmit={submit}>
-          <p className="eyebrow">Field console</p>
-          <h2>Sign in</h2>
-          <p className="quiet">Coordinators queue and approve warnings. Viewers can read the ward.</p>
-          <label>
-            Username
-            <input
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              autoComplete="username"
-              required
-            />
-          </label>
-          <label>
-            Password
-            <input
-              type="password"
-              value={password}
-              onChange={(event) => setPassword(event.target.value)}
-              autoComplete="current-password"
-              required
-            />
-          </label>
+
+        <form onSubmit={submit} className="gate-form-stack">
           {error ? (
-            <p className="error" role="alert">
-              {error}
-            </p>
+            <div className="eoc-banner banner-danger" role="alert">
+              <span>{error}</span>
+            </div>
           ) : null}
-          <button className="btn" type="submit" disabled={busy}>
-            {busy ? "Signing in…" : "Sign in"}
+
+          <div className="form-group full-width">
+            <label htmlFor="login-username">Operator Username:</label>
+            <div className="input-with-icon">
+              <User size={16} className="input-icon" />
+              <input
+                id="login-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                autoComplete="username"
+                required
+                className="eoc-input"
+              />
+            </div>
+          </div>
+
+          <div className="form-group full-width">
+            <label htmlFor="login-password">Operator Password:</label>
+            <div className="input-with-icon">
+              <Lock size={16} className="input-icon" />
+              <input
+                id="login-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete="current-password"
+                required
+                className="eoc-input"
+              />
+            </div>
+          </div>
+
+          <button
+            type="submit"
+            className="btn btn-primary btn-block"
+            disabled={busy}
+          >
+            {busy ? "Authenticating Operator…" : "Access Operations Center"}
           </button>
+
+          <div className="demo-accounts-row">
+            <span className="demo-label">Quick Sign-in:</span>
+            <button
+              type="button"
+              className="btn-link"
+              onClick={() => fillAccount("rescue_coordinator")}
+            >
+              Coordinator
+            </button>
+            <span className="dot-sep">·</span>
+            <button
+              type="button"
+              className="btn-link"
+              onClick={() => fillAccount("admin")}
+            >
+              Admin
+            </button>
+            <span className="dot-sep">·</span>
+            <button
+              type="button"
+              className="btn-link"
+              onClick={() => fillAccount("viewer")}
+            >
+              Viewer
+            </button>
+          </div>
         </form>
-      </section>
+      </div>
     </main>
   );
 }

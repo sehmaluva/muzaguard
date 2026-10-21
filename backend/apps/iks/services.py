@@ -60,6 +60,10 @@ def create_report(
     notes="",
     raw_message="",
     recorded_by=None,
+    media_type="none",
+    media_url="",
+    media_caption="",
+    media_mime_type="",
 ):
     if not 1 <= int(confidence) <= 5:
         raise ReportError("Confidence must be a whole number from 1 to 5.")
@@ -70,6 +74,10 @@ def create_report(
         reported_at=reported_at or timezone.now(),
         confidence=int(confidence),
         reporter_phone_hash=hash_phone(phone) if phone else "",
+        media_type=media_type,
+        media_url=media_url,
+        media_caption=media_caption,
+        media_mime_type=media_mime_type,
         notes=notes,
         raw_message=raw_message,
         recorded_by=recorded_by,
@@ -200,21 +208,62 @@ def confirmation(indicator, confidence):
     )
 
 
-def ingest_whatsapp_message(*, phone: str, text: str, reported_at=None):
-    indicator, confidence, location = parse_whatsapp_text(text)
+def ingest_whatsapp_message(
+    *,
+    phone: str,
+    text: str,
+    reported_at=None,
+    media_type="none",
+    media_url="",
+    media_caption="",
+    media_mime_type="",
+    location=None,
+):
+    parsed_indicator = None
+    parsed_confidence = 3
+    parsed_location = location
+
+    clean_text = (text or "").strip()
+    if clean_text:
+        try:
+            parsed_indicator, parsed_confidence, loc = parse_whatsapp_text(clean_text)
+            if loc:
+                parsed_location = loc
+        except ReportError:
+            if media_type != "none":
+                indicators = active_indicators()
+                parsed_indicator = indicators.first() if hasattr(indicators, "first") else (indicators[0] if indicators else None)
+            else:
+                raise
+    elif media_type != "none":
+        indicators = active_indicators()
+        parsed_indicator = indicators.first() if hasattr(indicators, "first") else (indicators[0] if indicators else None)
+        if not parsed_indicator:
+            raise ReportError("No active indicators in the register.")
+    else:
+        raise ReportError("Please provide an indicator code and confidence, or attach media.")
+
+    if not parsed_indicator:
+        raise ReportError("Could not identify flood indicator.")
+
     when = reported_at
     if isinstance(when, str):
         when = parse_datetime(when)
+
     report = create_report(
-        indicator=indicator,
+        indicator=parsed_indicator,
         source=IksReport.SOURCE_WHATSAPP,
-        confidence=confidence,
-        location=location,
+        confidence=parsed_confidence,
+        location=parsed_location,
         reported_at=when,
         phone=phone,
-        raw_message=text,
+        raw_message=clean_text or media_caption or f"[{media_type}]",
+        media_type=media_type,
+        media_url=media_url,
+        media_caption=media_caption or clean_text,
+        media_mime_type=media_mime_type,
     )
-    return report, confirmation(indicator, confidence)
+    return report, confirmation(parsed_indicator, parsed_confidence)
 
 
 def whatsapp_messages_from_payload(payload):
@@ -223,25 +272,66 @@ def whatsapp_messages_from_payload(payload):
     if not isinstance(payload, dict):
         return []
     messages = []
-    if payload.get("text") or payload.get("indicator_code"):
+    if payload.get("text") or payload.get("indicator_code") or payload.get("media_type"):
+        text = payload.get("text") or f"{payload.get('indicator_code', '')} {payload.get('confidence', '')}".strip()
+        loc = None
+        if payload.get("location") and isinstance(payload.get("location"), dict):
+            loc = Point(float(payload["location"]["lng"]), float(payload["location"]["lat"]), srid=4326)
         messages.append(
             {
                 "phone": str(payload.get("from") or payload.get("phone") or ""),
-                "text": payload.get("text")
-                or f"{payload.get('indicator_code', '')} {payload.get('confidence', '')}".strip(),
+                "text": text,
                 "reported_at": payload.get("reported_at"),
+                "media_type": payload.get("media_type", "none"),
+                "media_url": payload.get("media_url", ""),
+                "media_caption": payload.get("media_caption", ""),
+                "media_mime_type": payload.get("media_mime_type", ""),
+                "location": loc,
             }
         )
     for entry in payload.get("entry") or []:
         for change in entry.get("changes") or []:
             value = change.get("value") or {}
             for message in value.get("messages") or []:
-                text = ((message.get("text") or {}).get("body")) or ""
+                msg_type = message.get("type", "text")
+                phone = str(message.get("from") or "")
+                text = ""
+                media_type = "none"
+                media_url = ""
+                media_caption = ""
+                media_mime_type = ""
+                loc = None
+
+                if msg_type == "text":
+                    text = ((message.get("text") or {}).get("body")) or ""
+                elif msg_type == "image":
+                    img = message.get("image") or {}
+                    media_type = "image"
+                    media_caption = img.get("caption") or ""
+                    text = media_caption
+                    media_mime_type = img.get("mime_type") or "image/jpeg"
+                    media_url = img.get("id") or img.get("link") or ""
+                elif msg_type in ("audio", "voice"):
+                    aud = message.get("audio") or message.get("voice") or {}
+                    media_type = "audio"
+                    media_mime_type = aud.get("mime_type") or "audio/ogg"
+                    media_url = aud.get("id") or aud.get("link") or ""
+                elif msg_type == "location":
+                    location_obj = message.get("location") or {}
+                    if "latitude" in location_obj and "longitude" in location_obj:
+                        loc = Point(float(location_obj["longitude"]), float(location_obj["latitude"]), srid=4326)
+                    text = location_obj.get("name") or "Shared location"
+
                 messages.append(
                     {
-                        "phone": str(message.get("from") or ""),
+                        "phone": phone,
                         "text": text,
                         "reported_at": None,
+                        "media_type": media_type,
+                        "media_url": media_url,
+                        "media_caption": media_caption,
+                        "media_mime_type": media_mime_type,
+                        "location": loc,
                     }
                 )
     return messages

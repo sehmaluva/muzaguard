@@ -1,83 +1,26 @@
+import {
+  AlertRecord,
+  IksCorroboration,
+  IksReport,
+  Indicator,
+  Reading,
+  ReviewPacket,
+  SessionUser,
+} from "../types";
+import {
+  clearStoredSession,
+  loadStoredSession,
+  notifySessionExpired,
+  saveStoredSession,
+  updateStoredToken,
+} from "./authStorage";
+
+export * from "../types";
+export * from "./authStorage";
+
 const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
   "http://localhost:8000/api";
-
-export type Role = "admin" | "rescue_coordinator" | "viewer";
-
-export interface SessionUser {
-  username: string;
-  role: Role;
-}
-
-export interface Indicator {
-  code: string;
-  name_en: string;
-  name_sn: string;
-  category: string;
-  meaning_en: string;
-  meaning_sn: string;
-  season: string;
-}
-
-export interface IksReport {
-  id: number;
-  source: "ussd" | "focal_person" | "whatsapp";
-  confidence: number;
-  reported_at: string;
-  notes: string;
-  location: { lat: number; lng: number };
-  indicator: Indicator;
-}
-
-export interface Reading {
-  id: number;
-  device_id: string;
-  water_level_cm: number | null;
-  rainfall_mm: number | null;
-  soil_moisture_pct: number | null;
-  recorded_at: string;
-  location: { lat: number; lng: number };
-}
-
-export interface ReviewPacket {
-  device_id: string;
-  readings: Reading[];
-  gated_decision: {
-    status: string;
-    risk_level: string | null;
-    confidence: number | null;
-    explanation: string;
-  };
-  lightgbm: {
-    probability: number;
-    risk_level: string;
-    explanation: string;
-    explanations: { feature: string; shap: number }[];
-  } | null;
-  threshold_baseline: { risk_level: string | null; explanation: string };
-  persistence_baseline: { risk_level: string | null; explanation: string };
-  iks_corroboration: {
-    priority: "raised" | "noted" | "none";
-    report_count: number;
-    reason: string;
-    indicators: string[];
-  };
-}
-
-export interface AlertRecord {
-  id: number;
-  device_id: string;
-  status: string;
-  risk_level: string;
-  message_shona: string;
-  message_english: string;
-  message_sent: string;
-  recipient_phone: string;
-  approval_reason: string;
-  queued_at: string | null;
-  approved_at: string | null;
-  sent_at: string | null;
-}
 
 function authHeaders(token: string | null): HeadersInit {
   return token
@@ -85,60 +28,167 @@ function authHeaders(token: string | null): HeadersInit {
     : { "Content-Type": "application/json" };
 }
 
+let activeRefreshPromise: Promise<string | null> | null = null;
+
+async function attemptTokenRefresh(): Promise<string | null> {
+  if (activeRefreshPromise) {
+    return activeRefreshPromise;
+  }
+
+  const { refreshToken } = loadStoredSession();
+  if (!refreshToken) {
+    return null;
+  }
+
+  activeRefreshPromise = (async () => {
+    try {
+      const response = await fetch(`${API_BASE}/auth/refresh/`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ refresh: refreshToken }),
+      });
+
+      if (!response.ok) {
+        notifySessionExpired();
+        return null;
+      }
+
+      const body = (await response.json()) as { access: string };
+      updateStoredToken(body.access);
+      return body.access;
+    } catch {
+      return null;
+    } finally {
+      activeRefreshPromise = null;
+    }
+  })();
+
+  return activeRefreshPromise;
+}
+
 async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
+  const currentToken = token ?? loadStoredSession().token;
   const response = await fetch(`${API_BASE}${path}`, {
     ...init,
-    headers: { ...authHeaders(token), ...(init?.headers ?? {}) },
+    headers: { ...authHeaders(currentToken), ...(init?.headers ?? {}) },
   });
+
+  if (response.status === 401 && path !== "/auth/login/" && path !== "/auth/refresh/") {
+    const freshToken = await attemptTokenRefresh();
+    if (freshToken) {
+      const retryResponse = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        headers: { ...authHeaders(freshToken), ...(init?.headers ?? {}) },
+      });
+      const retryText = await retryResponse.text();
+      const retryBody = retryText ? JSON.parse(retryText) : null;
+      if (retryResponse.ok) {
+        return retryBody as T;
+      }
+    }
+  }
+
   const text = await response.text();
   const body = text ? JSON.parse(text) : null;
   if (!response.ok) {
-    const detail = body?.detail || body?.indicator_code?.[0] || response.statusText;
+    const detail =
+      body?.detail ||
+      body?.message ||
+      (Array.isArray(body?.indicator_code) ? body.indicator_code[0] : null) ||
+      response.statusText;
     throw new Error(typeof detail === "string" ? detail : "Request failed");
   }
   return body as T;
 }
 
 export const api = {
-  async login(username: string, password: string) {
-    const tokens = await request<{ access: string }>("/auth/login/", null, {
+  async login(
+    username: string,
+    password: string
+  ): Promise<{ token: string; refreshToken: string; user: SessionUser }> {
+    const tokens = await request<{ access: string; refresh: string }>("/auth/login/", null, {
       method: "POST",
       body: JSON.stringify({ username, password }),
     });
     const me = await request<SessionUser>("/auth/me/", tokens.access);
-    return { token: tokens.access, user: me };
+    saveStoredSession(tokens.access, tokens.refresh, me);
+    return { token: tokens.access, refreshToken: tokens.refresh, user: me };
   },
-  review(token: string, deviceId: string) {
+
+  me(token?: string | null): Promise<SessionUser> {
+    return request<SessionUser>("/auth/me/", token ?? null);
+  },
+
+  async logout(): Promise<void> {
+    const { refreshToken } = loadStoredSession();
+    if (refreshToken) {
+      try {
+        await fetch(`${API_BASE}/auth/logout/`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refresh: refreshToken }),
+        });
+      } catch {
+        // Best effort logout
+      }
+    }
+    clearStoredSession();
+  },
+
+  review(token: string, deviceId: string): Promise<ReviewPacket> {
     return request<ReviewPacket>(`/forecasting/review/${encodeURIComponent(deviceId)}/`, token);
   },
-  latestReadings(token: string) {
+
+  latestReadings(token: string): Promise<Reading[]> {
     return request<Reading[]>("/sensors/readings/latest/", token);
   },
-  alerts(token: string, deviceId: string) {
-    return request<{ results: AlertRecord[] }>(
-      `/alerts/?device_id=${encodeURIComponent(deviceId)}`,
-      token,
-    );
+
+  readingsHistory(
+    token: string,
+    deviceId: string,
+    pageSize = 300,
+    since?: string
+  ): Promise<{ results: Reading[]; count: number }> {
+    let url = `/sensors/readings/?device_id=${encodeURIComponent(deviceId)}&page_size=${pageSize}`;
+    if (since) url += `&since=${encodeURIComponent(since)}`;
+    return request<{ results: Reading[]; count: number }>(url, token);
   },
-  queueAlert(token: string, deviceId: string) {
+
+  alerts(token: string, deviceId?: string): Promise<{ results: AlertRecord[]; count?: number }> {
+    const query = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : "";
+    return request<{ results: AlertRecord[]; count?: number }>(`/alerts/${query}`, token);
+  },
+
+  queueAlert(
+    token: string,
+    deviceId: string
+  ): Promise<AlertRecord[] | { detail: string; alerts: AlertRecord[] }> {
     return request<AlertRecord[] | { detail: string; alerts: AlertRecord[] }>(
       `/alerts/trigger/${encodeURIComponent(deviceId)}/`,
       token,
-      { method: "POST", body: "{}" },
+      { method: "POST", body: "{}" }
     );
   },
-  decide(token: string, alertId: number, action: "approve" | "reject", reason: string) {
+
+  decide(token: string, alertId: number, action: "approve" | "reject", reason: string): Promise<AlertRecord> {
     return request<AlertRecord>(`/alerts/${alertId}/${action}/`, token, {
       method: "POST",
       body: JSON.stringify({ reason }),
     });
   },
-  indicators(token: string) {
+
+  indicators(token: string): Promise<Indicator[]> {
     return request<Indicator[]>("/iks/indicators/", token);
   },
-  reports(token: string) {
+
+  reports(token: string): Promise<IksReport[]> {
     return request<IksReport[]>("/iks/reports/", token);
   },
+
+  corroboration(token: string): Promise<IksCorroboration> {
+    return request<IksCorroboration>("/iks/corroboration/", token);
+  },
+
   createReport(
     token: string,
     payload: {
@@ -146,14 +196,18 @@ export const api = {
       confidence: number;
       location: { lat: number; lng: number };
       notes: string;
-    },
-  ) {
+      media_type?: string;
+      media_url?: string;
+      media_caption?: string;
+    }
+  ): Promise<IksReport> {
     return request<IksReport>("/iks/reports/", token, {
       method: "POST",
       body: JSON.stringify(payload),
     });
   },
-  async ussd(text: string, phoneNumber: string) {
+
+  async ussd(text: string, phoneNumber: string): Promise<string> {
     const response = await fetch(`${API_BASE}/iks/ussd/`, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
@@ -161,18 +215,29 @@ export const api = {
     });
     return response.text();
   },
-  async whatsapp(phone: string, text: string) {
+
+  async whatsapp(
+    phone: string,
+    text: string,
+    media?: { type: "image" | "audio"; url: string; caption?: string }
+  ): Promise<{ replies: { reply: string; saved: boolean; report?: IksReport }[] }> {
+    const payload: Record<string, unknown> = { from: phone, text };
+    if (media) {
+      payload.media_type = media.type;
+      payload.media_url = media.url;
+      if (media.caption) payload.media_caption = media.caption;
+    }
     const response = await fetch(`${API_BASE}/iks/whatsapp/`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ from: phone, text }),
+      body: JSON.stringify(payload),
     });
     const body = (await response.json()) as {
       detail?: string;
-      replies?: { reply: string; saved: boolean }[];
+      replies?: { reply: string; saved: boolean; report?: IksReport }[];
     };
     if (!response.ok) {
-      throw new Error(body.replies?.[0]?.reply || body.detail || "WhatsApp report was not saved");
+      throw new Error(body.replies?.[0]?.reply || body.detail || "WhatsApp report was not processed");
     }
     return { replies: body.replies ?? [] };
   },

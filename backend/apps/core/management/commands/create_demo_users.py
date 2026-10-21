@@ -7,15 +7,15 @@ DEMO_USERS = [
     {
         "username": "admin",
         "email": "admin@muzaguard.local",
-        "password": "MuzaguardAdmin123!",
+        "password": "admin123",
         "role": Profile.ROLE_ADMIN,
         "is_staff": True,
         "is_superuser": True,
     },
     {
-        "username": "rescue_coordinator",
+        "username": "rescue",
         "email": "rescue_coordinator@muzaguard.local",
-        "password": "MuzaguardRescue123!",
+        "password": "rescue123",
         "role": Profile.ROLE_RESCUE_COORDINATOR,
         "is_staff": False,
         "is_superuser": False,
@@ -23,7 +23,7 @@ DEMO_USERS = [
     {
         "username": "viewer",
         "email": "viewer@muzaguard.local",
-        "password": "MuzaguardViewer123!",
+        "password": "viewer123",
         "role": Profile.ROLE_VIEWER,
         "is_staff": False,
         "is_superuser": False,

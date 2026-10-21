@@ -88,6 +88,11 @@ class WhatsAppWebhookView(APIView):
                     phone=message["phone"],
                     text=message["text"],
                     reported_at=message.get("reported_at"),
+                    media_type=message.get("media_type", "none"),
+                    media_url=message.get("media_url", ""),
+                    media_caption=message.get("media_caption", ""),
+                    media_mime_type=message.get("media_mime_type", ""),
+                    location=message.get("location"),
                 )
             except ReportError as exc:
                 replies.append({"reply": exc.message, "saved": False})
