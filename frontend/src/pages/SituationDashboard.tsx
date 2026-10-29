@@ -290,7 +290,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           <div className="module-card-content">
             <h3>Water Level Analytics & History</h3>
             <p>
-              Dedicated full-page time-series graphs, zoom in/out controls (1h, 24h, 7d, 30d, all history), threshold lines, and telemetry CSV export.
+              Full-page river profile, rainfall and soil charts, 1-hour to 30-day ranges, threshold bands, and telemetry CSV export.
             </p>
             <span className="module-action-link">
               <span>Open Water Level Graphs</span>

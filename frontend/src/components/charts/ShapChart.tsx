@@ -54,10 +54,11 @@ export function ShapChart({ explanations }: { explanations: ShapExplanation[] })
           <CartesianGrid stroke="rgba(15, 42, 28, 0.08)" horizontal={false} />
           <XAxis
             type="number"
-            domain={[-span * 1.15, span * 1.15]}
+            domain={[-span * 1.2, span * 1.2]}
             tick={AXIS_TICK}
             axisLine={false}
             tickLine={false}
+            tickFormatter={(value: number) => value.toFixed(2)}
           />
           <YAxis
             type="category"

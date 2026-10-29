@@ -12,7 +12,7 @@ import {
 } from "recharts";
 import { Reading } from "../../types";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { AXIS_TICK, ChartPoint, bucketPoints, levelCeiling, toChartPoints } from "./chartData";
+import { AXIS_TICK, ChartPoint, bucketPoints, levelCeiling, levelTicks, toChartPoints } from "./chartData";
 
 interface HydroChartProps {
   readings: Reading[];
@@ -110,11 +110,12 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
           />
           <YAxis
             domain={[0, yMax]}
+            ticks={levelTicks(yMax)}
             tick={AXIS_TICK}
             axisLine={false}
             tickLine={false}
             width={wide ? 46 : 36}
-            tickFormatter={(value: number) => `${Math.round(value)}`}
+            allowDecimals={false}
           />
           <Tooltip
             content={<HydroTooltip />}

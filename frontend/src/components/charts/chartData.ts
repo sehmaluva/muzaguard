@@ -56,7 +56,13 @@ export function bucketPoints(points: ChartPoint[], buckets: number): ChartPoint[
 
 export function levelCeiling(points: ChartPoint[]) {
   const peak = points.reduce((max, point) => Math.max(max, point.level ?? 0), 0);
-  return Math.max(220, Math.ceil(peak / 20) * 20 + 20);
+  return Math.max(220, Math.ceil((peak + 16) / 40) * 40);
+}
+
+export function levelTicks(max: number) {
+  const ticks: number[] = [];
+  for (let value = 0; value <= max; value += 40) ticks.push(value);
+  return ticks;
 }
 
 export const AXIS_TICK = {
