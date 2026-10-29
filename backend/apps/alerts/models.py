@@ -19,7 +19,12 @@ class Alert(models.Model):
 
     CHANNEL_SMS = "sms"
     CHANNEL_USSD = "ussd"
-    CHANNEL_CHOICES = ((CHANNEL_SMS, "SMS"), (CHANNEL_USSD, "USSD"))
+    CHANNEL_WHATSAPP = "whatsapp"
+    CHANNEL_CHOICES = (
+        (CHANNEL_SMS, "SMS"),
+        (CHANNEL_USSD, "USSD"),
+        (CHANNEL_WHATSAPP, "WhatsApp"),
+    )
 
     STATUS_PENDING = "pending"
     STATUS_SENT = "sent"
@@ -80,15 +85,55 @@ class Alert(models.Model):
 class AlertRecipient(models.Model):
     ROLE_PRIMARY = "primary"
     ROLE_SECONDARY = "secondary"
-    ROLE_CHOICES = ((ROLE_PRIMARY, "Primary"), (ROLE_SECONDARY, "Secondary"))
+    ROLE_COMMUNITY = "community"
+    ROLE_CHOICES = (
+        (ROLE_PRIMARY, "Primary Coordinator"),
+        (ROLE_SECONDARY, "Secondary Escalation"),
+        (ROLE_COMMUNITY, "Community Resident"),
+    )
 
-    name = models.CharField(max_length=150)
-    phone_number = models.CharField(max_length=32, unique=True)
-    role = models.CharField(max_length=16, choices=ROLE_CHOICES)
-    is_active = models.BooleanField(default=True)
+    CHANNEL_SMS = "sms"
+    CHANNEL_WHATSAPP = "whatsapp"
+    CHANNEL_BOTH = "both"
+    CHANNEL_CHOICES = (
+        (CHANNEL_SMS, "SMS"),
+        (CHANNEL_WHATSAPP, "WhatsApp"),
+        (CHANNEL_BOTH, "Both SMS & WhatsApp"),
+    )
+
+    LANG_SHONA = "sn"
+    LANG_ENGLISH = "en"
+    LANG_BOTH = "both"
+    LANG_CHOICES = (
+        (LANG_SHONA, "Shona"),
+        (LANG_ENGLISH, "English"),
+        (LANG_BOTH, "Both (Shona & English)"),
+    )
+
+    REG_USSD = "ussd"
+    REG_SMS = "sms"
+    REG_WHATSAPP = "whatsapp"
+    REG_WEB = "web"
+    REG_CHOICES = (
+        (REG_USSD, "USSD"),
+        (REG_SMS, "SMS"),
+        (REG_WHATSAPP, "WhatsApp"),
+        (REG_WEB, "Web / Admin"),
+    )
+
+    name = models.CharField(max_length=150, blank=True, default="Community Resident")
+    phone_number = models.CharField(max_length=32, unique=True, db_index=True)
+    role = models.CharField(max_length=16, choices=ROLE_CHOICES, default=ROLE_COMMUNITY)
+    preferred_channel = models.CharField(max_length=16, choices=CHANNEL_CHOICES, default=CHANNEL_SMS)
+    preferred_language = models.CharField(max_length=8, choices=LANG_CHOICES, default=LANG_BOTH)
+    registered_via = models.CharField(max_length=16, choices=REG_CHOICES, default=REG_WEB)
+    village = models.CharField(max_length=100, blank=True, default="Chadereka Ward 1")
+    is_active = models.BooleanField(default=True, db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
+    updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)
 
     class Meta:
         ordering = ["role", "name", "pk"]
 
     def __str__(self):
-        return f"{self.name} ({self.role})"
+        return f"{self.name} ({self.phone_number} - {self.role})"

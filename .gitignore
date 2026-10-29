@@ -138,3 +138,5 @@ desktop.ini
 # ---- Temporary scaffold helpers ----
 backend/_bootstrap.sh
 frontend/_bootstrap.sh
+CLAUDE.md
+plan.md

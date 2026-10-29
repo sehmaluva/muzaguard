@@ -120,48 +120,173 @@ def corroboration(now=None):
 
 
 def handle_ussd(text: str, phone: str) -> str:
+    """Multi-level USSD interface for recipient registration, status check, and IKS reporting."""
+    from apps.alerts.models import AlertRecipient
+    from apps.alerts.phones import normalize_phone
+    from apps.alerts.services import deactivate_recipient, register_or_update_recipient
+
     indicators = active_indicators()
-    if not indicators:
-        return "END The indicator register is empty."
     parts = [part.strip() for part in (text or "").split("*") if part.strip()]
+
+    # Level 0: Main Menu
     if not parts:
-        lines = ["CON Muzaguard IKS / Chirevo"]
-        for index, indicator in enumerate(indicators, start=1):
-            lines.append(f"{index} {indicator.name_en} / {indicator.name_sn}")
-        return "\n".join(lines)
-
-    try:
-        indicator = indicators[int(parts[0]) - 1]
-    except (ValueError, IndexError):
-        return "END That choice was not recognised. / Sarudzo haina kuwanikwa."
-
-    if len(parts) == 1:
-        return "CON Confidence / Chivimbo (1-5)"
-    try:
-        confidence = int(parts[1])
-    except ValueError:
-        return "END Confidence must be from 1 to 5."
-    if not 1 <= confidence <= 5:
-        return "END Confidence must be from 1 to 5."
-    if len(parts) == 2:
         return (
-            f"CON Save {indicator.name_en} / {indicator.name_sn} "
-            f"at confidence {confidence}?\n1 Yes / Hongu\n2 No / Kwete"
+            "CON Muzaguard Flood Warning / Yambiro yeMafashamo\n"
+            "1 Nyoresa yambiro (Register for SMS alerts)\n"
+            "2 Chirevo chemvura (Report flood sign / IKS)\n"
+            "3 Tarisa mamiriro (Check status / Unsubscribe)"
         )
-    if parts[2] != "1":
-        return "END Report cancelled. / Chirevo chakanzurwa."
 
-    create_report(
-        indicator=indicator,
-        source=IksReport.SOURCE_USSD,
-        confidence=confidence,
-        phone=phone,
-        raw_message=text or "",
-    )
-    return (
-        f"END Report saved: {indicator.name_sn}. "
-        f"Chirevo chachengetwa. It will be shown to the reviewer."
-    )
+    first = parts[0]
+
+    # Check for direct indicator token (e.g. river_muddy or ants_moving) for shortcut reporting
+    direct_indicator = find_indicator(first)
+    if direct_indicator:
+        if len(parts) == 1:
+            return "CON Confidence / Chivimbo (1-5)"
+        try:
+            confidence = int(parts[1])
+            if not 1 <= confidence <= 5:
+                return "END Confidence must be from 1 to 5."
+        except ValueError:
+            return "END Confidence must be from 1 to 5."
+        if len(parts) == 2:
+            return (
+                f"CON Save {direct_indicator.name_en} / {direct_indicator.name_sn} "
+                f"at confidence {confidence}?\n1 Yes / Hongu\n2 No / Kwete"
+            )
+        if parts[2] != "1":
+            return "END Report cancelled. / Chirevo chakanzurwa."
+        create_report(
+            indicator=direct_indicator,
+            source=IksReport.SOURCE_USSD,
+            confidence=confidence,
+            phone=phone,
+            raw_message=text or "",
+        )
+        return (
+            f"END Report saved: {direct_indicator.name_sn}. "
+            f"Chirevo chachengetwa. It will be shown to the reviewer."
+        )
+
+    # 1: User Registration
+    if first == "1":
+        norm_phone = normalize_phone(phone)
+        existing = AlertRecipient.objects.filter(phone_number=norm_phone, is_active=True).first()
+
+        if existing:
+            if len(parts) == 1:
+                return (
+                    "CON Munonyoreswa kare muChadereka Ward 1.\n"
+                    "1 Gadzirisa mutauro (Update language)\n"
+                    "2 Dzima kunyoresa (Unsubscribe)"
+                )
+            if parts[1] == "2":
+                deactivate_recipient(phone)
+                return "END Nhamba yenyu yadzimwa kubva muyambiro dze mafashamo. / Unsubscribed from alerts."
+            if parts[1] == "1":
+                if len(parts) == 2:
+                    return (
+                        "CON Sarudza mutauro / Choose language:\n"
+                        "1 Shona\n"
+                        "2 English\n"
+                        "3 Zvose / Both"
+                    )
+                lang_choice = parts[2]
+                lang_map = {"1": AlertRecipient.LANG_SHONA, "2": AlertRecipient.LANG_ENGLISH, "3": AlertRecipient.LANG_BOTH}
+                selected_lang = lang_map.get(lang_choice, AlertRecipient.LANG_BOTH)
+                register_or_update_recipient(
+                    phone=phone,
+                    source=AlertRecipient.REG_USSD,
+                    language=selected_lang,
+                    channel=AlertRecipient.CHANNEL_SMS,
+                )
+                return "END Mutauro wagadziriswa. / Language preference updated successfully."
+            return "END Sarudzo haina kuwanikwa. / Choice not recognized."
+
+        # New registration
+        if len(parts) == 1:
+            return (
+                "CON Sarudza mutauro / Choose language:\n"
+                "1 Shona\n"
+                "2 English\n"
+                "3 Zvose / Both"
+            )
+        lang_choice = parts[1]
+        lang_map = {"1": AlertRecipient.LANG_SHONA, "2": AlertRecipient.LANG_ENGLISH, "3": AlertRecipient.LANG_BOTH}
+        selected_lang = lang_map.get(lang_choice, AlertRecipient.LANG_BOTH)
+        register_or_update_recipient(
+            phone=phone,
+            source=AlertRecipient.REG_USSD,
+            language=selected_lang,
+            channel=AlertRecipient.CHANNEL_SMS,
+        )
+        return (
+            "END Waita basa! Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo muChadereka Ward 1.\n"
+            "Thank you! Your phone number is registered for flood warnings in Chadereka Ward 1."
+        )
+
+    # 2: IKS Indicator Reporting
+    if first == "2":
+        if not indicators:
+            return "END The indicator register is empty."
+        if len(parts) == 1:
+            lines = ["CON Muzaguard IKS / Chirevo"]
+            for index, indicator in enumerate(indicators, start=1):
+                lines.append(f"{index} {indicator.name_en} / {indicator.name_sn}")
+            return "\n".join(lines)
+
+        try:
+            indicator = indicators[int(parts[1]) - 1]
+        except (ValueError, IndexError):
+            return "END That choice was not recognised. / Sarudzo haina kuwanikwa."
+
+        if len(parts) == 2:
+            return "CON Confidence / Chivimbo (1-5)"
+        try:
+            confidence = int(parts[2])
+            if not 1 <= confidence <= 5:
+                return "END Confidence must be from 1 to 5."
+        except ValueError:
+            return "END Confidence must be from 1 to 5."
+
+        if len(parts) == 3:
+            return (
+                f"CON Save {indicator.name_en} / {indicator.name_sn} "
+                f"at confidence {confidence}?\n1 Yes / Hongu\n2 No / Kwete"
+            )
+        if parts[3] != "1":
+            return "END Report cancelled. / Chirevo chakanzurwa."
+
+        create_report(
+            indicator=indicator,
+            source=IksReport.SOURCE_USSD,
+            confidence=confidence,
+            phone=phone,
+            raw_message=text or "",
+        )
+        return (
+            f"END Report saved: {indicator.name_sn}. "
+            f"Chirevo chachengetwa. It will be shown to the reviewer."
+        )
+
+    # 3: Check Status / Unsubscribe
+    if first == "3":
+        norm_phone = normalize_phone(phone)
+        existing = AlertRecipient.objects.filter(phone_number=norm_phone, is_active=True).first()
+        if existing:
+            lang_label = existing.get_preferred_language_display()
+            return (
+                f"END Nhamba yenyu ({existing.phone_number}) yakanyoreswa muChadereka Ward 1. "
+                f"Mutauro: {lang_label}.\n"
+                "Registered for flood alerts. Dial *384# and select 1 to unsubscribe."
+            )
+        return (
+            "END Nhamba yenyu haina kunyoreswa. Shandisai sarudzo 1 kunyoresa.\n"
+            "You are not registered. Dial *384# and select 1 to register."
+        )
+
+    return "END That choice was not recognised. / Sarudzo haina kuwanikwa."
 
 
 def parse_whatsapp_text(text: str):

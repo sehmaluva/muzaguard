@@ -1,6 +1,32 @@
 from rest_framework import serializers
 
-from .models import Alert
+from .models import Alert, AlertRecipient
+from .phones import normalize_phone
+
+
+class AlertRecipientSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = AlertRecipient
+        fields = (
+            "id",
+            "name",
+            "phone_number",
+            "role",
+            "preferred_channel",
+            "preferred_language",
+            "registered_via",
+            "village",
+            "is_active",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("id", "created_at", "updated_at")
+
+    def validate_phone_number(self, value):
+        normalized = normalize_phone(value)
+        if not normalized:
+            raise serializers.ValidationError("Enter a valid phone number.")
+        return normalized
 
 
 class AlertSerializer(serializers.ModelSerializer):

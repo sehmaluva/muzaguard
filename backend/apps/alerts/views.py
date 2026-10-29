@@ -7,8 +7,8 @@ from rest_framework.views import APIView
 
 from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
 
-from .models import Alert
-from .serializers import AlertSerializer
+from .models import Alert, AlertRecipient
+from .serializers import AlertRecipientSerializer, AlertSerializer
 from .services import (
     ApprovalError,
     NoActivePrimaryRecipients,
@@ -101,3 +101,47 @@ class AlertEscalationCheckView(APIView):
     def post(self, request):
         alerts = check_and_escalate_unacknowledged_alerts()
         return Response({"count": len(alerts), "alerts": AlertSerializer(alerts, many=True).data})
+
+
+class AlertRecipientListCreateView(APIView):
+    def get_permissions(self):
+        if self.request.method == "POST":
+            return [IsRescueCoordinator()]
+        return [IsViewerOrAbove()]
+
+    def get(self, request):
+        queryset = AlertRecipient.objects.all()
+        if request.query_params.get("role"):
+            queryset = queryset.filter(role=request.query_params["role"])
+        if request.query_params.get("is_active"):
+            active = request.query_params["is_active"].lower() in ("true", "1", "yes")
+            queryset = queryset.filter(is_active=active)
+        return Response(AlertRecipientSerializer(queryset, many=True).data)
+
+    def post(self, request):
+        serializer = AlertRecipientSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        recipient = serializer.save(registered_via=AlertRecipient.REG_WEB)
+        return Response(AlertRecipientSerializer(recipient).data, status=status.HTTP_201_CREATED)
+
+
+class AlertRecipientDetailView(APIView):
+    permission_classes = [IsRescueCoordinator]
+
+    def get(self, request, pk):
+        recipient = get_object_or_404(AlertRecipient, pk=pk)
+        return Response(AlertRecipientSerializer(recipient).data)
+
+    def patch(self, request, pk):
+        recipient = get_object_or_404(AlertRecipient, pk=pk)
+        serializer = AlertRecipientSerializer(recipient, data=request.data, partial=True)
+        serializer.is_valid(raise_exception=True)
+        recipient = serializer.save()
+        return Response(AlertRecipientSerializer(recipient).data)
+
+    def delete(self, request, pk):
+        recipient = get_object_or_404(AlertRecipient, pk=pk)
+        recipient.is_active = False
+        recipient.save(update_fields=["is_active"])
+        return Response(status=status.HTTP_204_NO_CONTENT)
+

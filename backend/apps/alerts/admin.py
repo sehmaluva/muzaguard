@@ -12,6 +12,16 @@ class AlertAdmin(admin.ModelAdmin):
 
 @admin.register(AlertRecipient)
 class AlertRecipientAdmin(admin.ModelAdmin):
-    list_display = ("name", "phone_number", "role", "is_active")
-    list_filter = ("role", "is_active")
-    search_fields = ("name", "phone_number")
+    list_display = (
+        "name",
+        "phone_number",
+        "role",
+        "preferred_channel",
+        "preferred_language",
+        "registered_via",
+        "is_active",
+        "created_at",
+    )
+    list_filter = ("role", "preferred_channel", "preferred_language", "registered_via", "is_active")
+    search_fields = ("name", "phone_number", "village")
+    readonly_fields = ("created_at", "updated_at")

@@ -153,3 +153,111 @@ class AlertsTests(APITestCase):
             client = AfricasTalkingClient()
             self.assertTrue(client.using_mock)
             self.assertIn("sandbox_message_id", client.send_sms("+263770000000", "test"))
+
+    def test_inbound_sms_africastalking_format(self):
+        # 1. Incoming SMS with Africa's Talking payload
+        payload = {"from": "0779998888", "text": "REGISTER"}
+        response = self.client.post("/api/alerts/sms/incoming/", payload, format="json")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["action"], "register")
+
+        recipient = AlertRecipient.objects.get(phone_number="+263779998888")
+        self.assertTrue(recipient.is_active)
+        self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
+        self.assertEqual(recipient.registered_via, AlertRecipient.REG_SMS)
+
+        # 2. Incoming STOP SMS opts out
+        stop_resp = self.client.post("/api/alerts/sms/incoming/", {"from": "0779998888", "text": "STOP"})
+        self.assertEqual(stop_resp.status_code, status.HTTP_200_OK)
+        recipient.refresh_from_db()
+        self.assertFalse(recipient.is_active)
+
+    def test_inbound_sms_twilio_format(self):
+        # Incoming SMS with Twilio payload (From, Body)
+        payload = {"From": "+263775554433", "Body": "REGISTER SHONA"}
+        response = self.client.post("/api/alerts/sms/incoming/", payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["action"], "register")
+
+        recipient = AlertRecipient.objects.get(phone_number="+263775554433")
+        self.assertEqual(recipient.preferred_language, AlertRecipient.LANG_SHONA)
+        self.assertTrue(recipient.is_active)
+
+    def test_recipient_list_create_and_update_api(self):
+        self._auth(self.rescue)
+        # Create recipient via REST API
+        post_data = {
+            "name": "Village Head Chadereka",
+            "phone_number": "0771239999",
+            "role": AlertRecipient.ROLE_COMMUNITY,
+            "preferred_language": "sn",
+            "village": "Village 4, Ward 1",
+        }
+        create_resp = self.client.post("/api/alerts/recipients/", post_data, format="json")
+        self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(create_resp.data["phone_number"], "+263771239999")
+
+        # List recipients
+        list_resp = self.client.get("/api/alerts/recipients/?role=community")
+        self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
+        self.assertGreaterEqual(len(list_resp.data), 1)
+
+    @patch("apps.alerts.services.AfricasTalkingClient")
+    def test_approved_alert_broadcasts_to_database_recipients(self, client_class):
+        from .services import approve_alert
+
+        # Seed two community recipients in database: one Shona, one WhatsApp
+        community_sms = AlertRecipient.objects.create(
+            name="Shona Resident",
+            phone_number="+263771000111",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            preferred_language=AlertRecipient.LANG_SHONA,
+            preferred_channel=AlertRecipient.CHANNEL_SMS,
+            is_active=True,
+        )
+        community_wa = AlertRecipient.objects.create(
+            name="WhatsApp Resident",
+            phone_number="+263772000222",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            preferred_language=AlertRecipient.LANG_ENGLISH,
+            preferred_channel=AlertRecipient.CHANNEL_WHATSAPP,
+            is_active=True,
+        )
+
+        # Trigger queued alert for primary coordinator
+        alert = Alert.objects.create(
+            device_id="NODE-TEST",
+            risk_level=Alert.RISK_HIGH,
+            forecast_status=Alert.FORECAST_ML,
+            confidence=0.88,
+            explanation="River level high.",
+            message_sent="Shona warning.\nEnglish warning.",
+            message_shona="Yambiro yeRwizi.",
+            message_english="River flood warning.",
+            channel=Alert.CHANNEL_SMS,
+            recipient_phone=self.primary.phone_number,
+            status=Alert.STATUS_PENDING,
+        )
+
+        mock_sms = MockAfricasTalkingClient()
+        client_class.return_value = mock_sms
+
+        with patch("apps.alerts.services.get_whatsapp_client") as get_wa:
+            from .whatsapp_client import MockMetaWhatsAppClient
+            get_wa.return_value = MockMetaWhatsAppClient()
+
+            approved = approve_alert(alert.pk, self.rescue, "Corroborated by sensor and reports.")
+            self.assertEqual(approved.status, Alert.STATUS_SENT)
+
+            # Check that database recipients were dispatched and logged
+            sms_dispatches = Alert.objects.filter(recipient_phone=community_sms.phone_number)
+            self.assertEqual(sms_dispatches.count(), 1)
+            self.assertEqual(sms_dispatches[0].status, Alert.STATUS_SENT)
+            self.assertEqual(sms_dispatches[0].message_sent, "Yambiro yeRwizi.")
+
+            wa_dispatches = Alert.objects.filter(recipient_phone=community_wa.phone_number)
+            self.assertEqual(wa_dispatches.count(), 1)
+            self.assertEqual(wa_dispatches[0].status, Alert.STATUS_SENT)
+            self.assertEqual(wa_dispatches[0].channel, Alert.CHANNEL_WHATSAPP)
+            self.assertEqual(wa_dispatches[0].message_sent, "River flood warning.")
+

@@ -21,6 +21,12 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll }) => {
   const [ussdLoading, setUssdLoading] = useState(false);
   const [ussdResponse, setUssdResponse] = useState<string | null>(null);
 
+  // Inbound SMS Tester State
+  const [smsPhone, setSmsPhone] = useState("+263773000111");
+  const [smsText, setSmsText] = useState("REGISTER");
+  const [smsLoading, setSmsLoading] = useState(false);
+  const [smsResponse, setSmsResponse] = useState<string | null>(null);
+
   const handleTestWhatsApp = async (e: FormEvent) => {
     e.preventDefault();
     setWaLoading(true);
@@ -52,6 +58,21 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll }) => {
       setUssdResponse(err instanceof Error ? `Error: ${err.message}` : "Failed to execute USSD step");
     } finally {
       setUssdLoading(false);
+    }
+  };
+
+  const handleTestSms = async (e: FormEvent) => {
+    e.preventDefault();
+    setSmsLoading(true);
+    setSmsResponse(null);
+    try {
+      const res = await api.inboundSms(smsPhone, smsText);
+      setSmsResponse(JSON.stringify(res, null, 2));
+      await onRefreshAll();
+    } catch (err) {
+      setSmsResponse(err instanceof Error ? `Error: ${err.message}` : "Failed to send inbound SMS");
+    } finally {
+      setSmsLoading(false);
     }
   };
 
@@ -87,13 +108,26 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll }) => {
             <tbody>
               <tr>
                 <td>
-                  <strong>WhatsApp Ingestion</strong>
+                  <strong>Meta WhatsApp Business Platform</strong>
                 </td>
-                <td>Meta Developer Platform (Cloud API)</td>
+                <td>Meta Cloud API (Graph REST)</td>
                 <td>
                   <code>POST /api/iks/whatsapp/</code>
                 </td>
-                <td>Text, Field Photos, Audio Voice Notes, Location Pins</td>
+                <td>Two-way registration, IKS photo/audio reporting, and emergency broadcast</td>
+                <td>
+                  <span className="badge badge-risk-low">Active</span>
+                </td>
+              </tr>
+              <tr>
+                <td>
+                  <strong>Inbound SMS Registration (TXT)</strong>
+                </td>
+                <td>Africa's Talking & Twilio Inbound Webhook</td>
+                <td>
+                  <code>POST /api/alerts/sms/incoming/</code>
+                </td>
+                <td>Two-way SMS keywords (REGISTER, STOP, HELP, REPORT)</td>
                 <td>
                   <span className="badge badge-risk-low">Active</span>
                 </td>
@@ -102,11 +136,11 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll }) => {
                 <td>
                   <strong>Outbound Emergency Alerts</strong>
                 </td>
-                <td>Twilio SMS Gateway (REST API)</td>
+                <td>Twilio & Africa's Talking SMS Clients</td>
                 <td>
-                  <code>Twilio Client / Outbound Route</code>
+                  <code>Outbound Dispatch Engine</code>
                 </td>
-                <td>Bilingual SMS (Shona & English) to registered coordinators</td>
+                <td>Bilingual SMS (Shona & English) broadcast to database recipients</td>
                 <td>
                   <span className="badge badge-risk-low">Active</span>
                 </td>
@@ -119,7 +153,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll }) => {
                 <td>
                   <code>POST /api/iks/ussd/</code>
                 </td>
-                <td>Multi-level interactive dial menu (*384#) in Shona & English</td>
+                <td>Multi-level menu (*384#) for registration, status, and IKS reporting</td>
                 <td>
                   <span className="badge badge-risk-low">Active</span>
                 </td>
@@ -265,7 +299,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll }) => {
                   className="eoc-input"
                 />
                 <span className="input-hint">
-                  Empty = Start screen | <code>1</code> = Select Indicator | <code>1*5</code> = Set Confidence | <code>1*5*1</code> = Confirm
+                  Empty = Root Menu | <code>1</code> = Register | <code>1*1</code> = Register Shona | <code>2</code> = Select Indicator | <code>3</code> = Check Status
                 </span>
               </div>
 
@@ -281,6 +315,65 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll }) => {
               <div className="terminal-box" style={{ marginTop: "14px" }}>
                 <span className="terminal-head">USSD Session Output (Text):</span>
                 <pre>{ussdResponse}</pre>
+              </div>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Inbound SMS Tester */}
+        <div className="eoc-panel">
+          <div className="eoc-panel-header">
+            <div>
+              <span className="panel-kicker">TWO-WAY MESSAGING</span>
+              <h3>Inbound SMS Gateway Tester (TXT)</h3>
+              <p className="text-muted">
+                Simulate inbound SMS webhooks (Africa's Talking / Twilio) for community registration, unsubscription, and commands.
+              </p>
+            </div>
+          </div>
+
+          <div className="eoc-panel-body">
+            <form onSubmit={handleTestSms} className="eoc-form-grid">
+              <div className="form-group full-width">
+                <label htmlFor="sms-phone">Sender Mobile Number:</label>
+                <input
+                  id="sms-phone"
+                  type="text"
+                  value={smsPhone}
+                  onChange={(e) => setSmsPhone(e.target.value)}
+                  className="eoc-input"
+                  required
+                />
+              </div>
+
+              <div className="form-group full-width">
+                <label htmlFor="sms-text">SMS Text Body:</label>
+                <input
+                  id="sms-text"
+                  type="text"
+                  value={smsText}
+                  onChange={(e) => setSmsText(e.target.value)}
+                  placeholder="REGISTER, REGISTER SHONA, STOP, HELP, or REPORT river_muddy 4"
+                  className="eoc-input"
+                  required
+                />
+                <span className="input-hint">
+                  Commands: <code>REGISTER</code> (Join alerts) | <code>STOP</code> (Unsubscribe) | <code>HELP</code> (Instructions)
+                </span>
+              </div>
+
+              <div className="form-actions full-width">
+                <button type="submit" className="btn btn-secondary btn-sm" disabled={smsLoading}>
+                  <Send size={13} />
+                  <span>{smsLoading ? "Processing…" : "Simulate Inbound SMS"}</span>
+                </button>
+              </div>
+            </form>
+
+            {smsResponse ? (
+              <div className="terminal-box" style={{ marginTop: "14px" }}>
+                <span className="terminal-head">Inbound SMS Handler Response (JSON):</span>
+                <pre>{smsResponse}</pre>
               </div>
             ) : null}
           </div>

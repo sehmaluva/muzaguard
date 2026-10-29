@@ -213,10 +213,25 @@ not been added yet:
 ```text
 POST /api/alerts/trigger/<device_id>/       rescue coordinator or admin
 POST /api/alerts/escalate-check/             admin only
+POST /api/alerts/sms/incoming/              public webhook (Africa's Talking / Twilio inbound SMS)
+GET  /api/alerts/recipients/                viewer, coordinator, or admin
+POST /api/alerts/recipients/                rescue coordinator or admin
+GET  /api/alerts/recipients/<id>/           rescue coordinator or admin
+PATCH /api/alerts/recipients/<id>/          rescue coordinator or admin
+DELETE /api/alerts/recipients/<id>/         rescue coordinator or admin
 GET  /api/alerts/?device_id=...&status=sent viewer, coordinator, or admin
 GET  /api/alerts/<alert_id>/                 viewer, coordinator, or admin
+POST /api/alerts/<alert_id>/approve/        rescue coordinator or admin (broadcasts to database recipients)
+POST /api/alerts/<alert_id>/reject/         rescue coordinator or admin
 POST /api/alerts/<alert_id>/acknowledge/     rescue coordinator or admin
 ```
+
+### Community Registration & Ingestion Channels
+
+- **USSD (*384#)**: Multi-level interactive menu via `POST /api/iks/ussd/` supporting self-service alert registration (with Shona or English language choice), registration status check, unsubscription, and IKS flood indicator reporting.
+- **Inbound SMS (TXT)**: Public webhook at `POST /api/alerts/sms/incoming/` supporting Africa's Talking and Twilio payloads for keywords `REGISTER`, `JOIN`, `STOP`, `HELP`, and `REPORT [indicator] [confidence]`.
+- **Meta WhatsApp Business Platform (Cloud API)**: Webhook at `POST /api/iks/whatsapp/` with `GET` challenge verification. Supports conversational self-registration, field photos, voice notes, and outbound WhatsApp replies/alerts via Meta Graph API (with mock fallback).
+- **Dynamic Recipient Resolution**: When an alert is approved, all active registered recipients in `AlertRecipient` are dynamically queried from the database and sent warnings via their preferred channel and language.
 
 The acknowledgment endpoint simulates the future USSD "reply to confirm"
 flow. It marks an alert acknowledged and records `acknowledged_at`; actual

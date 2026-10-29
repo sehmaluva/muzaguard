@@ -112,6 +112,20 @@ export interface AlertRecord {
   created_at?: string;
 }
 
+export interface AlertRecipientRecord {
+  id: number;
+  name: string;
+  phone_number: string;
+  role: "primary" | "secondary" | "community" | string;
+  preferred_channel: "sms" | "whatsapp" | "both" | string;
+  preferred_language: "sn" | "en" | "both" | string;
+  registered_via: "ussd" | "sms" | "whatsapp" | "web" | string;
+  village: string;
+  is_active: boolean;
+  created_at?: string;
+  updated_at?: string;
+}
+
 export type NavScreen =
   | "situation"
   | "hydrology"

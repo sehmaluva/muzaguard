@@ -4,6 +4,12 @@ from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from apps.alerts.models import AlertRecipient
+from apps.alerts.services import (
+    deactivate_recipient,
+    get_whatsapp_client,
+    register_or_update_recipient,
+)
 from apps.core.permissions import IsRescueCoordinator, IsViewerOrAbove
 
 from .models import IksReport
@@ -82,28 +88,80 @@ class WhatsAppWebhookView(APIView):
         if not incoming:
             return Response({"replies": []})
         replies = []
+        wa_client = get_whatsapp_client()
+
         for message in incoming:
-            try:
-                report, reply = ingest_whatsapp_message(
-                    phone=message["phone"],
-                    text=message["text"],
-                    reported_at=message.get("reported_at"),
-                    media_type=message.get("media_type", "none"),
-                    media_url=message.get("media_url", ""),
-                    media_caption=message.get("media_caption", ""),
-                    media_mime_type=message.get("media_mime_type", ""),
-                    location=message.get("location"),
+            phone = message.get("phone", "")
+            text = (message.get("text") or "").strip()
+            clean_cmd = text.lower()
+
+            # 1. Registration keywords
+            if clean_cmd in ("register", "join", "nyoresa", "hi", "hello", "start", "menu"):
+                register_or_update_recipient(
+                    phone=phone,
+                    source=AlertRecipient.REG_WHATSAPP,
+                    channel=AlertRecipient.CHANNEL_WHATSAPP,
+                    language=AlertRecipient.LANG_BOTH,
                 )
-            except ReportError as exc:
-                replies.append({"reply": exc.message, "saved": False})
-                continue
-            replies.append(
-                {
-                    "reply": reply,
-                    "saved": True,
-                    "report": IksReportSerializer(report).data,
-                }
-            )
+                reply = (
+                    "Muzaguard Chadereka Ward 1:\n"
+                    "Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo paWhatsApp.\n"
+                    "You are registered for flood warnings on WhatsApp.\n\n"
+                    "Tumirai chiratidzo nechivimbo (semuenzaniso: river_muddy 4) kana pikicha kupa chirevo.\n"
+                    "Send an indicator code and confidence (e.g. river_muddy 4) or photo/voice note to report.\n"
+                    "Reply STOP to unsubscribe."
+                )
+                try:
+                    wa_client.send_message(phone, reply)
+                except Exception:
+                    pass
+                replies.append({"reply": reply, "saved": True, "action": "register"})
+
+            # 2. Opt-out keywords
+            elif clean_cmd in ("stop", "unregister", "kanzura", "quit"):
+                deactivate_recipient(phone)
+                reply = (
+                    "Muzaguard: Nhamba yenyu yadzimwa kubva muyambiro dze mafashamo paWhatsApp. "
+                    "Tumirai REGISTER kunyoresa zvakare. / Unsubscribed. Reply REGISTER to rejoin."
+                )
+                try:
+                    wa_client.send_message(phone, reply)
+                except Exception:
+                    pass
+                replies.append({"reply": reply, "saved": True, "action": "unregister"})
+
+            # 3. Indicator reports or media
+            else:
+                try:
+                    report, reply = ingest_whatsapp_message(
+                        phone=phone,
+                        text=text,
+                        reported_at=message.get("reported_at"),
+                        media_type=message.get("media_type", "none"),
+                        media_url=message.get("media_url", ""),
+                        media_caption=message.get("media_caption", ""),
+                        media_mime_type=message.get("media_mime_type", ""),
+                        location=message.get("location"),
+                    )
+                    try:
+                        wa_client.send_message(phone, reply)
+                    except Exception:
+                        pass
+                    replies.append(
+                        {
+                            "reply": reply,
+                            "saved": True,
+                            "action": "report",
+                            "report": IksReportSerializer(report).data,
+                        }
+                    )
+                except ReportError as exc:
+                    try:
+                        wa_client.send_message(phone, exc.message)
+                    except Exception:
+                        pass
+                    replies.append({"reply": exc.message, "saved": False, "action": "error"})
+
         saved = any(item["saved"] for item in replies)
         return Response(
             {"replies": replies},

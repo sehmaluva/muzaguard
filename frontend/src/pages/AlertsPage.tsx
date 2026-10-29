@@ -52,7 +52,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
       setFeedback({
         text:
           action === "approve"
-            ? `Warning #${alertId} successfully authorized and dispatched via Twilio SMS.`
+            ? `Warning #${alertId} successfully authorized: dispatched to coordinator and broadcast to registered community phone numbers in the database.`
             : `Warning #${alertId} rejected and logged.`,
         type: "success",
       });
@@ -112,6 +112,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
             <h3>Pending Warning Queue ({pendingAlerts.length})</h3>
             <p className="text-muted">
               Warnings triggered by the forecasting engine remain queued until an authorized rescue coordinator confirms the message.
+              Upon authorization, the alert is dispatched to coordinators and broadcast to all active community phone numbers stored in the database.
             </p>
           </div>
         </div>

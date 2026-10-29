@@ -34,15 +34,18 @@ class IksReportingTests(APITestCase):
         welcome = self.client.post("/api/iks/ussd/", {"text": "", "phoneNumber": phone})
         self.assertEqual(welcome.status_code, status.HTTP_200_OK)
         self.assertTrue(welcome.content.startswith(b"CON"))
-        self.assertIn(b"river", welcome.content.lower())
+        self.assertIn(b"muzaguard flood warning", welcome.content.lower())
 
-        confidence = self.client.post("/api/iks/ussd/", {"text": "1", "phoneNumber": phone})
+        indicators_screen = self.client.post("/api/iks/ussd/", {"text": "2", "phoneNumber": phone})
+        self.assertIn(b"river", indicators_screen.content.lower())
+
+        confidence = self.client.post("/api/iks/ussd/", {"text": "2*1", "phoneNumber": phone})
         self.assertIn(b"1-5", confidence.content)
 
-        confirm = self.client.post("/api/iks/ussd/", {"text": "1*4", "phoneNumber": phone})
+        confirm = self.client.post("/api/iks/ussd/", {"text": "2*1*4", "phoneNumber": phone})
         self.assertIn(b"Hongu", confirm.content)
 
-        done = self.client.post("/api/iks/ussd/", {"text": "1*4*1", "phoneNumber": phone})
+        done = self.client.post("/api/iks/ussd/", {"text": "2*1*4*1", "phoneNumber": phone})
         self.assertTrue(done.content.startswith(b"END"))
         report = IksReport.objects.get()
         self.assertEqual(report.source, IksReport.SOURCE_USSD)
@@ -50,6 +53,71 @@ class IksReportingTests(APITestCase):
         self.assertEqual(report.reporter_phone_hash, hash_phone(phone))
         self.assertNotIn(phone, report.reporter_phone_hash)
         self.assertEqual(report.location, Point(31.05, -16.40, srid=4326))
+
+    def test_ussd_registration_and_status_check(self):
+        from apps.alerts.models import AlertRecipient
+
+        phone = "+263773445566"
+        # 1. Dial USSD -> Select 1 (Register)
+        reg_menu = self.client.post("/api/iks/ussd/", {"text": "1", "phoneNumber": phone})
+        self.assertTrue(reg_menu.content.startswith(b"CON"))
+        self.assertIn(b"Shona", reg_menu.content)
+
+        # 2. Select 1 (Shona language preference)
+        registered = self.client.post("/api/iks/ussd/", {"text": "1*1", "phoneNumber": phone})
+        self.assertTrue(registered.content.startswith(b"END"))
+        self.assertIn(b"Chadereka Ward 1", registered.content)
+
+        recipient = AlertRecipient.objects.get(phone_number=phone)
+        self.assertTrue(recipient.is_active)
+        self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
+        self.assertEqual(recipient.preferred_language, AlertRecipient.LANG_SHONA)
+        self.assertEqual(recipient.registered_via, AlertRecipient.REG_USSD)
+
+        # 3. Check status via menu option 3
+        status_check = self.client.post("/api/iks/ussd/", {"text": "3", "phoneNumber": phone})
+        self.assertTrue(status_check.content.startswith(b"END"))
+        self.assertIn(b"yakanyoreswa", status_check.content)
+
+        # 4. Dial 1 while registered -> options to update or unsubscribe
+        manage_menu = self.client.post("/api/iks/ussd/", {"text": "1", "phoneNumber": phone})
+        self.assertIn(b"Dzima kunyoresa", manage_menu.content)
+
+        # 5. Unsubscribe (option 2)
+        unsub = self.client.post("/api/iks/ussd/", {"text": "1*2", "phoneNumber": phone})
+        self.assertTrue(unsub.content.startswith(b"END"))
+        recipient.refresh_from_db()
+        self.assertFalse(recipient.is_active)
+
+    def test_whatsapp_registration_and_unsubscription(self):
+        from apps.alerts.models import AlertRecipient
+
+        wa_phone = "263778889900"
+        # 1. User sends "register" via WhatsApp
+        response = self.client.post(
+            "/api/iks/whatsapp/",
+            {"from": wa_phone, "text": "register"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertTrue(response.data["replies"][0]["saved"])
+        self.assertIn("registered", response.data["replies"][0]["reply"].lower())
+
+        recipient = AlertRecipient.objects.get(phone_number="+263778889900")
+        self.assertTrue(recipient.is_active)
+        self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
+        self.assertEqual(recipient.preferred_channel, AlertRecipient.CHANNEL_WHATSAPP)
+        self.assertEqual(recipient.registered_via, AlertRecipient.REG_WHATSAPP)
+
+        # 2. User sends "stop" via WhatsApp
+        stop_response = self.client.post(
+            "/api/iks/whatsapp/",
+            {"from": wa_phone, "text": "stop"},
+            format="json",
+        )
+        self.assertEqual(stop_response.status_code, status.HTTP_201_CREATED)
+        recipient.refresh_from_db()
+        self.assertFalse(recipient.is_active)
 
     def test_whatsapp_webhook_saves_a_report_and_replies_in_both_languages(self):
         response = self.client.post(

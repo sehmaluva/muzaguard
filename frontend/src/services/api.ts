@@ -1,5 +1,6 @@
 import {
   AlertRecord,
+  AlertRecipientRecord,
   IksCorroboration,
   IksReport,
   Indicator,
@@ -240,5 +241,29 @@ export const api = {
       throw new Error(body.replies?.[0]?.reply || body.detail || "WhatsApp report was not processed");
     }
     return { replies: body.replies ?? [] };
+  },
+
+  async inboundSms(
+    from: string,
+    text: string
+  ): Promise<{ status: string; action: string; phone: string; reply: string }> {
+    const response = await fetch(`${API_BASE}/alerts/sms/incoming/`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from, text }),
+    });
+    const body = await response.json();
+    if (!response.ok) {
+      throw new Error(body.detail || "Inbound SMS failed to process");
+    }
+    return body;
+  },
+
+  async getRecipients(role?: string, isActive?: boolean): Promise<AlertRecipientRecord[]> {
+    const params = new URLSearchParams();
+    if (role) params.set("role", role);
+    if (isActive !== undefined) params.set("is_active", String(isActive));
+    const query = params.toString() ? `?${params.toString()}` : "";
+    return request<AlertRecipientRecord[]>(`/alerts/recipients/${query}`, null);
   },
 };
