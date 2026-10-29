@@ -1,34 +1,34 @@
 :root {
-  /* 60% Dominant Color: Grass / Lime-like Green Palette */
-  --bg-main: #edf5ec;
-  --bg-main-alt: #e4efe2;
-  --bg-sidebar: #112718;
-  --bg-sidebar-hover: #1b3b25;
-  --bg-sidebar-active: #255033;
-  --color-lime: #84cc16;
-  --color-lime-hover: #65a30d;
-  --color-lime-glow: rgba(132, 204, 22, 0.35);
-  --color-lime-subtle: rgba(132, 204, 22, 0.12);
-  --color-grass: #16a34a;
+  /* Water blue on a cloudy white field */
+  --bg-main: #f3f6fb;
+  --bg-main-alt: #e7eef6;
+  --bg-sidebar: #0e3354;
+  --bg-sidebar-hover: #16436c;
+  --bg-sidebar-active: #1d5688;
+  --color-lime: #0284c7;
+  --color-lime-hover: #0369a1;
+  --color-lime-glow: rgba(2, 132, 199, 0.35);
+  --color-lime-subtle: rgba(14, 165, 233, 0.14);
+  --color-grass: #0369a1;
 
-  /* 20% Secondary Color: Milky White Surfaces */
-  --bg-card: #fcfbf7;
+  /* Cloudy white surfaces */
+  --bg-card: #fbfcfe;
   --bg-card-hover: #ffffff;
   --bg-input: #ffffff;
-  --bg-milky: #fbfaf5;
-  --bg-milky-translucent: rgba(252, 251, 247, 0.94);
-  --border-color: #d6e4d5;
-  --border-subtle: #e5ede4;
-  --border-dark: #1e3f28;
+  --bg-milky: #f7f9fc;
+  --bg-milky-translucent: rgba(247, 249, 252, 0.94);
+  --border-color: #d5e2ee;
+  --border-subtle: #e6eef6;
+  --border-dark: #1a4568;
 
-  /* 20% Contrast & Accent: Deep Forest Slate & Obsidian Charcoal */
-  --text-main: #0f1d13;
-  --text-muted: #3c5341;
-  --text-light: #6a8270;
-  --text-sidebar: #cbdad0;
+  /* Ink and water accents */
+  --text-main: #102433;
+  --text-muted: #4a6275;
+  --text-light: #6d8496;
+  --text-sidebar: #d5e4f2;
   --text-sidebar-bright: #ffffff;
-  --color-primary: #183a22;
-  --color-primary-hover: #102918;
+  --color-primary: #0c4a6e;
+  --color-primary-hover: #08344e;
   --color-primary-contrast: #ffffff;
 
   /* Semantic Early Warning Risk Levels */
@@ -40,9 +40,9 @@
   --risk-moderate-bg: #fffbeb;
   --risk-moderate-border: #fde68a;
 
-  --risk-low: #15803d;
-  --risk-low-bg: #f0fdf4;
-  --risk-low-border: #bbf7d0;
+  --risk-low: #0369a1;
+  --risk-low-bg: #f0f9ff;
+  --risk-low-border: #bae6fd;
 
   /* Typography */
   --font-sans: "Figtree", "Segoe UI", sans-serif;

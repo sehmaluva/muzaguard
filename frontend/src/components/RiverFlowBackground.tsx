@@ -17,22 +17,22 @@ export const RiverFlowBackground: React.FC = () => {
       >
         <defs>
           <linearGradient id="riverChannelGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-            <stop offset="0%" stopColor="#84cc16" stopOpacity="0.08" />
-            <stop offset="45%" stopColor="#22c55e" stopOpacity="0.07" />
-            <stop offset="85%" stopColor="#ffffff" stopOpacity="0.12" />
-            <stop offset="100%" stopColor="#84cc16" stopOpacity="0.06" />
+            <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.16" />
+            <stop offset="45%" stopColor="#0284c7" stopOpacity="0.1" />
+            <stop offset="85%" stopColor="#ffffff" stopOpacity="0.2" />
+            <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.1" />
           </linearGradient>
 
           <linearGradient id="streamMilkyGrad" x1="0%" y1="0%" x2="100%" y2="50%">
-            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.5" />
-            <stop offset="50%" stopColor="#fcfbf7" stopOpacity="0.65" />
-            <stop offset="100%" stopColor="#84cc16" stopOpacity="0.4" />
+            <stop offset="0%" stopColor="#ffffff" stopOpacity="0.7" />
+            <stop offset="50%" stopColor="#f7f9fc" stopOpacity="0.75" />
+            <stop offset="100%" stopColor="#7dd3fc" stopOpacity="0.45" />
           </linearGradient>
 
           <linearGradient id="streamLimeGrad" x1="100%" y1="0%" x2="0%" y2="100%">
-            <stop offset="0%" stopColor="#84cc16" stopOpacity="0.45" />
-            <stop offset="60%" stopColor="#a3e635" stopOpacity="0.3" />
-            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.25" />
+            <stop offset="0%" stopColor="#0284c7" stopOpacity="0.4" />
+            <stop offset="60%" stopColor="#38bdf8" stopOpacity="0.28" />
+            <stop offset="100%" stopColor="#ffffff" stopOpacity="0.35" />
           </linearGradient>
         </defs>
 
@@ -104,7 +104,7 @@ export const RiverFlowBackground: React.FC = () => {
         />
 
         {/* Hydrological Topographic Contour Ripples */}
-        <g className="topo-contours" stroke="#84cc16" strokeOpacity="0.12" fill="none" strokeWidth="1">
+        <g className="topo-contours" stroke="#0284c7" strokeOpacity="0.16" fill="none" strokeWidth="1">
           <ellipse cx="620" cy="210" rx="140" ry="45" />
           <ellipse cx="620" cy="210" rx="190" ry="60" strokeDasharray="6 8" />
           <ellipse cx="1060" cy="620" rx="160" ry="50" />
