@@ -1,0 +1,140 @@
+import {
+  Area,
+  CartesianGrid,
+  ComposedChart,
+  Label,
+  ReferenceArea,
+  ReferenceLine,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { Reading } from "../../types";
+import { useMediaQuery } from "../../hooks/useMediaQuery";
+import { AXIS_TICK, ChartPoint, bucketPoints, levelCeiling, toChartPoints } from "./chartData";
+
+interface HydroChartProps {
+  readings: Reading[];
+  onActive?: (reading: Reading | null) => void;
+}
+
+function HydroTooltip({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: ChartPoint }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0].payload;
+  const level = point.level;
+  const tone = level == null ? "normal" : level >= 180 ? "danger" : level >= 140 ? "watch" : "normal";
+  return (
+    <div className="chart-tooltip" role="status">
+      <p className="chart-tooltip-time">{point.label}</p>
+      <p className={`chart-tooltip-level tone-${tone}`}>
+        {level == null ? "—" : `${level.toFixed(1)} cm`}
+      </p>
+      <dl className="chart-tooltip-meta">
+        <div>
+          <dt>Rain</dt>
+          <dd>{point.rain == null ? "—" : `${point.rain.toFixed(1)} mm`}</dd>
+        </div>
+        <div>
+          <dt>Soil</dt>
+          <dd>{point.soil == null ? "—" : `${point.soil.toFixed(0)}%`}</dd>
+        </div>
+      </dl>
+    </div>
+  );
+}
+
+export function HydroChart({ readings, onActive }: HydroChartProps) {
+  const wide = useMediaQuery("(min-width: 961px)");
+  const points = bucketPoints(toChartPoints(readings), wide ? 420 : 180);
+  const yMax = levelCeiling(points);
+  const readingByTime = new Map(readings.map((reading) => [new Date(reading.recorded_at).getTime(), reading]));
+
+  if (points.length < 2) {
+    return (
+      <div className="empty-state chart-empty">
+        <p>Not enough readings in this window to draw the river profile.</p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="chart-frame chart-frame--hero" role="img" aria-label="River water level over time">
+      <ResponsiveContainer width="100%" height="100%">
+        <ComposedChart
+          data={points}
+          margin={{ top: 28, right: wide ? 24 : 8, left: 0, bottom: 0 }}
+          onMouseMove={(state) => {
+            const point = state?.activePayload?.[0]?.payload as ChartPoint | undefined;
+            if (!point || !onActive) return;
+            onActive(readingByTime.get(point.t) ?? null);
+          }}
+          onMouseLeave={() => onActive?.(null)}
+        >
+          <defs>
+            <linearGradient id="riverFill" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#0f766e" stopOpacity={0.42} />
+              <stop offset="55%" stopColor="#14b8a6" stopOpacity={0.16} />
+              <stop offset="100%" stopColor="#14b8a6" stopOpacity={0.02} />
+            </linearGradient>
+            <linearGradient id="riverStroke" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0%" stopColor="#0f766e" />
+              <stop offset="100%" stopColor="#65a30d" />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke="rgba(15, 42, 28, 0.08)" vertical={false} />
+          <ReferenceArea y1={180} y2={yMax} fill="#dc2626" fillOpacity={0.09} />
+          <ReferenceArea y1={140} y2={180} fill="#d97706" fillOpacity={0.09} />
+          <ReferenceLine y={180} stroke="#dc2626" strokeDasharray="5 5" strokeWidth={1.25}>
+            <Label value="Danger 180 cm" position="insideTopLeft" fill="#b91c1c" fontSize={12} fontWeight={700} />
+          </ReferenceLine>
+          <ReferenceLine y={140} stroke="#d97706" strokeDasharray="5 5" strokeWidth={1.25}>
+            <Label value="Watch 140 cm" position="insideTopLeft" fill="#b45309" fontSize={12} fontWeight={700} />
+          </ReferenceLine>
+          <ReferenceLine y={80} stroke="#15803d" strokeDasharray="2 6" strokeWidth={1}>
+            <Label value="Typical 80 cm" position="insideBottomLeft" fill="#166534" fontSize={12} />
+          </ReferenceLine>
+          <XAxis
+            dataKey="label"
+            tick={AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={wide ? 48 : 28}
+            dy={8}
+          />
+          <YAxis
+            domain={[0, yMax]}
+            tick={AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            width={wide ? 46 : 36}
+            tickFormatter={(value: number) => `${Math.round(value)}`}
+          />
+          <Tooltip
+            content={<HydroTooltip />}
+            cursor={{ stroke: "rgba(15, 118, 110, 0.55)", strokeWidth: 1.25 }}
+            wrapperStyle={{ outline: "none", zIndex: 5 }}
+          />
+          <Area
+            type="monotone"
+            dataKey="level"
+            name="Water level"
+            stroke="url(#riverStroke)"
+            strokeWidth={2.75}
+            fill="url(#riverFill)"
+            connectNulls
+            dot={false}
+            activeDot={{ r: 5, stroke: "#ffffff", strokeWidth: 2, fill: "#0f766e" }}
+            animationDuration={700}
+          />
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}

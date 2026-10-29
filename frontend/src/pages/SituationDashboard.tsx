@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -11,10 +11,13 @@ import {
   TrendingUp,
   Waves,
 } from "lucide-react";
+import { HydroChart } from "../components/charts/HydroChart";
 import { StatusBadge } from "../components/StatusBadge";
+import { api } from "../services/api";
 import { AlertRecord, Reading, ReviewPacket } from "../types";
 
 interface SituationDashboardProps {
+  token: string;
   deviceId: string;
   onDeviceChange: (id: string) => void;
   review: ReviewPacket | null;
@@ -30,6 +33,7 @@ interface SituationDashboardProps {
 }
 
 export const SituationDashboard: React.FC<SituationDashboardProps> = ({
+  token,
   deviceId,
   onDeviceChange,
   review,
@@ -46,6 +50,22 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isQueueing, setIsQueueing] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [series, setSeries] = useState<Reading[]>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .readingsHistory(token, deviceId, 240)
+      .then((page) => {
+        if (!cancelled) setSeries([...(page.results || [])].reverse());
+      })
+      .catch(() => {
+        if (!cancelled) setSeries([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, deviceId, readings]);
 
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
   const latestReading = readings.find((r) => r.device_id === deviceId) ?? readings[0];
@@ -172,7 +192,23 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       </div>
 
       {/* 4 Clean Metric Stat Cards */}
-      <div className="eoc-metrics-grid" style={{ gridTemplateColumns: "repeat(4, 1fr)", marginBottom: "24px" }}>
+      <div className="eoc-panel chart-panel situation-chart">
+        <div className="eoc-panel-header">
+          <div>
+            <span className="panel-kicker">LIVE RIVER PROFILE</span>
+            <h3>Recent water level</h3>
+          </div>
+          <button type="button" className="btn btn-secondary btn-sm" onClick={onNavigateToHydrology}>
+            <span>Full history</span>
+            <ArrowRight size={14} />
+          </button>
+        </div>
+        <div className="chart-shell">
+          <HydroChart readings={series.length ? series : review?.readings ?? []} />
+        </div>
+      </div>
+
+      <div className="eoc-metrics-grid metrics-quad">
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">WATER LEVEL</span>
