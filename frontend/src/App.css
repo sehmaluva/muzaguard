@@ -5,7 +5,7 @@
 /* Layout Shell */
 .eoc-root {
   display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
+  grid-template-columns: 276px minmax(0, 1fr);
   min-height: 100vh;
 }
 
@@ -58,7 +58,7 @@
 
 .eoc-subtitle {
   font-size: 0.75rem;
-  color: var(--text-muted);
+  color: var(--text-sidebar);
 }
 
 .eoc-nav-section-label {
@@ -110,9 +110,8 @@
 
 .eoc-nav-item .nav-label {
   flex: 1;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  min-width: 0;
+  line-height: 1.25;
 }
 
 .nav-counter {
@@ -1000,6 +999,7 @@
 /* Table */
 .table-responsive {
   overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
 }
 
 .eoc-table {
@@ -2399,10 +2399,10 @@
     right: 0;
     bottom: 0;
     z-index: 30;
-    background: rgba(252, 251, 247, 0.96);
+    background: #fcfbf7;
     border-top: 1px solid var(--border-color);
     padding: 6px 4px calc(8px + env(safe-area-inset-bottom));
-    backdrop-filter: blur(14px);
+    box-shadow: 0 -8px 24px rgba(15, 29, 19, 0.06);
   }
 
   .bottom-nav-item {
@@ -2441,7 +2441,7 @@
   }
 
   .eoc-main-stage {
-    padding: 16px 14px 92px;
+    padding: 16px 14px 112px;
   }
 
   .eoc-page-header,
@@ -2505,6 +2505,10 @@
   .audio-player-card {
     min-width: 0;
     width: 100%;
+  }
+
+  .eoc-table {
+    min-width: 680px;
   }
 }
 

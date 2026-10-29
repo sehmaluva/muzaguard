@@ -211,7 +211,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
             <span className="metric-big-num">{visibleReadings.length}</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">Hover the curve for a single reading</span>
+            <span className="metric-muted">Touch the curve for one reading</span>
           </div>
         </div>
       </div>
