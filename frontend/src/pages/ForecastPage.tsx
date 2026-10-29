@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   RefreshCw,
 } from "lucide-react";
+import { ProbabilityGauge } from "../components/charts/ProbabilityGauge";
+import { ShapChart } from "../components/charts/ShapChart";
 import { StatusBadge } from "../components/StatusBadge";
 import { ReviewPacket } from "../types";
 
@@ -16,13 +18,6 @@ interface ForecastPageProps {
   onQueueAlert: () => Promise<string>;
   onNavigateToAlerts: () => void;
 }
-
-const FEATURE_LABELS: Record<string, string> = {
-  water_level_cm: "River Water Level",
-  rainfall_mm: "Cumulative Rainfall",
-  rate_cm_per_min: "Rate of Rise",
-  soil_moisture_pct: "Soil Moisture Index",
-};
 
 export const ForecastPage: React.FC<ForecastPageProps> = ({
   deviceId,
@@ -39,9 +34,6 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
 
   const model = review?.lightgbm ?? null;
   const gated = review?.gated_decision ?? null;
-  const maxShap = model
-    ? Math.max(...model.explanations.map((e) => Math.abs(e.shap)), 0.01)
-    : 1;
 
   const handleQueue = async () => {
     if (!canDecide) return;
@@ -151,8 +143,10 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
             {model ? (
               <div className="model-kpi-col">
                 <span className="model-prob-label">FORECAST PROBABILITY</span>
-                <span className="model-prob-value">{(model.probability * 100).toFixed(0)}%</span>
-                <span className="model-prob-sub">Confidence score: {gated?.confidence ?? 0.85}</span>
+                <ProbabilityGauge probability={model.probability} riskLevel={model.risk_level} />
+                <span className="model-prob-sub">
+                  Confidence score: {gated?.confidence != null ? gated.confidence.toFixed(2) : "—"}
+                </span>
               </div>
             ) : null}
           </div>
@@ -175,29 +169,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
           {model ? (
             <>
               <p className="shap-summary">{model.explanation}</p>
-              <div className="shap-bars-container" style={{ margin: "18px 0" }}>
-                {model.explanations.map((item) => {
-                  const pct = Math.min(100, (Math.abs(item.shap) / maxShap) * 100);
-                  const isPositive = item.shap >= 0;
-                  return (
-                    <div className="shap-item-row" key={item.feature}>
-                      <span className="shap-feat-name">
-                        {FEATURE_LABELS[item.feature] || item.feature}
-                      </span>
-                      <div className="shap-bar-track">
-                        <div
-                          className={`shap-bar-fill ${isPositive ? "shap-pos" : "shap-neg"}`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                      <span className={`shap-val ${isPositive ? "val-pos" : "val-neg"}`}>
-                        {isPositive ? "+" : ""}
-                        {item.shap.toFixed(2)}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
+              <ShapChart explanations={model.explanations} />
 
               <div className="shap-legend">
                 <span className="legend-item">

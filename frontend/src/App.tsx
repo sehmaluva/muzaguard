@@ -1,4 +1,12 @@
 import { useCallback, useEffect, useState } from "react";
+import {
+  Activity,
+  AlertTriangle,
+  BookOpen,
+  Cpu,
+  Menu,
+  Waves,
+} from "lucide-react";
 import "./App.css";
 
 import { Sidebar } from "./components/Sidebar";
@@ -42,6 +50,7 @@ export default function App() {
   const [reports, setReports] = useState<IksReport[]>([]);
   const [corroboration, setCorroboration] = useState<IksCorroboration | null>(null);
   const [globalError, setGlobalError] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const canDecide = user?.role === "admin" || user?.role === "rescue_coordinator";
 
@@ -123,15 +132,37 @@ export default function App() {
   }
 
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
+  const navigate = (next: NavScreen) => {
+    setScreen(next);
+    setMenuOpen(false);
+  };
+
+  const bottomNav: Array<{ id: NavScreen; label: string; icon: typeof Activity; count?: number }> = [
+    { id: "situation", label: "Overview", icon: Activity },
+    { id: "hydrology", label: "River", icon: Waves },
+    { id: "forecast", label: "Forecast", icon: Cpu },
+    { id: "iks", label: "IKS", icon: BookOpen, count: reports.length },
+    { id: "alerts", label: "Alerts", icon: AlertTriangle, count: pendingAlerts.length },
+  ];
 
   return (
     <div className="eoc-root">
+      {menuOpen ? (
+        <button
+          type="button"
+          className="eoc-nav-backdrop"
+          aria-label="Close menu"
+          onClick={() => setMenuOpen(false)}
+        />
+      ) : null}
       <Sidebar
         currentScreen={screen}
-        onNavigate={setScreen}
+        onNavigate={navigate}
         user={user}
         pendingAlertsCount={pendingAlerts.length}
         iksReportsCount={reports.length}
+        open={menuOpen}
+        onClose={() => setMenuOpen(false)}
         onLogout={async () => {
           await api.logout();
           setToken(null);
@@ -140,6 +171,22 @@ export default function App() {
       />
 
       <div className="eoc-stage">
+        <header className="eoc-mobile-bar">
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label="Open navigation"
+            aria-controls="app-sidebar"
+            aria-expanded={menuOpen}
+            onClick={() => setMenuOpen(true)}
+          >
+            <Menu size={20} />
+          </button>
+          <div className="eoc-mobile-brand">
+            <strong>Muzaguard</strong>
+            <span>Chadereka Ward 1</span>
+          </div>
+        </header>
         <RiverFlowBackground />
         {globalError ? (
           <div className="eoc-global-alert" role="alert">
@@ -150,6 +197,7 @@ export default function App() {
         <main className="eoc-main-stage">
           {screen === "situation" ? (
             <SituationDashboard
+              token={token}
               deviceId={deviceId}
               onDeviceChange={setDeviceId}
               review={review}
@@ -167,10 +215,10 @@ export default function App() {
                 }
                 return body.detail || "Warning queued.";
               }}
-              onNavigateToHydrology={() => setScreen("hydrology")}
-              onNavigateToForecast={() => setScreen("forecast")}
-              onNavigateToIks={() => setScreen("iks")}
-              onNavigateToAlerts={() => setScreen("alerts")}
+              onNavigateToHydrology={() => navigate("hydrology")}
+              onNavigateToForecast={() => navigate("forecast")}
+              onNavigateToIks={() => navigate("iks")}
+              onNavigateToAlerts={() => navigate("alerts")}
             />
           ) : null}
 
@@ -199,7 +247,7 @@ export default function App() {
                 }
                 return body.detail || "Warning queued.";
               }}
-              onNavigateToAlerts={() => setScreen("alerts")}
+              onNavigateToAlerts={() => navigate("alerts")}
             />
           ) : null}
 
@@ -230,6 +278,24 @@ export default function App() {
             <ChannelsPage onRefreshAll={refresh} />
           ) : null}
         </main>
+        <nav className="eoc-bottom-nav" aria-label="Primary">
+          {bottomNav.map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                className={`bottom-nav-item ${screen === item.id ? "active" : ""}`}
+                onClick={() => navigate(item.id)}
+                aria-current={screen === item.id ? "page" : undefined}
+              >
+                <Icon size={18} />
+                <span>{item.label}</span>
+                {item.count ? <em className="bottom-nav-count">{item.count}</em> : null}
+              </button>
+            );
+          })}
+        </nav>
       </div>
     </div>
   );

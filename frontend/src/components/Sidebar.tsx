@@ -8,6 +8,7 @@ import {
   Radio,
   Shield,
   Waves,
+  X,
 } from "lucide-react";
 import { NavScreen, SessionUser } from "../types";
 
@@ -18,6 +19,8 @@ interface SidebarProps {
   pendingAlertsCount: number;
   iksReportsCount: number;
   onLogout: () => void;
+  open?: boolean;
+  onClose?: () => void;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -27,13 +30,15 @@ export const Sidebar: React.FC<SidebarProps> = ({
   pendingAlertsCount,
   iksReportsCount,
   onLogout,
+  open = false,
+  onClose,
 }) => {
   const roleFormat = (role: string) => {
     return role.replace(/_/g, " ").toUpperCase();
   };
 
   return (
-    <aside className="eoc-sidebar">
+    <aside className={`eoc-sidebar ${open ? "is-open" : ""}`} id="app-sidebar">
       <div className="eoc-brand">
         <div className="eoc-logo-mark">
           <Shield size={22} className="logo-shield" />
@@ -42,6 +47,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span className="eoc-title">Muzaguard EOC</span>
           <span className="eoc-subtitle">Chadereka Ward 1</span>
         </div>
+        <button type="button" className="sidebar-close" onClick={onClose} aria-label="Close menu">
+          <X size={18} />
+        </button>
       </div>
 
       <div className="eoc-nav-section-label">OPERATIONS & SENSORS</div>
