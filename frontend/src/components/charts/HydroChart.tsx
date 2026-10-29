@@ -79,16 +79,16 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
         >
           <defs>
             <linearGradient id="riverFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stopColor="#0f766e" stopOpacity={0.42} />
-              <stop offset="55%" stopColor="#14b8a6" stopOpacity={0.16} />
-              <stop offset="100%" stopColor="#14b8a6" stopOpacity={0.02} />
+              <stop offset="0%" stopColor="#0284c7" stopOpacity={0.45} />
+              <stop offset="55%" stopColor="#38bdf8" stopOpacity={0.16} />
+              <stop offset="100%" stopColor="#38bdf8" stopOpacity={0.02} />
             </linearGradient>
             <linearGradient id="riverStroke" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#0f766e" />
-              <stop offset="100%" stopColor="#65a30d" />
+              <stop offset="0%" stopColor="#0369a1" />
+              <stop offset="100%" stopColor="#38bdf8" />
             </linearGradient>
           </defs>
-          <CartesianGrid stroke="rgba(15, 42, 28, 0.08)" vertical={false} />
+          <CartesianGrid stroke="rgba(15, 60, 100, 0.08)" vertical={false} />
           <ReferenceArea y1={180} y2={yMax} fill="#dc2626" fillOpacity={0.09} />
           <ReferenceArea y1={140} y2={180} fill="#d97706" fillOpacity={0.09} />
           <ReferenceLine y={180} stroke="#dc2626" strokeDasharray="5 5" strokeWidth={1.25}>
@@ -97,8 +97,8 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
           <ReferenceLine y={140} stroke="#d97706" strokeDasharray="5 5" strokeWidth={1.25}>
             <Label value="Watch 140 cm" position="insideTopLeft" fill="#b45309" fontSize={12} fontWeight={700} />
           </ReferenceLine>
-          <ReferenceLine y={80} stroke="#15803d" strokeDasharray="2 6" strokeWidth={1}>
-            <Label value="Typical 80 cm" position="insideBottomLeft" fill="#166534" fontSize={12} />
+          <ReferenceLine y={80} stroke="#0284c7" strokeDasharray="2 6" strokeWidth={1}>
+            <Label value="Typical 80 cm" position="insideBottomLeft" fill="#0369a1" fontSize={12} />
           </ReferenceLine>
           <XAxis
             dataKey="label"
@@ -119,7 +119,7 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
           />
           <Tooltip
             content={<HydroTooltip />}
-            cursor={{ stroke: "rgba(15, 118, 110, 0.55)", strokeWidth: 1.25 }}
+            cursor={{ stroke: "rgba(2, 132, 199, 0.55)", strokeWidth: 1.25 }}
             wrapperStyle={{ outline: "none", zIndex: 5 }}
           />
           <Area
@@ -131,7 +131,7 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
             fill="url(#riverFill)"
             connectNulls
             dot={false}
-            activeDot={{ r: 5, stroke: "#ffffff", strokeWidth: 2, fill: "#0f766e" }}
+            activeDot={{ r: 5, stroke: "#ffffff", strokeWidth: 2, fill: "#0369a1" }}
             animationDuration={700}
           />
         </ComposedChart>

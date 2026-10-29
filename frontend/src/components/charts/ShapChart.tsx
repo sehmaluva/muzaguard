@@ -51,7 +51,7 @@ export function ShapChart({ explanations }: { explanations: ShapExplanation[] })
     <div className="chart-frame chart-frame--shap" style={{ height }} role="img" aria-label="SHAP feature attributions">
       <ResponsiveContainer width="100%" height="100%">
         <BarChart data={rows} layout="vertical" margin={{ top: 8, right: 16, left: 4, bottom: 8 }}>
-          <CartesianGrid stroke="rgba(15, 42, 28, 0.08)" horizontal={false} />
+          <CartesianGrid stroke="rgba(15, 60, 100, 0.08)" horizontal={false} />
           <XAxis
             type="number"
             domain={[-span * 1.2, span * 1.2]}
@@ -69,10 +69,10 @@ export function ShapChart({ explanations }: { explanations: ShapExplanation[] })
             tickLine={false}
           />
           <ReferenceLine x={0} stroke="#94a3b8" />
-          <Tooltip content={<ShapTooltip />} cursor={{ fill: "rgba(15, 118, 110, 0.05)" }} wrapperStyle={{ outline: "none" }} />
+          <Tooltip content={<ShapTooltip />} cursor={{ fill: "rgba(2, 132, 199, 0.06)" }} wrapperStyle={{ outline: "none" }} />
           <Bar dataKey="shap" radius={[7, 7, 7, 7]} barSize={compact ? 16 : 20} animationDuration={650}>
             {rows.map((row) => (
-              <Cell key={row.name} fill={row.shap >= 0 ? "#dc2626" : "#0f766e"} />
+              <Cell key={row.name} fill={row.shap >= 0 ? "#dc2626" : "#0284c7"} />
             ))}
           </Bar>
         </BarChart>

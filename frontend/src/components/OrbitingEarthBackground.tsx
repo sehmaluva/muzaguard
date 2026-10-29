@@ -18,15 +18,15 @@ export const OrbitingEarthBackground: React.FC = () => {
           >
             <defs>
               <radialGradient id="globeGrad" cx="35%" cy="30%" r="70%">
-                <stop offset="0%" stopColor="#22c55e" />
-                <stop offset="45%" stopColor="#15803d" />
-                <stop offset="75%" stopColor="#14532d" />
-                <stop offset="100%" stopColor="#052e16" />
+                <stop offset="0%" stopColor="#7dd3fc" />
+                <stop offset="45%" stopColor="#0284c7" />
+                <stop offset="75%" stopColor="#075985" />
+                <stop offset="100%" stopColor="#0c4a6e" />
               </radialGradient>
               <linearGradient id="cloudGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.75" />
-                <stop offset="60%" stopColor="#fcfbf7" stopOpacity="0.4" />
-                <stop offset="100%" stopColor="#84cc16" stopOpacity="0.2" />
+                <stop offset="0%" stopColor="#ffffff" stopOpacity="0.92" />
+                <stop offset="60%" stopColor="#f7f9fc" stopOpacity="0.55" />
+                <stop offset="100%" stopColor="#bae6fd" stopOpacity="0.25" />
               </linearGradient>
             </defs>
 
@@ -34,7 +34,7 @@ export const OrbitingEarthBackground: React.FC = () => {
             <circle cx="100" cy="100" r="88" fill="url(#globeGrad)" />
 
             {/* Latitude and Longitude Grids (Simulating Earth Geodesics) */}
-            <g className="earth-grid" stroke="#84cc16" strokeOpacity="0.28" fill="none" strokeWidth="1">
+            <g className="earth-grid" stroke="#e0f2fe" strokeOpacity="0.45" fill="none" strokeWidth="1">
               <ellipse cx="100" cy="100" rx="88" ry="28" />
               <ellipse cx="100" cy="100" rx="88" ry="56" />
               <ellipse cx="100" cy="100" rx="28" ry="88" />
@@ -51,8 +51,8 @@ export const OrbitingEarthBackground: React.FC = () => {
             </g>
 
             {/* Southern Africa / Zambezi Basin Focus Pin Indicator */}
-            <circle cx="112" cy="116" r="4" fill="#84cc16" />
-            <circle cx="112" cy="116" r="8" fill="none" stroke="#84cc16" strokeWidth="1.2" className="beacon-ping" />
+            <circle cx="112" cy="116" r="4" fill="#ffffff" />
+            <circle cx="112" cy="116" r="8" fill="none" stroke="#ffffff" strokeWidth="1.2" className="beacon-ping" />
           </svg>
         </div>
 

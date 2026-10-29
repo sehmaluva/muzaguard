@@ -6,7 +6,7 @@ interface ProbabilityGaugeProps {
 function strokeFor(riskLevel?: string | null) {
   if (riskLevel === "high") return "#dc2626";
   if (riskLevel === "moderate" || riskLevel === "elevated" || riskLevel === "watch") return "#d97706";
-  return "#15803d";
+  return "#0284c7";
 }
 
 export function ProbabilityGauge({ probability, riskLevel }: ProbabilityGaugeProps) {

@@ -53,7 +53,7 @@ export function ClimateChart({ readings }: { readings: Reading[] }) {
     <div className="chart-frame" role="img" aria-label="Rainfall and soil moisture">
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart data={points} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
-          <CartesianGrid stroke="rgba(15, 42, 28, 0.08)" vertical={false} />
+          <CartesianGrid stroke="rgba(15, 60, 100, 0.08)" vertical={false} />
           <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
           <YAxis
             yAxisId="rain"
@@ -73,12 +73,12 @@ export function ClimateChart({ readings }: { readings: Reading[] }) {
             width={wide ? 36 : 28}
             tickFormatter={(value: number) => `${value}%`}
           />
-          <Tooltip content={<ClimateTooltip />} cursor={{ fill: "rgba(15, 118, 110, 0.06)" }} wrapperStyle={{ outline: "none" }} />
+          <Tooltip content={<ClimateTooltip />} cursor={{ fill: "rgba(2, 132, 199, 0.08)" }} wrapperStyle={{ outline: "none" }} />
           <Bar
             yAxisId="rain"
             dataKey="rain"
             name="Rainfall"
-            fill="#0284c7"
+            fill="#38bdf8"
             radius={[5, 5, 0, 0]}
             maxBarSize={wide ? 16 : 10}
             animationDuration={700}
