@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Post simulated Muzaguard sensor readings as an external device."""
+"""Post simulated Muzaguard sensor readings as an external device.
+
+Ideal for live hackathon presentations and short demonstrations (<20 minutes)
+where real-time stream reactivity and rapid flood surge modeling are needed.
+"""
 
 import argparse
 import os
@@ -11,30 +15,59 @@ from datetime import datetime, timezone
 import requests
 
 
-def env_required(name):
-    value = os.environ.get(name)
-    if not value:
-        raise ValueError(f"Missing required environment variable: {name}")
-    return value
+def build_reading(state, scenario, rng, step_index):
+    rainfall = 0.0
+    rain_detected = False
 
+    if scenario == "normal":
+        rainfall = max(0.0, rng.gauss(0.5, 0.4))
+        state["water"] = 32.0 + rng.gauss(0, 1.0)
+        state["soil"] = min(75.0, max(40.0, state["soil"] + rng.gauss(0, 0.2)))
+    elif scenario == "rising":
+        rainfall = max(0.0, rng.gauss(6.0, 1.5))
+        state["soil"] = min(98.0, state["soil"] + rainfall * 0.15 + rng.gauss(0, 0.3))
+        state["water"] += rng.uniform(3.0, 7.0)
+        rain_detected = rainfall > 1.0
+    elif scenario == "flash_flood":
+        # Scripted 60-second flood demonstration cycle (at 3-4s intervals):
+        # Steps 0-4 (0-15s): Normal baseline (~30-35cm)
+        # Steps 5-11 (15-35s): Cloudburst rain + Surge to 130cm (triggers MODERATE)
+        # Steps 12-18 (35-55s): Critical Flood peak to 220cm (triggers HIGH danger + buzzer + alert queue)
+        # Steps 19+ (55s+): Cresting & high danger
+        cycle_step = step_index % 25
+        if cycle_step < 5:
+            # Baseline calm
+            state["water"] = 32.0 + rng.gauss(0, 0.8)
+            rainfall = 0.0
+        elif cycle_step < 12:
+            # Sudden heavy rain & rising
+            rainfall = round(rng.uniform(15.0, 32.0), 1)
+            state["water"] += rng.uniform(12.0, 18.0)
+            rain_detected = True
+        elif cycle_step < 18:
+            # Severe flood surge peak
+            rainfall = round(rng.uniform(25.0, 48.0), 1)
+            state["water"] += rng.uniform(14.0, 22.0)
+            rain_detected = True
+        else:
+            # Dangerous high plateau
+            rainfall = round(rng.uniform(2.0, 8.0), 1)
+            state["water"] = max(195.0, min(240.0, state["water"] + rng.gauss(-1.5, 2.0)))
+            rain_detected = rainfall > 3.0
 
-def build_reading(state, scenario, rng):
-    rainfall = max(0.0, rng.gauss(0.8 if scenario == "normal" else 2.0, 1.2))
-    if rng.random() < 0.12:
-        rainfall += rng.uniform(4.0, 14.0)
-    state["soil"] = min(98.0, max(20.0, state["soil"] + rainfall * 0.12 + rng.gauss(0, 0.25)))
-    if scenario == "rising":
-        state["water"] += rng.uniform(2.0, 5.0) + rainfall * 0.08
-    else:
-        state["water"] = 30.0 + rng.gauss(0, 1.4)
+        state["soil"] = min(99.0, max(45.0, 45.0 + (state["water"] / 240.0) * 50.0))
+
+    water_level = round(max(0.0, state["water"]), 1)
+    buzzer_active = water_level >= 140.0 or rain_detected
+
     return {
         "location": {"lat": state["lat"], "lng": state["lng"]},
-        "water_level_cm": round(max(0.0, state["water"] + rng.gauss(0, 0.8)), 1),
+        "water_level_cm": water_level,
         "rainfall_mm": round(rainfall, 1),
-        "temperature_c": round(26.0 + rng.gauss(0, 1.2), 1),
-        "humidity_pct": round(min(99.0, max(30.0, 65.0 + rainfall * 1.5 + rng.gauss(0, 2.0))), 1),
+        "temperature_c": round(25.5 + rng.gauss(0, 0.8), 1),
+        "humidity_pct": round(min(99.0, max(30.0, 60.0 + rainfall * 1.2 + rng.gauss(0, 1.5))), 1),
         "soil_moisture_pct": round(state["soil"], 1),
-        "battery_voltage": round(4.85 + rng.uniform(-0.03, 0.03), 2),
+        "battery_voltage": round(4.85 + rng.uniform(-0.02, 0.02), 2),
         "is_simulated": True,
         "data_quality_flags": {
             "water_level_valid": True,
@@ -43,8 +76,8 @@ def build_reading(state, scenario, rng):
             "dht_valid": True,
             "gps_fix": True,
             "satellites": 8,
-            "rain_detected": rainfall > 0.5,
-            "buzzer_active": state["water"] > 140.0,
+            "rain_detected": rain_detected,
+            "buzzer_active": buzzer_active,
         },
         "recorded_at": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
     }
@@ -52,8 +85,33 @@ def build_reading(state, scenario, rng):
 
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--interval", type=float, default=5.0)
-    parser.add_argument("--scenario", choices=("normal", "rising"), default="normal")
+    parser.add_argument(
+        "--url",
+        default=os.environ.get("MUZAGUARD_API_BASE_URL", "http://localhost:8000"),
+        help="Backend base URL (e.g. http://localhost:8000, https://snorkel-strenuous-spruce.ngrok-free.dev, or Render URL)",
+    )
+    parser.add_argument(
+        "--key",
+        default=os.environ.get("MUZAGUARD_DEVICE_API_KEY", "change-me"),
+        help="Device API key (default: from MUZAGUARD_DEVICE_API_KEY or 'change-me')",
+    )
+    parser.add_argument(
+        "--device",
+        default=os.environ.get("MUZAGUARD_DEVICE_ID", "ESP32-SIM-001"),
+        help="Device identifier (default: ESP32-SIM-001 or ESP32-STATION-01)",
+    )
+    parser.add_argument(
+        "--interval",
+        type=float,
+        default=3.0,
+        help="Transmission interval in seconds (default: 3.0s for rapid live demo)",
+    )
+    parser.add_argument(
+        "--scenario",
+        choices=("normal", "rising", "flash_flood"),
+        default="flash_flood",
+        help="Simulation scenario: 'normal', 'rising', or 'flash_flood' (default: flash_flood)",
+    )
     args = parser.parse_args()
     if args.interval <= 0:
         parser.error("--interval must be positive")
@@ -62,46 +120,62 @@ def parse_args():
 
 def main():
     args = parse_args()
-    try:
-        base_url = env_required("MUZAGUARD_API_BASE_URL").rstrip("/")
-        api_key = env_required("MUZAGUARD_DEVICE_API_KEY")
-        device_id = env_required("MUZAGUARD_DEVICE_ID")
-        lat = float(os.environ.get("MUZAGUARD_SENSOR_LAT", "-16.123"))
-        lng = float(os.environ.get("MUZAGUARD_SENSOR_LNG", "31.456"))
-    except ValueError as exc:
-        print(f"Configuration error: {exc}", file=sys.stderr)
-        return 2
-    state = {"water": 30.0, "soil": 60.0, "lat": lat, "lng": lng}
+    base_url = args.url.rstrip("/")
+    api_key = args.key
+    device_id = args.device
+
+    lat = float(os.environ.get("MUZAGUARD_SENSOR_LAT", "-16.123"))
+    lng = float(os.environ.get("MUZAGUARD_SENSOR_LNG", "31.456"))
+
+    state = {"water": 32.0, "soil": 55.0, "lat": lat, "lng": lng}
     rng = random.Random()
     endpoint = f"{base_url}/api/sensors/readings/"
-    print(f"Starting {device_id} simulator ({args.scenario}, every {args.interval:g}s)")
+
+    print("=" * 68)
+    print(f"🚀 MUZAGUARD TELEMETRY DEMO SIMULATOR")
+    print(f" Target Endpoint : {endpoint}")
+    print(f" Device ID       : {device_id}")
+    print(f" Scenario        : {args.scenario} (Interval: {args.interval:g}s)")
+    print(f" Coordinate      : ({lat}, {lng}) Chadereka Ward 1")
+    print("=" * 68)
+    print("Tip: Keep the web dashboard open to watch the live hydrograph update!\n")
+
+    step = 0
     try:
         while True:
-            reading = build_reading(state, args.scenario, rng)
+            reading = build_reading(state, args.scenario, rng, step)
+            step += 1
+            payload = {"device_id": device_id, **reading}
             try:
                 response = requests.post(
                     endpoint,
-                    json={"device_id": device_id, **reading},
+                    json=payload,
                     headers={"X-Device-API-Key": api_key},
                     timeout=10,
                 )
-                response.raise_for_status()
-                try:
-                    response.json()
-                except ValueError as exc:
-                    raise requests.RequestException("API returned malformed JSON") from exc
+                status_emoji = "✅" if response.status_code == 201 else "⚠️"
+                water = reading["water_level_cm"]
+                rain = reading["rainfall_mm"]
+                risk_tag = (
+                    "🚨 [CRITICAL FLOOD]"
+                    if water >= 140.0
+                    else "⚡ [MODERATE WARNING]"
+                    if water >= 75.0
+                    else "🟢 [NORMAL SAFE]"
+                )
+
                 print(
-                    f"[{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}] POSTED "
-                    f"device={device_id} water={reading['water_level_cm']:.1f}cm "
-                    f"rain={reading['rainfall_mm']:.1f}mm "
-                    f"soil={reading['soil_moisture_pct']:.1f}% status={response.status_code}",
+                    f"{status_emoji} [{datetime.now().strftime('%H:%M:%S')}] #{step:02d} "
+                    f"Water: {water:5.1f}cm | Rain: {rain:4.1f}mm | Soil: {reading['soil_moisture_pct']:4.1f}% "
+                    f"{risk_tag} -> HTTP {response.status_code}",
                     flush=True,
                 )
             except requests.RequestException as exc:
-                print(f"Request failed: {exc}", file=sys.stderr, flush=True)
+                print(f"❌ Connection error to {endpoint}: {exc}", file=sys.stderr, flush=True)
+
             time.sleep(args.interval)
     except KeyboardInterrupt:
-        print("Simulator stopped.")
+        print("\nSimulator stopped by user.")
     return 0
 
 

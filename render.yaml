@@ -48,7 +48,7 @@ services:
       - key: JWT_SIGNING_KEY
         generateValue: true
       - key: MUZAGUARD_DEVICE_API_KEY
-        generateValue: true
+        value: "change-me"
 
   # ---- 3. Asynchronous Celery Broadcast Worker ----
   - type: worker
