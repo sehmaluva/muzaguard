@@ -1,8 +1,12 @@
+import logging
+
 from django.conf import settings
 from django.http import HttpResponse
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
+
+logger = logging.getLogger(__name__)
 
 from apps.alerts.models import AlertRecipient
 from apps.alerts.services import (
@@ -62,11 +66,34 @@ class UssdCallbackView(APIView):
     authentication_classes = []
     permission_classes = []
 
+    def get(self, request):
+        return self._handle(request)
+
     def post(self, request):
-        body = handle_ussd(
-            request.data.get("text", ""),
-            request.data.get("phoneNumber", ""),
-        )
+        return self._handle(request)
+
+    def _handle(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        text = str(
+            data.get("text")
+            or request.POST.get("text")
+            or request.GET.get("text")
+            or ""
+        ).strip()
+        phone = str(
+            data.get("phoneNumber")
+            or data.get("phone")
+            or request.POST.get("phoneNumber")
+            or request.POST.get("phone")
+            or request.GET.get("phoneNumber")
+            or request.GET.get("phone")
+            or ""
+        ).strip()
+        try:
+            body = handle_ussd(text, phone)
+        except Exception as e:
+            logger.exception("USSD processing error: %s", e)
+            body = "END Service temporarily unavailable. Please try again shortly. / Hurongwa hwambomira, edzai zvakare."
         return HttpResponse(body, content_type="text/plain; charset=utf-8")
 
 
@@ -97,20 +124,28 @@ class WhatsAppWebhookView(APIView):
 
             # 1. Registration keywords
             if clean_cmd in ("register", "join", "nyoresa", "hi", "hello", "start", "menu"):
+                is_shona = (clean_cmd == "nyoresa")
+                chosen_lang = AlertRecipient.LANG_SHONA if is_shona else AlertRecipient.LANG_ENGLISH
                 register_or_update_recipient(
                     phone=phone,
                     source=AlertRecipient.REG_WHATSAPP,
                     channel=AlertRecipient.CHANNEL_WHATSAPP,
-                    language=AlertRecipient.LANG_BOTH,
+                    language=chosen_lang,
                 )
-                reply = (
-                    "Muzaguard Chadereka Ward 1:\n"
-                    "Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo paWhatsApp.\n"
-                    "You are registered for flood warnings on WhatsApp.\n\n"
-                    "Tumirai chiratidzo nechivimbo (semuenzaniso: river_muddy 4) kana pikicha kupa chirevo.\n"
-                    "Send an indicator code and confidence (e.g. river_muddy 4) or photo/voice note to report.\n"
-                    "Reply STOP to unsubscribe."
-                )
+                if is_shona:
+                    reply = (
+                        "Muzaguard Chadereka Ward 1:\n"
+                        "Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo paWhatsApp.\n\n"
+                        "Tumirai chiratidzo nechivimbo (semuenzaniso: river_muddy 4) kana pikicha kupa chirevo.\n"
+                        "Tumirai STOP kurega kunyoresa."
+                    )
+                else:
+                    reply = (
+                        "Muzaguard Chadereka Ward 1:\n"
+                        "You are registered to receive flood warnings on WhatsApp.\n\n"
+                        "Send an indicator code and confidence (e.g., river_muddy 4) or photo/voice note to report.\n"
+                        "Reply STOP to unsubscribe."
+                    )
                 try:
                     wa_client.send_message(phone, reply)
                 except Exception:
@@ -121,8 +156,8 @@ class WhatsAppWebhookView(APIView):
             elif clean_cmd in ("stop", "unregister", "kanzura", "quit"):
                 deactivate_recipient(phone)
                 reply = (
-                    "Muzaguard: Nhamba yenyu yadzimwa kubva muyambiro dze mafashamo paWhatsApp. "
-                    "Tumirai REGISTER kunyoresa zvakare. / Unsubscribed. Reply REGISTER to rejoin."
+                    "Muzaguard: Unsubscribed from WhatsApp flood warnings. "
+                    "Reply REGISTER to rejoin (kana NYORESA muChiShona)."
                 )
                 try:
                     wa_client.send_message(phone, reply)

@@ -6,6 +6,8 @@ class SensorReading(models.Model):
     location = models.PointField(srid=4326)
     water_level_cm = models.FloatField(null=True, blank=True)
     rainfall_mm = models.FloatField(null=True, blank=True)
+    temperature_c = models.FloatField(null=True, blank=True)
+    humidity_pct = models.FloatField(null=True, blank=True)
     soil_moisture_pct = models.FloatField(null=True, blank=True)
     battery_voltage = models.FloatField(null=True, blank=True)
     is_simulated = models.BooleanField(default=True)

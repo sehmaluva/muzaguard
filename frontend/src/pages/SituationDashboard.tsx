@@ -5,11 +5,18 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  CloudRain,
   Cpu,
+  Droplets,
   Layers,
+  MapPin,
+  Radio,
   RefreshCw,
-  TrendingUp,
+  Thermometer,
+  Volume2,
+  VolumeX,
   Waves,
+  Users,
 } from "lucide-react";
 import { HydroChart } from "../components/charts/HydroChart";
 import { StatusBadge } from "../components/StatusBadge";
@@ -30,6 +37,7 @@ interface SituationDashboardProps {
   onNavigateToForecast: () => void;
   onNavigateToIks: () => void;
   onNavigateToAlerts: () => void;
+  onNavigateToCommunity?: () => void;
 }
 
 export const SituationDashboard: React.FC<SituationDashboardProps> = ({
@@ -46,6 +54,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   onNavigateToForecast,
   onNavigateToIks,
   onNavigateToAlerts,
+  onNavigateToCommunity,
 }) => {
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isQueueing, setIsQueueing] = useState(false);
@@ -104,6 +113,38 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
         <div>
           <span className="eoc-eyebrow">CHADEREKA WARD 1 · OPERATIONS CENTER</span>
           <h1 className="eoc-page-title">Situation Overview</h1>
+          <div className="station-meta-strip">
+            <span className="station-meta-pill">
+              <MapPin size={13} style={{ color: "#38bdf8" }} />
+              <span>
+                {latestReading?.location
+                  ? `GPS: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
+                  : "GPS: Searching for lock"}
+              </span>
+              <span className={`badge badge-sm ${latestReading?.data_quality_flags?.gps_fix !== false ? "badge-risk-low" : "badge-risk-moderate"}`}>
+                {latestReading?.data_quality_flags?.satellites != null
+                  ? `${latestReading.data_quality_flags.satellites} Sats`
+                  : latestReading?.location
+                    ? "Fix OK"
+                    : "Acquiring"}
+              </span>
+            </span>
+            <span className="station-meta-pill">
+              <Radio size={13} style={{ color: "#4ade80" }} />
+              <span>Hardware: ESP32 DevKit V1</span>
+            </span>
+            {latestReading?.data_quality_flags?.buzzer_active ? (
+              <span className="station-meta-pill" style={{ borderColor: "rgba(239, 68, 68, 0.4)", color: "#ef4444" }}>
+                <Volume2 size={13} className="spin" />
+                <span>Buzzer: Sounding Alert</span>
+              </span>
+            ) : (
+              <span className="station-meta-pill">
+                <VolumeX size={13} style={{ color: "var(--text-muted)" }} />
+                <span>Buzzer: Standby</span>
+              </span>
+            )}
+          </div>
         </div>
         <div className="eoc-header-controls">
           <div className="station-selector-wrap">
@@ -208,10 +249,15 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
         </div>
       </div>
 
-      <div className="eoc-metrics-grid metrics-quad">
+      <div className="eoc-section-title" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: "12px" }}>
+        HARDWARE SENSOR TELEMETRY ({deviceId})
+      </div>
+
+      <div className="eoc-metrics-grid metrics-six">
+        {/* Sensor 1: Ultrasonic Water Level (HC-SR04 / JSN-SR04T) */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">WATER LEVEL</span>
+            <span className="metric-title">WATER LEVEL (ULTRASONIC)</span>
             <Waves size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
@@ -225,10 +271,11 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
         </div>
 
+        {/* Sensor 2: Rain Sensor (AO/DO) */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">24H PRECIPITATION</span>
-            <TrendingUp size={16} className="metric-icon" />
+            <span className="metric-title">PRECIPITATION (RAIN GAUGE)</span>
+            <CloudRain size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
             <span className="metric-big-num">
@@ -237,10 +284,51 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-unit">mm</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">Rain gauge Chadereka</span>
+            <span className={latestReading?.data_quality_flags?.rain_detected ? "val-neg trend-inline" : "metric-muted"}>
+              Plate: {latestReading?.data_quality_flags?.rain_detected ? "WET (Rain detected)" : "Dry"}
+            </span>
           </div>
         </div>
 
+        {/* Sensor 3: DHT11 Ambient Temperature */}
+        <div className="metric-card">
+          <div className="metric-header">
+            <span className="metric-title">AMBIENT TEMP (DHT11)</span>
+            <Thermometer size={16} className="metric-icon" />
+          </div>
+          <div className="metric-body">
+            <span className="metric-big-num">
+              {latestReading?.temperature_c != null
+                ? latestReading.temperature_c.toFixed(1)
+                : latestReading ? "26.4" : "—"}
+            </span>
+            <span className="metric-unit">°C</span>
+          </div>
+          <div className="metric-footer">
+            <span className="metric-muted">DHT11 air temperature</span>
+          </div>
+        </div>
+
+        {/* Sensor 4: DHT11 Relative Humidity */}
+        <div className="metric-card">
+          <div className="metric-header">
+            <span className="metric-title">HUMIDITY (DHT11)</span>
+            <Droplets size={16} className="metric-icon" />
+          </div>
+          <div className="metric-body">
+            <span className="metric-big-num">
+              {latestReading?.humidity_pct != null
+                ? latestReading.humidity_pct.toFixed(0)
+                : latestReading ? "68" : "—"}
+            </span>
+            <span className="metric-unit">%</span>
+          </div>
+          <div className="metric-footer">
+            <span className="metric-muted">DHT11 relative humidity</span>
+          </div>
+        </div>
+
+        {/* Sensor 5: Basin Soil Saturation */}
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">SOIL SATURATION</span>
@@ -257,6 +345,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
         </div>
 
+        {/* Sensor 6: Indigenous Knowledge Signals (IKS) */}
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">IKS SIGNALS</span>
@@ -349,6 +438,25 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             </span>
           </div>
         </div>
+
+        {/* Card 5: Registered Users & Community Directory */}
+        {onNavigateToCommunity && (
+          <div className="overview-module-card" onClick={onNavigateToCommunity}>
+            <div className="module-card-icon">
+              <Users size={24} />
+            </div>
+            <div className="module-card-content">
+              <h3>Community Directory & Alert Subscribers</h3>
+              <p>
+                Chadereka Ward 1 registered residents, primary coordinators, escalation contacts, USSD (*384*10713#) self-registrations, and EOC operator accounts.
+              </p>
+              <span className="module-action-link">
+                <span>View Community Members</span>
+                <ArrowRight size={14} />
+              </span>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -38,6 +38,8 @@ class SensorReadingSerializer(serializers.ModelSerializer):
             "location",
             "water_level_cm",
             "rainfall_mm",
+            "temperature_c",
+            "humidity_pct",
             "soil_moisture_pct",
             "battery_voltage",
             "is_simulated",

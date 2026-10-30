@@ -4,13 +4,17 @@ from .sms_views import IncomingSmsWebhookView
 from .views import (
     AlertAcknowledgeView,
     AlertApproveView,
+    AlertBroadcastView,
+    AlertDeliveryListView,
     AlertDetailView,
     AlertEscalationCheckView,
     AlertListView,
     AlertRecipientDetailView,
     AlertRecipientListCreateView,
     AlertRejectView,
+    AlertRetryFailedView,
     AlertTriggerView,
+    WhatsAppTestSendView,
 )
 
 app_name = "alerts"
@@ -21,9 +25,13 @@ urlpatterns = [
     path("sms/incoming/", IncomingSmsWebhookView.as_view(), name="sms-incoming"),
     path("recipients/", AlertRecipientListCreateView.as_view(), name="recipients"),
     path("recipients/<int:pk>/", AlertRecipientDetailView.as_view(), name="recipient-detail"),
+    path("broadcast/", AlertBroadcastView.as_view(), name="broadcast"),
+    path("test-whatsapp/", WhatsAppTestSendView.as_view(), name="test-whatsapp"),
     path("<int:alert_id>/approve/", AlertApproveView.as_view(), name="approve"),
     path("<int:alert_id>/reject/", AlertRejectView.as_view(), name="reject"),
     path("<int:alert_id>/acknowledge/", AlertAcknowledgeView.as_view(), name="acknowledge"),
+    path("<int:alert_id>/deliveries/", AlertDeliveryListView.as_view(), name="deliveries"),
+    path("<int:alert_id>/retry-failed/", AlertRetryFailedView.as_view(), name="retry-failed"),
     path("<int:alert_id>/", AlertDetailView.as_view(), name="detail"),
     path("", AlertListView.as_view(), name="list"),
 ]

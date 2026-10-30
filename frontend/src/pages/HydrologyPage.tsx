@@ -86,14 +86,29 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
 
   const handleExportCsv = () => {
     if (!visibleReadings.length) return;
-    const headers = ["ID", "Device ID", "Timestamp", "Water Level (cm)", "Rainfall (mm)", "Soil Moisture (%)"];
+    const headers = [
+      "ID",
+      "Device ID",
+      "Timestamp",
+      "Water Level (cm)",
+      "Rainfall (mm)",
+      "Temp (°C)",
+      "Humidity (%)",
+      "Soil Moisture (%)",
+      "Latitude",
+      "Longitude",
+    ];
     const rows = visibleReadings.map((reading) => [
       reading.id,
       reading.device_id,
       reading.recorded_at,
       reading.water_level_cm ?? "",
       reading.rainfall_mm ?? "",
+      reading.temperature_c ?? "",
+      reading.humidity_pct ?? "",
       reading.soil_moisture_pct ?? "",
+      reading.location?.lat ?? "",
+      reading.location?.lng ?? "",
     ]);
     const csvContent = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
     const link = document.createElement("a");
@@ -302,8 +317,10 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               <thead>
                 <tr>
                   <th>Time</th>
-                  <th>Level</th>
-                  <th>Rain</th>
+                  <th>Level (cm)</th>
+                  <th>Rain (mm)</th>
+                  <th>Temp (°C)</th>
+                  <th>Humidity</th>
                   <th>Soil</th>
                   <th>Status</th>
                 </tr>
@@ -317,6 +334,8 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
                       <td>{formatDate(reading.recorded_at)}</td>
                       <td><strong>{value.toFixed(1)}</strong></td>
                       <td>{reading.rainfall_mm ?? 0}</td>
+                      <td>{reading.temperature_c != null ? `${reading.temperature_c.toFixed(1)}°C` : "—"}</td>
+                      <td>{reading.humidity_pct != null ? `${reading.humidity_pct.toFixed(0)}%` : "—"}</td>
                       <td>{reading.soil_moisture_pct ?? 0}%</td>
                       <td>
                         <span

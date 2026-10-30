@@ -7,6 +7,7 @@ import {
   LogOut,
   Radio,
   Shield,
+  Users,
   Waves,
   X,
 } from "lucide-react";
@@ -117,6 +118,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
               {pendingAlertsCount}
             </span>
           ) : null}
+        </button>
+
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "community" ? "active" : ""}`}
+          onClick={() => onNavigate("community")}
+          aria-current={currentScreen === "community" ? "page" : undefined}
+        >
+          <Users size={18} className="nav-icon" />
+          <span className="nav-label">Community & Users</span>
         </button>
 
         <div className="eoc-nav-section-label" style={{ marginTop: "14px" }}>

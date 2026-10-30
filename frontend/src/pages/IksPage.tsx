@@ -41,6 +41,7 @@ export const IksPage: React.FC<IksPageProps> = ({
   const [selectedMedia, setSelectedMedia] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [minConfidence, setMinConfidence] = useState<number>(0);
+  const [iksLanguage, setIksLanguage] = useState<"en" | "sn">("en");
 
   // Lightbox modal state
   const [lightboxData, setLightboxData] = useState<{
@@ -166,6 +167,24 @@ export const IksPage: React.FC<IksPageProps> = ({
           <h1 className="eoc-page-title">Indigenous Knowledge Systems (IKS)</h1>
         </div>
         <div className="eoc-header-controls">
+          <div className="eoc-pill-tabs">
+            <button
+              type="button"
+              className={`pill-tab ${iksLanguage === "en" ? "active" : ""}`}
+              onClick={() => setIksLanguage("en")}
+              title="View IKS in English"
+            >
+              English
+            </button>
+            <button
+              type="button"
+              className={`pill-tab ${iksLanguage === "sn" ? "active" : ""}`}
+              onClick={() => setIksLanguage("sn")}
+              title="Ona zviratidzo zveChiShona"
+            >
+              ChiShona
+            </button>
+          </div>
           <div className="eoc-pill-tabs">
             <button
               type="button"
@@ -353,8 +372,11 @@ export const IksPage: React.FC<IksPageProps> = ({
 
                       <td className="cell-indicator">
                         <div className="indicator-title-wrap">
-                          <span className="shona-name">{report.indicator?.name_sn}</span>
-                          <span className="english-name">{report.indicator?.name_en}</span>
+                          <strong style={{ fontSize: "0.88rem", display: "block" }}>
+                            {iksLanguage === "sn"
+                              ? report.indicator?.name_sn || report.indicator?.name_en
+                              : report.indicator?.name_en || report.indicator?.name_sn}
+                          </strong>
                           <span className="category-tag">{report.indicator?.category}</span>
                         </div>
                       </td>
@@ -483,7 +505,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                   >
                     {indicators.map((ind) => (
                       <option key={ind.code} value={ind.code}>
-                        {ind.name_sn} — {ind.name_en} ({ind.category})
+                        {iksLanguage === "sn" ? ind.name_sn : ind.name_en} ({ind.category})
                       </option>
                     ))}
                   </select>
@@ -608,10 +630,9 @@ export const IksPage: React.FC<IksPageProps> = ({
                 <tr>
                   <th>Code</th>
                   <th>Category</th>
-                  <th>Shona Name (Zita reChiratidzo)</th>
-                  <th>English Designation</th>
-                  <th>Environmental Meaning</th>
-                  <th>Season</th>
+                  <th>{iksLanguage === "sn" ? "Zita reChiratidzo (ChiShona)" : "Flood Sign Indicator (English)"}</th>
+                  <th>{iksLanguage === "sn" ? "Tsanangudzo yeMamiriro" : "Environmental Meaning & Threat Level"}</th>
+                  <th>{iksLanguage === "sn" ? "Mwaka" : "Season"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -623,11 +644,13 @@ export const IksPage: React.FC<IksPageProps> = ({
                     <td>
                       <span className="category-tag">{ind.category}</span>
                     </td>
-                    <td className="shona-strong">{ind.name_sn}</td>
-                    <td>{ind.name_en}</td>
+                    <td style={{ fontWeight: 600, fontSize: "0.9rem" }}>
+                      {iksLanguage === "sn" ? ind.name_sn : ind.name_en}
+                    </td>
                     <td>
-                      <p className="meaning-en">{ind.meaning_en}</p>
-                      <p className="meaning-sn">{ind.meaning_sn}</p>
+                      <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-muted)" }}>
+                        {iksLanguage === "sn" ? ind.meaning_sn : ind.meaning_en}
+                      </p>
                     </td>
                     <td className="season-cell">{ind.season || "Rainy Season"}</td>
                   </tr>

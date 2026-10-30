@@ -13,6 +13,7 @@ import { Sidebar } from "./components/Sidebar";
 import { RiverFlowBackground } from "./components/RiverFlowBackground";
 import { AlertsPage } from "./pages/AlertsPage";
 import { ChannelsPage } from "./pages/ChannelsPage";
+import { CommunityPage } from "./pages/CommunityPage";
 import { ForecastPage } from "./pages/ForecastPage";
 import { HydrologyPage } from "./pages/HydrologyPage";
 import { IksPage } from "./pages/IksPage";
@@ -219,6 +220,7 @@ export default function App() {
               onNavigateToForecast={() => navigate("forecast")}
               onNavigateToIks={() => navigate("iks")}
               onNavigateToAlerts={() => navigate("alerts")}
+              onNavigateToCommunity={() => navigate("community")}
             />
           ) : null}
 
@@ -266,6 +268,7 @@ export default function App() {
             <AlertsPage
               alerts={alerts}
               canDecide={canDecide}
+              token={token}
               onDecide={async (alertId, action, reason) => {
                 await api.decide(token, alertId, action, reason);
                 await refresh();
@@ -274,8 +277,17 @@ export default function App() {
             />
           ) : null}
 
+          {screen === "community" ? (
+            <CommunityPage
+              token={token}
+              currentUser={user}
+              canManage={canDecide}
+              onRefreshAll={refresh}
+            />
+          ) : null}
+
           {screen === "channels" ? (
-            <ChannelsPage onRefreshAll={refresh} />
+            <ChannelsPage token={token} onRefreshAll={refresh} />
           ) : null}
         </main>
         <nav className="eoc-bottom-nav" aria-label="Primary">

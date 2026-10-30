@@ -56,24 +56,18 @@ class IncomingSmsWebhookView(APIView):
         # 1. Registration keywords
         if first_token in ("REGISTER", "JOIN", "NYORESA", "START", "SIGNUP"):
             action = "register"
-            lang = AlertRecipient.LANG_BOTH
             upper_text = raw_text.upper()
-            if "SHONA" in upper_text or "SN" in upper_text:
+            if first_token == "NYORESA" or "SHONA" in upper_text or "SN" in upper_text:
                 lang = AlertRecipient.LANG_SHONA
                 reply_message = (
                     "Muzaguard: Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo "
                     "muChadereka Ward 1. Tumirai STOP kurega."
                 )
-            elif "ENGLISH" in upper_text or "EN" in upper_text:
+            else:
                 lang = AlertRecipient.LANG_ENGLISH
                 reply_message = (
                     "Muzaguard: Your phone number is registered for flood warnings in "
                     "Chadereka Ward 1. Reply STOP to cancel."
-                )
-            else:
-                reply_message = (
-                    "Muzaguard: Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo "
-                    "muChadereka Ward 1. / Registered for flood alerts. Reply STOP to cancel."
                 )
 
             register_or_update_recipient(

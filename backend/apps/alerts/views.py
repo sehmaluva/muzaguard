@@ -1,3 +1,4 @@
+from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -7,14 +8,16 @@ from rest_framework.views import APIView
 
 from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
 
-from .models import Alert, AlertRecipient
-from .serializers import AlertRecipientSerializer, AlertSerializer
+from .models import Alert, AlertDelivery, AlertRecipient
+from .serializers import AlertDeliverySerializer, AlertRecipientSerializer, AlertSerializer
 from .services import (
     ApprovalError,
     NoActivePrimaryRecipients,
     approve_alert,
     check_and_escalate_unacknowledged_alerts,
+    get_whatsapp_client,
     reject_alert,
+    retry_failed_deliveries,
     trigger_alert_for_device,
 )
 
@@ -82,6 +85,79 @@ class AlertRejectView(AlertDecisionView):
         return super().post(request, alert_id, "reject")
 
 
+class AlertBroadcastView(APIView):
+    permission_classes = [IsRescueCoordinator]
+
+    def post(self, request):
+        reason = (request.data.get("reason") or "").strip()
+        device_id = request.data.get("device_id")
+        alert_id = request.data.get("alert_id")
+
+        if alert_id:
+            alert = get_object_or_404(Alert, pk=alert_id)
+        elif device_id:
+            alert = Alert.objects.filter(device_id=device_id, status=Alert.STATUS_PENDING).first()
+            if not alert:
+                return Response(
+                    {"detail": f"No pending flood warning queued for node {device_id}."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+        else:
+            alert = Alert.objects.filter(status=Alert.STATUS_PENDING).first()
+            if not alert:
+                return Response(
+                    {"detail": "No pending flood warnings queued."},
+                    status=status.HTTP_404_NOT_FOUND,
+                )
+
+        try:
+            approved = approve_alert(alert.pk, request.user, reason, broadcast=True)
+        except ApprovalError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
+
+        return Response({
+            "status": "broadcast_sent",
+            "device_id": approved.device_id,
+            "dispatched_count": approved.total_recipients,
+            "succeeded_count": approved.succeeded_count,
+            "failed_count": approved.failed_count,
+            "detail": f"Emergency flood warning authorized: broadcast to {approved.total_recipients} registered community members ({approved.succeeded_count} delivered, {approved.failed_count} failed).",
+            "alert": AlertSerializer(approved).data,
+        })
+
+
+class AlertDeliveryListView(APIView):
+    permission_classes = [IsViewerOrAbove]
+
+    def get(self, request, alert_id):
+        alert = get_object_or_404(Alert, pk=alert_id)
+        queryset = alert.deliveries.all()
+        status_param = request.query_params.get("status")
+        if status_param and status_param.lower() != "all":
+            queryset = queryset.filter(status=status_param.lower())
+        search = (request.query_params.get("search") or request.query_params.get("q") or "").strip()
+        if search:
+            queryset = queryset.filter(
+                Q(recipient_phone__icontains=search) | Q(recipient_name__icontains=search)
+            )
+        return Response(AlertDeliverySerializer(queryset, many=True).data)
+
+
+class AlertRetryFailedView(APIView):
+    permission_classes = [IsRescueCoordinator]
+
+    def post(self, request, alert_id):
+        retried_success, retried_fail = retry_failed_deliveries(alert_id, request.user)
+        alert = get_object_or_404(Alert, pk=alert_id)
+        return Response({
+            "status": "retried",
+            "retried_success": retried_success,
+            "retried_fail": retried_fail,
+            "detail": f"Retried {retried_success + retried_fail} failed deliveries: {retried_success} sent, {retried_fail} failed.",
+            "alert": AlertSerializer(alert).data,
+        })
+
+
 class AlertAcknowledgeView(APIView):
     permission_classes = [IsRescueCoordinator]
 
@@ -110,12 +186,23 @@ class AlertRecipientListCreateView(APIView):
         return [IsViewerOrAbove()]
 
     def get(self, request):
-        queryset = AlertRecipient.objects.all()
+        queryset = AlertRecipient.objects.all().order_by("-created_at", "name")
         if request.query_params.get("role"):
             queryset = queryset.filter(role=request.query_params["role"])
         if request.query_params.get("is_active"):
             active = request.query_params["is_active"].lower() in ("true", "1", "yes")
             queryset = queryset.filter(is_active=active)
+        if request.query_params.get("channel"):
+            queryset = queryset.filter(preferred_channel=request.query_params["channel"])
+        if request.query_params.get("registered_via"):
+            queryset = queryset.filter(registered_via=request.query_params["registered_via"])
+        q = (request.query_params.get("q") or request.query_params.get("search") or "").strip()
+        if q:
+            queryset = queryset.filter(
+                Q(name__icontains=q)
+                | Q(phone_number__icontains=q)
+                | Q(village__icontains=q)
+            )
         return Response(AlertRecipientSerializer(queryset, many=True).data)
 
     def post(self, request):
@@ -139,9 +226,44 @@ class AlertRecipientDetailView(APIView):
         recipient = serializer.save()
         return Response(AlertRecipientSerializer(recipient).data)
 
+    def put(self, request, pk):
+        return self.patch(request, pk)
+
     def delete(self, request, pk):
         recipient = get_object_or_404(AlertRecipient, pk=pk)
-        recipient.is_active = False
-        recipient.save(update_fields=["is_active"])
+        if request.query_params.get("purge", "").lower() == "true":
+            recipient.delete()
+        else:
+            recipient.is_active = False
+            recipient.save(update_fields=["is_active"])
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class WhatsAppTestSendView(APIView):
+    """Directly test sending an outbound WhatsApp message via Meta Cloud API or mock."""
+    permission_classes = [IsRescueCoordinator]
+
+    def post(self, request):
+        phone = (request.data.get("phone") or "").strip()
+        message = (request.data.get("message") or "").strip() or "Muzaguard Test: Early warning broadcast test."
+        if not phone:
+            return Response({"detail": "Phone number is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        wa_client = get_whatsapp_client()
+        try:
+            result = wa_client.send_message(phone, message)
+            return Response({
+                "status": "success",
+                "mode": "mock" if getattr(wa_client, "using_mock", False) else "live",
+                "phone": phone,
+                "result": result,
+            })
+        except Exception as exc:
+            return Response({
+                "status": "error",
+                "mode": "mock" if getattr(wa_client, "using_mock", False) else "live",
+                "phone": phone,
+                "error": str(exc),
+            }, status=status.HTTP_400_BAD_REQUEST)
+
 

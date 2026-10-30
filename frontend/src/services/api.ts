@@ -1,4 +1,5 @@
 import {
+  AlertDeliveryRecord,
   AlertRecord,
   AlertRecipientRecord,
   IksCorroboration,
@@ -7,6 +8,7 @@ import {
   Reading,
   ReviewPacket,
   SessionUser,
+  SystemHealthResponse,
 } from "../types";
 import {
   clearStoredSession,
@@ -90,14 +92,32 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
   }
 
   const text = await response.text();
-  const body = text ? JSON.parse(text) : null;
+  let body: any = null;
+  try {
+    body = text ? JSON.parse(text) : null;
+  } catch {
+    body = text;
+  }
+
   if (!response.ok) {
-    const detail =
-      body?.detail ||
-      body?.message ||
-      (Array.isArray(body?.indicator_code) ? body.indicator_code[0] : null) ||
-      response.statusText;
-    throw new Error(typeof detail === "string" ? detail : "Request failed");
+    let detail: string | null = body?.detail || body?.message || null;
+    if (!detail && body && typeof body === "object" && !Array.isArray(body)) {
+      const fieldErrors = Object.entries(body)
+        .map(([field, errs]) => {
+          const msg = Array.isArray(errs) ? errs.join(", ") : String(errs);
+          return `${field}: ${msg}`;
+        })
+        .filter(Boolean);
+      if (fieldErrors.length > 0) {
+        detail = fieldErrors.join(" | ");
+      }
+    } else if (Array.isArray(body)) {
+      detail = body.join(", ");
+    }
+    const finalMsg =
+      detail ||
+      (response.statusText ? `Error ${response.status}: ${response.statusText}` : "Request failed");
+    throw new Error(finalMsg);
   }
   return body as T;
 }
@@ -178,6 +198,51 @@ export const api = {
     });
   },
 
+  broadcast(
+    token: string,
+    data: { device_id?: string; alert_id?: number; reason: string }
+  ): Promise<{
+    status: string;
+    device_id: string;
+    dispatched_count: number;
+    detail: string;
+    alert: AlertRecord;
+  }> {
+    return request("/alerts/broadcast/", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async getAlertDeliveries(
+    token: string | null,
+    alertId: number,
+    status?: string,
+    search?: string
+  ): Promise<AlertDeliveryRecord[]> {
+    const params = new URLSearchParams();
+    if (status && status !== "all") params.set("status", status);
+    if (search) params.set("search", search);
+    const query = params.toString() ? `?${params.toString()}` : "";
+    return request<AlertDeliveryRecord[]>(`/alerts/${alertId}/deliveries/${query}`, token);
+  },
+
+  async retryFailedAlert(
+    token: string | null,
+    alertId: number
+  ): Promise<{
+    status: string;
+    retried_success: number;
+    retried_fail: number;
+    detail: string;
+    alert: AlertRecord;
+  }> {
+    return request(`/alerts/${alertId}/retry-failed/`, token, {
+      method: "POST",
+      body: "{}",
+    });
+  },
+
   indicators(token: string): Promise<Indicator[]> {
     return request<Indicator[]>("/iks/indicators/", token);
   },
@@ -243,6 +308,21 @@ export const api = {
     return { replies: body.replies ?? [] };
   },
 
+  async testWhatsAppSend(
+    token: string | null,
+    phone: string,
+    message: string
+  ): Promise<{ status: string; mode: string; phone: string; result?: Record<string, unknown>; error?: string }> {
+    return request<{ status: string; mode: string; phone: string; result?: Record<string, unknown>; error?: string }>(
+      "/alerts/test-whatsapp/",
+      token,
+      {
+        method: "POST",
+        body: JSON.stringify({ phone, message }),
+      }
+    );
+  },
+
   async inboundSms(
     from: string,
     text: string
@@ -259,11 +339,113 @@ export const api = {
     return body;
   },
 
-  async getRecipients(role?: string, isActive?: boolean): Promise<AlertRecipientRecord[]> {
+  async getRecipients(
+    filters?: {
+      role?: string;
+      is_active?: boolean;
+      channel?: string;
+      registered_via?: string;
+      search?: string;
+    }
+  ): Promise<AlertRecipientRecord[]> {
     const params = new URLSearchParams();
-    if (role) params.set("role", role);
-    if (isActive !== undefined) params.set("is_active", String(isActive));
+    if (filters?.role) params.set("role", filters.role);
+    if (filters?.is_active !== undefined) params.set("is_active", String(filters.is_active));
+    if (filters?.channel) params.set("channel", filters.channel);
+    if (filters?.registered_via) params.set("registered_via", filters.registered_via);
+    if (filters?.search) params.set("search", filters.search);
     const query = params.toString() ? `?${params.toString()}` : "";
     return request<AlertRecipientRecord[]>(`/alerts/recipients/${query}`, null);
+  },
+
+  async createRecipient(
+    token: string | null,
+    data: {
+      name: string;
+      phone_number: string;
+      role?: string;
+      preferred_channel?: string;
+      preferred_language?: string;
+      village?: string;
+    }
+  ): Promise<AlertRecipientRecord> {
+    return request<AlertRecipientRecord>("/alerts/recipients/", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateRecipient(
+    token: string | null,
+    id: number,
+    data: Partial<AlertRecipientRecord>
+  ): Promise<AlertRecipientRecord> {
+    return request<AlertRecipientRecord>(`/alerts/recipients/${id}/`, token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteRecipient(
+    token: string | null,
+    id: number,
+    purge = false
+  ): Promise<void> {
+    const query = purge ? "?purge=true" : "";
+    await request<void>(`/alerts/recipients/${id}/${query}`, token, {
+      method: "DELETE",
+    });
+  },
+
+  async getUsers(token?: string | null): Promise<SessionUser[]> {
+    return request<SessionUser[]>("/auth/users/", token ?? null);
+  },
+
+  async createUser(
+    token: string | null,
+    data: {
+      username: string;
+      password?: string;
+      role?: string;
+      email?: string;
+      first_name?: string;
+      last_name?: string;
+      is_active?: boolean;
+    }
+  ): Promise<SessionUser> {
+    return request<SessionUser>("/auth/users/", token, {
+      method: "POST",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async updateUser(
+    token: string | null,
+    lookup: number | string,
+    data: Partial<SessionUser> & { password?: string }
+  ): Promise<SessionUser> {
+    return request<SessionUser>(`/auth/users/${encodeURIComponent(String(lookup))}/`, token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
+    });
+  },
+
+  async deleteUser(
+    token: string | null,
+    lookup: number | string,
+    purge = false
+  ): Promise<void> {
+    const query = purge ? "?purge=true" : "";
+    await request<void>(`/auth/users/${encodeURIComponent(String(lookup))}/${query}`, token, {
+      method: "DELETE",
+    });
+  },
+
+  async health(): Promise<SystemHealthResponse> {
+    const response = await fetch(`${API_BASE}/health/`);
+    if (!response.ok && response.status !== 503) {
+      throw new Error(`Health check returned status ${response.status}`);
+    }
+    return response.json();
   },
 };

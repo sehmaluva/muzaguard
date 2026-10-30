@@ -1,8 +1,15 @@
 export type Role = "admin" | "rescue_coordinator" | "viewer";
 
 export interface SessionUser {
+  id?: number;
   username: string;
   role: Role;
+  email?: string;
+  first_name?: string;
+  last_name?: string;
+  is_staff?: boolean;
+  is_superuser?: boolean;
+  is_active?: boolean;
 }
 
 export interface Indicator {
@@ -43,6 +50,19 @@ export interface Reading {
   water_level_cm: number | null;
   rainfall_mm: number | null;
   soil_moisture_pct: number | null;
+  temperature_c?: number | null;
+  humidity_pct?: number | null;
+  battery_voltage?: number | null;
+  data_quality_flags?: {
+    gps_fix?: boolean;
+    satellites?: number;
+    rain_detected?: boolean;
+    buzzer_active?: boolean;
+    water_level_valid?: boolean;
+    rainfall_valid?: boolean;
+    soil_moisture_valid?: boolean;
+    [key: string]: any;
+  };
   recorded_at: string;
   location: { lat: number; lng: number };
 }
@@ -90,18 +110,34 @@ export interface ReviewPacket {
   iks_corroboration: IksCorroboration;
 }
 
+export interface AlertDeliveryRecord {
+  id: number;
+  alert_id: number;
+  recipient_phone: string;
+  recipient_name: string;
+  channel: "sms" | "whatsapp" | string;
+  language: "en" | "sn" | string;
+  message_text: string;
+  status: "sent" | "failed" | "pending" | string;
+  sandbox_message_id?: string | null;
+  error_message?: string;
+  sent_at?: string | null;
+  created_at: string;
+}
+
 export interface AlertRecord {
   id: number;
   device_id: string;
   status: "pending" | "sent" | "failed" | "acknowledged" | "rejected" | "escalated" | string;
   risk_level: "low" | "moderate" | "high" | string;
+  channel?: "sms" | "whatsapp" | "ussd" | string;
   forecast_status?: string;
   confidence?: number | null;
   explanation?: string;
   message_shona: string;
   message_english: string;
   message_sent: string;
-  recipient_phone: string;
+  recipient_phone?: string;
   approval_reason: string;
   sandbox_message_id?: string | null;
   queued_at: string | null;
@@ -110,15 +146,54 @@ export interface AlertRecord {
   acknowledged_at?: string | null;
   rejected_at?: string | null;
   created_at?: string;
+  total_recipients?: number;
+  succeeded_count?: number;
+  failed_count?: number;
 }
 
+export interface GatewayHealthInfo {
+  name: string;
+  status: "operational" | "ready" | "streaming" | "standby" | "error" | string;
+  mode?: "live" | "mock" | string;
+  configured?: boolean;
+  username?: string;
+  phone_number_id?: string;
+  api_version?: string;
+  error?: string | null;
+  total_readings?: number;
+  latest_device_id?: string | null;
+  latest_recorded_at?: string | null;
+  inbound_sms_endpoint?: string;
+  ussd_endpoint?: string;
+  webhook_endpoint?: string;
+  [key: string]: any;
+}
+
+export interface SystemHealthResponse {
+  status: "healthy" | "degraded" | "unhealthy" | string;
+  timestamp: string;
+  environment: string;
+  database: {
+    status: "connected" | "disconnected" | string;
+    engine: string;
+    latency_ms?: number | null;
+    error?: string | null;
+  };
+  gateways: {
+    africastalking?: GatewayHealthInfo;
+    whatsapp?: GatewayHealthInfo;
+    twilio?: GatewayHealthInfo;
+    sensors?: GatewayHealthInfo;
+    [key: string]: GatewayHealthInfo | undefined;
+  };
+}
 export interface AlertRecipientRecord {
   id: number;
   name: string;
   phone_number: string;
   role: "primary" | "secondary" | "community" | string;
   preferred_channel: "sms" | "whatsapp" | "both" | string;
-  preferred_language: "sn" | "en" | "both" | string;
+  preferred_language: "en" | "sn" | string;
   registered_via: "ussd" | "sms" | "whatsapp" | "web" | string;
   village: string;
   is_active: boolean;
@@ -132,4 +207,5 @@ export type NavScreen =
   | "forecast"
   | "iks"
   | "alerts"
+  | "community"
   | "channels";

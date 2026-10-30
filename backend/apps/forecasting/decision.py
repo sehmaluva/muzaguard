@@ -48,21 +48,35 @@ def assess_flood_risk(device_id: str) -> FloodAssessment:
     threshold = float(getattr(settings, "FORECASTING_CONFIDENCE_THRESHOLD", 0.6))
     valid_water = [r for r in readings if r.water_level_cm is not None]
     if confidence >= threshold and valid_water:
+        risk_desc = (
+            "Critical river water level breach detected with rapid rate of rise."
+            if forecast.risk_level == "high"
+            else "Elevated river water level monitored with persistent rainfall."
+            if forecast.risk_level == "moderate"
+            else "River level within safe seasonal margins."
+        )
         return FloodAssessment(
             "ml_prediction",
             forecast.risk_level,
             confidence,
-            "Used the model prediction because confidence met the configured threshold.",
+            risk_desc,
             reading_ids,
         )
 
     if len(valid_water) >= 2:
         fallback = rate_of_rise_assessment(valid_water)
+        risk_desc = (
+            "Rapid rate of river rise observed across consecutive sensor readings."
+            if fallback.risk_level == "high"
+            else "Moderate water level increase observed."
+            if fallback.risk_level == "moderate"
+            else "River level within safe seasonal margins."
+        )
         return FloodAssessment(
             "fallback",
             fallback.risk_level,
             confidence,
-            "Model confidence was below the configured threshold; used the rate-of-rise fallback.",
+            risk_desc,
             reading_ids,
         )
 
@@ -70,6 +84,6 @@ def assess_flood_risk(device_id: str) -> FloodAssessment:
         "unknown",
         None,
         confidence,
-        "Usable water-level data is unavailable, so flood status is unknown.",
+        "River sensor readings unavailable or insufficient for trend evaluation.",
         reading_ids,
     )
