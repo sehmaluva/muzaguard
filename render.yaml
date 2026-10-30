@@ -63,6 +63,8 @@ services:
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID
         sync: false
+      - key: WHATSAPP_API_VERSION
+        value: "v21.0"
       - key: WHATSAPP_VERIFY_TOKEN
         value: "muzaguard-dev"
 
@@ -143,6 +145,11 @@ services:
           type: web
           name: muzaguard-backend
           envVarKey: WHATSAPP_PHONE_NUMBER_ID
+      - key: WHATSAPP_API_VERSION
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: WHATSAPP_API_VERSION
       - key: WHATSAPP_VERIFY_TOKEN
         fromService:
           type: web

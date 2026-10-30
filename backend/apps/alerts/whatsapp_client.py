@@ -34,6 +34,20 @@ class MockMetaWhatsAppClient:
         }
 
 
+def normalize_api_version(api_version: str | None) -> str:
+    """Normalize Meta Graph API version strings (e.g. '21.0', 'v21', 'v21.0') to 'vXX.X' format."""
+    raw = str(api_version or "").strip().strip("/")
+    if not raw:
+        return "v21.0"
+    num_part = raw[1:] if raw.lower().startswith("v") else raw
+    parts = num_part.split(".")
+    if len(parts) == 1 and parts[0].isdigit():
+        return f"v{parts[0]}.0"
+    elif len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
+        return f"v{parts[0]}.{parts[1]}"
+    return "v21.0"
+
+
 class _MetaCloudWhatsAppClient:
     """Live client executing REST calls against the Meta WhatsApp Business Cloud API."""
 
@@ -41,8 +55,10 @@ class _MetaCloudWhatsAppClient:
         self, access_token: str, phone_number_id: str, api_version: str = "v21.0"
     ):
         self.access_token = str(access_token or "").strip()
-        self.phone_number_id = str(phone_number_id or "").strip()
-        self.api_version = str(api_version or "v21.0").strip()
+        self.phone_number_id = "".join(
+            character for character in str(phone_number_id or "") if character.isdigit()
+        )
+        self.api_version = normalize_api_version(api_version)
         self.endpoint = f"https://graph.facebook.com/{self.api_version}/{self.phone_number_id}/messages"
 
     def send_message(self, phone_number: str, message: str) -> dict:
@@ -117,7 +133,7 @@ class MetaWhatsAppClient:
             getattr(
                 settings,
                 "WHATSAPP_API_VERSION",
-                os.environ.get("WHATSAPP_API_VERSION", "v26.0"),
+                os.environ.get("WHATSAPP_API_VERSION", "v21.0"),
             )
             or "v21.0"
         ).strip()
