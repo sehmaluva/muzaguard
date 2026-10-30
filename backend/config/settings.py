@@ -248,11 +248,14 @@ SIMPLE_JWT = {
 
 
 # ---------------------------------------------------------------------------
-# CORS (permissive in dev; lock down for production in a later step)
+# CORS (permissive for multi-client demo: Web, Mobile, ESP32, Simulators)
 # ---------------------------------------------------------------------------
-CORS_ALLOWED_ORIGINS = env_list(
-    "CORS_ALLOWED_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173"
-)
+from corsheaders.defaults import default_headers
+
+CORS_ALLOW_ALL_ORIGINS = True
+CORS_ALLOW_HEADERS = list(default_headers) + [
+    "x-device-api-key",
+]
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https:\/\/.*\.onrender\.com$",
     r"^https:\/\/.*\.ngrok.*$",
