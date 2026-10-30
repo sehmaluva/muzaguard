@@ -55,15 +55,19 @@ DEBUG = env_bool("DJANGO_DEBUG", True)
 
 ALLOWED_HOSTS = env_list(
     "DJANGO_ALLOWED_HOSTS",
-    "localhost,127.0.0.1,testserver,backend,nginx,frontend,.onrender.com,.ngrok-free.app,.ngrok.io,.ngrok.app",
+    "localhost,127.0.0.1,testserver,backend,nginx,frontend,.onrender.com,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
 )
 if DEBUG and "*" not in ALLOWED_HOSTS:
     ALLOWED_HOSTS.append("*")
 
 CSRF_TRUSTED_ORIGINS = env_list(
     "DJANGO_CSRF_TRUSTED_ORIGINS",
-    "http://localhost,http://localhost:80,http://localhost:5173,http://localhost:8000,https://*.onrender.com",
+    "http://localhost,http://localhost:80,http://localhost:5173,http://localhost:8000,https://*.onrender.com,https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
 )
+
+# Trust reverse proxy SSL termination (ngrok, Nginx, Render load balancer)
+SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+USE_X_FORWARDED_HOST = True
 
 JWT_SIGNING_KEY = os.environ.get("JWT_SIGNING_KEY")
 if not JWT_SIGNING_KEY:
@@ -251,6 +255,7 @@ CORS_ALLOWED_ORIGINS = env_list(
 )
 CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^https:\/\/.*\.onrender\.com$",
+    r"^https:\/\/.*\.ngrok.*$",
     r"^http:\/\/localhost(:[0-9]+)?$",
 ]
 
