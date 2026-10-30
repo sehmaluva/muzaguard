@@ -103,8 +103,14 @@ def parse_args():
     parser.add_argument(
         "--interval",
         type=float,
-        default=3.0,
-        help="Transmission interval in seconds (default: 3.0s for rapid live demo)",
+        default=None,
+        help="Transmission interval in seconds (overrides --hours if set)",
+    )
+    parser.add_argument(
+        "--hours",
+        type=float,
+        default=1.0,
+        help="Transmission interval in hours (e.g. 1.0 or 5.0, default: 1.0)",
     )
     parser.add_argument(
         "--scenario",
@@ -113,8 +119,10 @@ def parse_args():
         help="Simulation scenario: 'normal', 'rising', or 'flash_flood' (default: flash_flood)",
     )
     args = parser.parse_args()
-    if args.interval <= 0:
-        parser.error("--interval must be positive")
+    effective_interval = args.interval if args.interval is not None else args.hours * 3600.0
+    if effective_interval <= 0:
+        parser.error("interval must be positive")
+    args.effective_interval = effective_interval
     return args
 
 
@@ -135,7 +143,7 @@ def main():
     print(f"🚀 MUZAGUARD TELEMETRY DEMO SIMULATOR")
     print(f" Target Endpoint : {endpoint}")
     print(f" Device ID       : {device_id}")
-    print(f" Scenario        : {args.scenario} (Interval: {args.interval:g}s)")
+    print(f" Scenario        : {args.scenario} (Interval: {args.effective_interval:g}s / {args.effective_interval/3600.0:.2f}h)")
     print(f" Coordinate      : ({lat}, {lng}) Chadereka Ward 1")
     print("=" * 68)
     print("Tip: Keep the web dashboard open to watch the live hydrograph update!\n")
@@ -173,7 +181,7 @@ def main():
             except requests.RequestException as exc:
                 print(f"❌ Connection error to {endpoint}: {exc}", file=sys.stderr, flush=True)
 
-            time.sleep(args.interval)
+            time.sleep(args.effective_interval)
     except KeyboardInterrupt:
         print("\nSimulator stopped by user.")
     return 0

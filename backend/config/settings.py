@@ -119,18 +119,21 @@ MIDDLEWARE = [
 
 try:
     import whitenoise  # noqa: F401
+
     MIDDLEWARE.append("whitenoise.middleware.WhiteNoiseMiddleware")
 except ImportError:
     pass
 
-MIDDLEWARE.extend([
-    "django.contrib.sessions.middleware.SessionMiddleware",
-    "django.middleware.common.CommonMiddleware",
-    "django.middleware.csrf.CsrfViewMiddleware",
-    "django.contrib.auth.middleware.AuthenticationMiddleware",
-    "django.contrib.messages.middleware.MessageMiddleware",
-    "django.middleware.clickjacking.XFrameOptionsMiddleware",
-])
+MIDDLEWARE.extend(
+    [
+        "django.contrib.sessions.middleware.SessionMiddleware",
+        "django.middleware.common.CommonMiddleware",
+        "django.middleware.csrf.CsrfViewMiddleware",
+        "django.contrib.auth.middleware.AuthenticationMiddleware",
+        "django.contrib.messages.middleware.MessageMiddleware",
+        "django.middleware.clickjacking.XFrameOptionsMiddleware",
+    ]
+)
 
 ROOT_URLCONF = "config.urls"
 
@@ -201,6 +204,7 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 try:
     import whitenoise  # noqa: F401
+
     STATIC_STORAGE_BACKEND = "whitenoise.storage.CompressedStaticFilesStorage"
 except ImportError:
     STATIC_STORAGE_BACKEND = "django.contrib.staticfiles.storage.StaticFilesStorage"
@@ -287,11 +291,13 @@ ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "1
 IKS_DEFAULT_LAT = float(os.environ.get("IKS_DEFAULT_LAT", "-16.40"))
 IKS_DEFAULT_LNG = float(os.environ.get("IKS_DEFAULT_LNG", "31.05"))
 IKS_CORROBORATION_HOURS = float(os.environ.get("IKS_CORROBORATION_HOURS", "12"))
-WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "muzaguard-dev")
-WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "")
-WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "")
-WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get("WHATSAPP_BUSINESS_ACCOUNT_ID", "")
-WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "v21.0")
+WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "muzaguard-dev").strip()
+WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
+WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
+WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get(
+    "WHATSAPP_BUSINESS_ACCOUNT_ID", ""
+).strip()
+WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "v26.0").strip()
 
 
 # ---------------------------------------------------------------------------
@@ -315,7 +321,9 @@ CELERY_BROKER_URL = os.environ.get(
     "CELERY_BROKER_URL",
     os.environ.get("REDIS_URL", "redis://localhost:6379/0"),
 )
-CELERY_RESULT_BACKEND = os.environ.get("CELERY_RESULT_BACKEND", "redis://localhost:6379/0")
+CELERY_RESULT_BACKEND = os.environ.get(
+    "CELERY_RESULT_BACKEND", "redis://localhost:6379/0"
+)
 CELERY_ACCEPT_CONTENT = ["json"]
 CELERY_TASK_SERIALIZER = "json"
 CELERY_RESULT_SERIALIZER = "json"
@@ -324,4 +332,3 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 15 * 60  # 15 minutes
 CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_ALWAYS_EAGER", False)
 CELERY_TASK_EAGER_PROPAGATES = True
-

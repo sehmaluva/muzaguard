@@ -433,11 +433,12 @@ class WhatsAppTestSendView(APIView):
                 "result": result,
             })
         except Exception as exc:
+            from .sanitizer import sanitize_error
             return Response({
                 "status": "error",
                 "mode": "mock" if getattr(wa_client, "using_mock", False) else "live",
                 "phone": phone,
-                "error": str(exc),
+                "error": sanitize_error(str(exc)),
             }, status=status.HTTP_400_BAD_REQUEST)
 
 

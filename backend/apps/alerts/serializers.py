@@ -2,10 +2,12 @@ from rest_framework import serializers
 
 from .models import Alert, AlertDelivery, AlertRecipient
 from .phones import normalize_phone
+from .sanitizer import sanitize_error
 
 
 class AlertDeliverySerializer(serializers.ModelSerializer):
     alert_id = serializers.IntegerField(source="alert.id", read_only=True)
+    error_message = serializers.SerializerMethodField()
 
     class Meta:
         model = AlertDelivery
@@ -24,6 +26,9 @@ class AlertDeliverySerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = fields
+
+    def get_error_message(self, obj):
+        return sanitize_error(obj.error_message)
 
 
 class AlertRecipientSerializer(serializers.ModelSerializer):

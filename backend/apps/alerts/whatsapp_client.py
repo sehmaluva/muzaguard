@@ -23,7 +23,9 @@ class MockMetaWhatsAppClient:
 
     def send_message(self, phone_number: str, message: str) -> dict:
         wamid = f"wamid.HBgL{uuid.uuid4().hex[:24].upper()}"
-        logger.info("[MOCK META WHATSAPP] To %s (wamid: %s): %s", phone_number, wamid, message)
+        logger.info(
+            "[MOCK META WHATSAPP] To %s (wamid: %s): %s", phone_number, wamid, message
+        )
         return {
             "messaging_product": "whatsapp",
             "contacts": [{"input": phone_number, "wa_id": phone_number.lstrip("+")}],
@@ -35,10 +37,12 @@ class MockMetaWhatsAppClient:
 class _MetaCloudWhatsAppClient:
     """Live client executing REST calls against the Meta WhatsApp Business Cloud API."""
 
-    def __init__(self, access_token: str, phone_number_id: str, api_version: str = "v21.0"):
-        self.access_token = access_token
-        self.phone_number_id = phone_number_id
-        self.api_version = api_version
+    def __init__(
+        self, access_token: str, phone_number_id: str, api_version: str = "v21.0"
+    ):
+        self.access_token = str(access_token or "").strip()
+        self.phone_number_id = str(phone_number_id or "").strip()
+        self.api_version = str(api_version or "v21.0").strip()
         self.endpoint = f"https://graph.facebook.com/{self.api_version}/{self.phone_number_id}/messages"
 
     def send_message(self, phone_number: str, message: str) -> dict:
@@ -61,50 +65,73 @@ class _MetaCloudWhatsAppClient:
             "Content-Type": "application/json",
             "Accept": "application/json",
         }
-        req = urllib.request.Request(self.endpoint, data=data, headers=headers, method="POST")
+        req = urllib.request.Request(
+            self.endpoint, data=data, headers=headers, method="POST"
+        )
 
         try:
             with urllib.request.urlopen(req, timeout=12) as response:
                 result = json.loads(response.read().decode("utf-8"))
                 messages = result.get("messages", [])
-                wamid = messages[0].get("id") if messages and isinstance(messages[0], dict) else None
+                wamid = (
+                    messages[0].get("id")
+                    if messages and isinstance(messages[0], dict)
+                    else None
+                )
                 result["sandbox_message_id"] = wamid
                 return result
         except urllib.error.HTTPError as exc:
             error_body = exc.read().decode("utf-8", errors="replace")
             logger.error("Meta WhatsApp Cloud API error: %s (%s)", exc.code, error_body)
-            raise RuntimeError(f"Meta WhatsApp API returned HTTP {exc.code}: {error_body}") from exc
+            raise RuntimeError(
+                f"Meta WhatsApp API returned HTTP {exc.code}: {error_body}"
+            ) from exc
         except urllib.error.URLError as exc:
             logger.error("Meta WhatsApp Cloud API connection failed: %s", exc.reason)
-            raise RuntimeError(f"Meta WhatsApp API connection failed: {exc.reason}") from exc
+            raise RuntimeError(
+                f"Meta WhatsApp API connection failed: {exc.reason}"
+            ) from exc
 
 
 class MetaWhatsAppClient:
     """Delegate to the live Meta Cloud API client or Mock client based on configuration."""
 
     def __init__(self):
-        access_token = getattr(
-            settings,
-            "WHATSAPP_ACCESS_TOKEN",
-            os.environ.get("WHATSAPP_ACCESS_TOKEN", ""),
-        )
-        phone_number_id = getattr(
-            settings,
-            "WHATSAPP_PHONE_NUMBER_ID",
-            os.environ.get("WHATSAPP_PHONE_NUMBER_ID", ""),
-        )
-        api_version = getattr(
-            settings,
-            "WHATSAPP_API_VERSION",
-            os.environ.get("WHATSAPP_API_VERSION", "v21.0"),
-        )
+        access_token = str(
+            getattr(
+                settings,
+                "WHATSAPP_ACCESS_TOKEN",
+                os.environ.get("WHATSAPP_ACCESS_TOKEN", ""),
+            )
+            or ""
+        ).strip()
+        phone_number_id = str(
+            getattr(
+                settings,
+                "WHATSAPP_PHONE_NUMBER_ID",
+                os.environ.get("WHATSAPP_PHONE_NUMBER_ID", ""),
+            )
+            or ""
+        ).strip()
+        api_version = str(
+            getattr(
+                settings,
+                "WHATSAPP_API_VERSION",
+                os.environ.get("WHATSAPP_API_VERSION", "v26.0"),
+            )
+            or "v21.0"
+        ).strip()
 
         if access_token and phone_number_id:
             try:
-                self._client = _MetaCloudWhatsAppClient(access_token, phone_number_id, api_version)
+                self._client = _MetaCloudWhatsAppClient(
+                    access_token, phone_number_id, api_version
+                )
                 self.using_mock = False
             except Exception:
-                logger.warning("Meta WhatsApp Cloud client initialization failed; using mock client.")
+                logger.warning(
+                    "Meta WhatsApp Cloud client initialization failed; using mock client."
+                )
                 self._client = MockMetaWhatsAppClient()
                 self.using_mock = True
         else:

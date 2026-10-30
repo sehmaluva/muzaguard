@@ -321,7 +321,8 @@ def approve_alert(
             except Exception as e:
                 logger.exception("Failed dispatch to %s via %s", recipient.phone_number, ch)
                 delivery_status = AlertDelivery.STATUS_FAILED
-                err_msg = str(e)
+                from .sanitizer import sanitize_error
+                err_msg = sanitize_error(str(e))
 
             if delivery_status == AlertDelivery.STATUS_SENT:
                 succeeded_count += 1
@@ -384,7 +385,8 @@ def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
                     err_msg = "SMS gateway failed"
         except Exception as e:
             new_status = AlertDelivery.STATUS_FAILED
-            err_msg = str(e)
+            from .sanitizer import sanitize_error
+            err_msg = sanitize_error(str(e))
 
         if new_status == AlertDelivery.STATUS_SENT:
             retried_success += 1

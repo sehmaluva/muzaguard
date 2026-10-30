@@ -115,12 +115,9 @@ export default function App() {
   }, [token, deviceId]);
 
   useEffect(() => {
-    if (!token) return;
-    void refresh();
-    const timer = setInterval(() => {
+    if (token) {
       void refresh();
-    }, 3500);
-    return () => clearInterval(timer);
+    }
   }, [token, refresh]);
 
   if (!token || !user) {

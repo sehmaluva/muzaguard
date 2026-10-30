@@ -117,6 +117,12 @@ class AlertDelivery(models.Model):
     def __str__(self):
         return f"{self.recipient_phone} ({self.channel}) - {self.status}"
 
+    def save(self, *args, **kwargs):
+        if self.error_message:
+            from .sanitizer import sanitize_error
+            self.error_message = sanitize_error(self.error_message)
+        super().save(*args, **kwargs)
+
 
 class AlertRecipient(models.Model):
     ROLE_PRIMARY = "primary"

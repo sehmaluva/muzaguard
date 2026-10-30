@@ -23,10 +23,11 @@ const char* API_ENDPOINT  = "https://snorkel-strenuous-spruce.ngrok-free.dev/api
 const char* DEVICE_API_KEY = "change-me"; // Must match MUZAGUARD_DEVICE_API_KEY in backend .env
 const char* DEVICE_ID      = "ESP32-STATION-01";
 
-// ---- 2. Demo Timing Configuration ----
-// For a live <20 minute presentation, transmit every 3000ms (3 seconds)
-// so judges see real-time hydrograph updates without waiting.
-const unsigned long TRANSMIT_INTERVAL_MS = 3000;
+// ---- 2. Transmission Timing Configuration ----
+// Set your desired transmission interval in hours (e.g. 1 or 5)
+// 1 hour = 3,600,000 ms | 5 hours = 18,000,000 ms
+const unsigned int  TRANSMIT_INTERVAL_HOURS = 1; // Change to 5 for 5 hours
+const unsigned long TRANSMIT_INTERVAL_MS    = (unsigned long)TRANSMIT_INTERVAL_HOURS * 3600000UL;
 
 // ---- 3. Hardware Pin Assignments ----
 #define DHT_PIN     4   // D4  - DHT11 Temperature & Humidity
@@ -52,6 +53,7 @@ TinyGPSPlus gps;
 HardwareSerial gpsSerial(2);
 
 unsigned long lastTransmitTime = 0;
+bool firstRun = true; // Send first reading immediately upon boot/reset
 int postCounter = 0;
 
 void beep(int times, int onMs, int offMs) {
@@ -128,11 +130,12 @@ void loop() {
     gps.encode(gpsSerial.read());
   }
 
-  // Non-blocking timer: triggers transmission every TRANSMIT_INTERVAL_MS
+  // Non-blocking timer: triggers transmission immediately on boot, then every TRANSMIT_INTERVAL_MS
   unsigned long now = millis();
-  if (now - lastTransmitTime < TRANSMIT_INTERVAL_MS) {
+  if (!firstRun && (now - lastTransmitTime < TRANSMIT_INTERVAL_MS)) {
     return;
   }
+  firstRun = false;
   lastTransmitTime = now;
 
   // Ensure Wi-Fi stays connected

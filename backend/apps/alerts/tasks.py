@@ -87,7 +87,8 @@ def execute_alert_broadcast_task(
             except Exception as e:
                 logger.exception("Failed dispatch to %s via %s: %s", recipient.phone_number, ch, e)
                 delivery_status = AlertDelivery.STATUS_FAILED
-                err_msg = str(e)
+                from .sanitizer import sanitize_error
+                err_msg = sanitize_error(str(e))
 
             if delivery_status == AlertDelivery.STATUS_SENT:
                 succeeded_count += 1
@@ -177,7 +178,8 @@ def retry_failed_deliveries_task(self, alert_id: int):
         except Exception as e:
             logger.exception("Retry failed for %s via %s: %s", phone, ch, e)
             new_status = AlertDelivery.STATUS_FAILED
-            err_msg = str(e)
+            from .sanitizer import sanitize_error
+            err_msg = sanitize_error(str(e))
 
         if new_status == AlertDelivery.STATUS_SENT:
             retried_success += 1
