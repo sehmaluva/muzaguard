@@ -298,6 +298,7 @@ WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get(
     "WHATSAPP_BUSINESS_ACCOUNT_ID", ""
 ).strip()
 WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "v26.0").strip()
+USSD_SERVICE_CODE = os.environ.get("USSD_SERVICE_CODE", "*384*10713#").strip()
 
 
 # ---------------------------------------------------------------------------

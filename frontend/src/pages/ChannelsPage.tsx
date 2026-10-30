@@ -525,7 +525,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   className="eoc-input"
                 />
                 <span className="input-hint">
-                  Empty = Root Menu | <code>1</code> = Register | <code>1*1</code> = Register Shona | <code>2</code> = Select Indicator | <code>3</code> = Check Status
+                  Empty = Language Choice (1 English, 2 ChiShona) | <code>1</code> = English Menu | <code>1*1</code> = Register English | <code>2</code> = Shona Menu | <code>2*1</code> = Nyoresa Shona
                 </span>
               </div>
 

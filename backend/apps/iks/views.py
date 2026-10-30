@@ -75,6 +75,18 @@ class UssdCallbackView(APIView):
 
     def _handle(self, request):
         data = request.data if isinstance(request.data, dict) else {}
+        session_id = str(
+            data.get("sessionId")
+            or request.POST.get("sessionId")
+            or request.GET.get("sessionId")
+            or ""
+        ).strip()
+        service_code = str(
+            data.get("serviceCode")
+            or request.POST.get("serviceCode")
+            or request.GET.get("serviceCode")
+            or ""
+        ).strip()
         text = str(
             data.get("text")
             or request.POST.get("text")
@@ -90,6 +102,13 @@ class UssdCallbackView(APIView):
             or request.GET.get("phone")
             or ""
         ).strip()
+        logger.info(
+            "USSD session callback: session=%s, serviceCode=%s, phone=%s, text='%s'",
+            session_id,
+            service_code,
+            phone,
+            text,
+        )
         try:
             body = handle_ussd(text, phone)
         except Exception as e:
