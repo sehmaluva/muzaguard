@@ -60,6 +60,9 @@ if [ "$1" = "gunicorn" ] || [ "$1" = "python" ]; then
     echo "==> Collecting Django static files..."
     python manage.py collectstatic --noinput
 
+    echo "==> Ensuring default users (admin, rescue, viewer) exist..."
+    python manage.py create_demo_users
+
     if [ "$1" = "gunicorn" ]; then
         PORT="${PORT:-8000}"
         echo "==> Starting Gunicorn on 0.0.0.0:${PORT}..."
