@@ -49,6 +49,22 @@ services:
         generateValue: true
       - key: MUZAGUARD_DEVICE_API_KEY
         value: "change-me"
+      - key: SMS_PROVIDER
+        value: "africastalking"
+      - key: USSD_SERVICE_CODE
+        value: "*384#"
+      - key: AFRICASTALKING_USERNAME
+        sync: false
+      - key: AFRICASTALKING_API_KEY
+        sync: false
+      - key: AFRICASTALKING_SENDER_ID
+        sync: false
+      - key: WHATSAPP_ACCESS_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        sync: false
+      - key: WHATSAPP_VERIFY_TOKEN
+        value: "muzaguard-dev"
 
   # ---- 3. Asynchronous Celery Broadcast Worker ----
   - type: worker
@@ -92,6 +108,46 @@ services:
           type: web
           name: muzaguard-backend
           envVarKey: JWT_SIGNING_KEY
+      - key: SMS_PROVIDER
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: SMS_PROVIDER
+      - key: USSD_SERVICE_CODE
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: USSD_SERVICE_CODE
+      - key: AFRICASTALKING_USERNAME
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: AFRICASTALKING_USERNAME
+      - key: AFRICASTALKING_API_KEY
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: AFRICASTALKING_API_KEY
+      - key: AFRICASTALKING_SENDER_ID
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: AFRICASTALKING_SENDER_ID
+      - key: WHATSAPP_ACCESS_TOKEN
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: WHATSAPP_ACCESS_TOKEN
+      - key: WHATSAPP_PHONE_NUMBER_ID
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: WHATSAPP_PHONE_NUMBER_ID
+      - key: WHATSAPP_VERIFY_TOKEN
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: WHATSAPP_VERIFY_TOKEN
 
   # ---- 4. React Single Page Application (Static Site) ----
   - type: web
