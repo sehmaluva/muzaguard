@@ -69,12 +69,7 @@ CSRF_TRUSTED_ORIGINS = env_list(
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
 
-JWT_SIGNING_KEY = os.environ.get("JWT_SIGNING_KEY")
-if not JWT_SIGNING_KEY:
-    if DEBUG:
-        JWT_SIGNING_KEY = SECRET_KEY
-    else:
-        raise ImproperlyConfigured("JWT_SIGNING_KEY must be set when DEBUG is false.")
+JWT_SIGNING_KEY = os.environ.get("JWT_SIGNING_KEY") or SECRET_KEY
 
 
 # ---------------------------------------------------------------------------

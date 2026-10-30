@@ -82,6 +82,16 @@ services:
           property: connectionString
       - key: DJANGO_DEBUG
         value: "false"
+      - key: DJANGO_SECRET_KEY
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: DJANGO_SECRET_KEY
+      - key: JWT_SIGNING_KEY
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: JWT_SIGNING_KEY
 
   # ---- 4. React Single Page Application (Static Site) ----
   - type: web
