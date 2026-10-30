@@ -142,28 +142,19 @@ class AlertDecisionView(APIView):
                 alert.message_shona = str(message_shona).strip()
             alert.save()
 
-            # Attempt asynchronous Celery queue
+            # Execute approval and dispatches directly on backend
             try:
-                from .tasks import execute_alert_broadcast_task
-                task = execute_alert_broadcast_task.delay(
-                    alert_id=alert.pk,
-                    user_id=request.user.pk,
-                    broadcast=False,
+                alert = approve_alert(
+                    alert_id,
+                    request.user,
+                    reason,
+                    broadcast=True,
+                    message_english=message_english,
+                    message_shona=message_shona,
                 )
-                return Response(AlertSerializer(alert).data)
-            except Exception:
-                try:
-                    alert = approve_alert(
-                        alert_id,
-                        request.user,
-                        reason,
-                        broadcast=False,
-                        message_english=message_english,
-                        message_shona=message_shona,
-                    )
-                except ApprovalError as exc:
-                    return Response({"detail": str(exc)}, status=exc.status_code)
-                return Response(AlertSerializer(alert).data)
+            except ApprovalError as exc:
+                return Response({"detail": str(exc)}, status=exc.status_code)
+            return Response(AlertSerializer(alert).data)
         else:
             try:
                 alert = reject_alert(alert_id, request.user, request.data.get("reason", ""))
@@ -243,47 +234,28 @@ class AlertBroadcastView(APIView):
         alert.total_recipients = recipients_count
         alert.save()
 
-        # Attempt asynchronous dispatch via Celery
+        # Execute emergency broadcast directly on backend
         try:
-            from .tasks import execute_alert_broadcast_task
-            task = execute_alert_broadcast_task.delay(
-                alert_id=alert.pk,
-                user_id=request.user.pk,
+            approved = approve_alert(
+                alert.pk,
+                request.user,
+                reason,
                 broadcast=True,
+                message_english=message_english,
+                message_shona=message_shona,
             )
-            return Response({
-                "status": "broadcast_sent",
-                "task_id": task.id,
-                "device_id": alert.device_id,
-                "dispatched_count": recipients_count,
-                "succeeded_count": alert.succeeded_count,
-                "failed_count": alert.failed_count,
-                "detail": f"Emergency flood warning authorized: broadcast to {recipients_count} registered community members dispatched in background.",
-                "alert": AlertSerializer(alert).data,
-            })
-        except Exception:
-            # Synchronous fallback if Celery/Redis is not running
-            try:
-                approved = approve_alert(
-                    alert.pk,
-                    request.user,
-                    reason,
-                    broadcast=True,
-                    message_english=message_english,
-                    message_shona=message_shona,
-                )
-            except ApprovalError as exc:
-                return Response({"detail": str(exc)}, status=exc.status_code)
+        except ApprovalError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
 
-            return Response({
-                "status": "broadcast_sent",
-                "device_id": approved.device_id,
-                "dispatched_count": approved.total_recipients,
-                "succeeded_count": approved.succeeded_count,
-                "failed_count": approved.failed_count,
-                "detail": f"Emergency flood warning authorized: broadcast to {approved.total_recipients} registered community members ({approved.succeeded_count} delivered, {approved.failed_count} failed).",
-                "alert": AlertSerializer(approved).data,
-            })
+        return Response({
+            "status": "broadcast_sent",
+            "device_id": approved.device_id,
+            "dispatched_count": approved.total_recipients,
+            "succeeded_count": approved.succeeded_count,
+            "failed_count": approved.failed_count,
+            "detail": f"Emergency flood warning authorized: broadcast to {approved.total_recipients} registered community members ({approved.succeeded_count} delivered, {approved.failed_count} failed).",
+            "alert": AlertSerializer(approved).data,
+        })
 
 
 class AlertDeliveryListView(APIView):
@@ -308,28 +280,15 @@ class AlertRetryFailedView(APIView):
 
     def post(self, request, alert_id):
         alert = get_object_or_404(Alert, pk=alert_id)
-        # Attempt background Celery task
-        try:
-            from .tasks import retry_failed_deliveries_task
-            task = retry_failed_deliveries_task.delay(alert_id=alert.pk)
-            return Response({
-                "status": "retrying_background",
-                "task_id": task.id,
-                "retried_success": 0,
-                "retried_fail": 0,
-                "detail": f"Queued retry for failed dispatches of Alert #{alert.pk} to Celery background worker.",
-                "alert": AlertSerializer(alert).data,
-            })
-        except Exception:
-            retried_success, retried_fail = retry_failed_deliveries(alert_id, request.user)
-            alert.refresh_from_db()
-            return Response({
-                "status": "retried",
-                "retried_success": retried_success,
-                "retried_fail": retried_fail,
-                "detail": f"Retried {retried_success + retried_fail} failed deliveries: {retried_success} sent, {retried_fail} failed.",
-                "alert": AlertSerializer(alert).data,
-            })
+        retried_success, retried_fail = retry_failed_deliveries(alert_id, request.user)
+        alert.refresh_from_db()
+        return Response({
+            "status": "retried",
+            "retried_success": retried_success,
+            "retried_fail": retried_fail,
+            "detail": f"Retried {retried_success + retried_fail} failed deliveries: {retried_success} sent, {retried_fail} failed.",
+            "alert": AlertSerializer(alert).data,
+        })
 
 
 class AlertAcknowledgeView(APIView):
