@@ -23,6 +23,7 @@ from .services import (
     active_indicators,
     corroboration,
     handle_ussd,
+    handle_whatsapp_statuses,
     ingest_whatsapp_message,
     whatsapp_messages_from_payload,
 )
@@ -111,9 +112,13 @@ class WhatsAppWebhookView(APIView):
         return Response({"detail": "Verification failed."}, status=status.HTTP_403_FORBIDDEN)
 
     def post(self, request):
-        incoming = whatsapp_messages_from_payload(request.data)
+        payload = request.data if isinstance(request.data, dict) else {}
+        # Reconcile asynchronous delivery statuses (delivered / read / failed) from Meta
+        handle_whatsapp_statuses(payload)
+
+        incoming = whatsapp_messages_from_payload(payload)
         if not incoming:
-            return Response({"replies": []})
+            return Response({"replies": [], "status": "processed"})
         replies = []
         wa_client = get_whatsapp_client()
 

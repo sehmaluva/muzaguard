@@ -532,3 +532,52 @@ def whatsapp_messages_from_payload(payload):
                     }
                 )
     return messages
+
+
+def handle_whatsapp_statuses(payload: dict) -> int:
+    """Process outbound delivery status updates from Meta WhatsApp Cloud API webhooks.
+
+    Reconciles asynchronous drops (e.g., recipient not in test whitelist or 24h window closed)
+    by updating AlertDelivery status and recording the sanitized Meta reason.
+    """
+    from apps.alerts.models import AlertDelivery
+    from apps.alerts.sanitizer import sanitize_error
+
+    if not isinstance(payload, dict):
+        return 0
+
+    updated = 0
+    for entry in payload.get("entry") or []:
+        for change in entry.get("changes") or []:
+            value = change.get("value") or {}
+            for item in value.get("statuses") or []:
+                wamid = item.get("id")
+                st = item.get("status")
+                if not wamid:
+                    continue
+
+                deliveries = AlertDelivery.objects.filter(sandbox_message_id=wamid)
+                if not deliveries.exists():
+                    continue
+
+                if st == "failed":
+                    errors = item.get("errors") or []
+                    err_msgs = []
+                    for e in errors:
+                        msg = e.get("title") or e.get("message") or f"Error {e.get('code')}"
+                        details = (e.get("error_data") or {}).get("details")
+                        if details:
+                            msg += f": {details}"
+                        err_msgs.append(msg)
+                    full_err = sanitize_error("; ".join(err_msgs) or "Meta WhatsApp delivery failed")
+                    for d in deliveries:
+                        if d.status != AlertDelivery.STATUS_FAILED:
+                            d.status = AlertDelivery.STATUS_FAILED
+                            d.error_message = full_err
+                            d.save(update_fields=["status", "error_message"])
+                            alert = d.alert
+                            alert.failed_count = alert.deliveries.filter(status=AlertDelivery.STATUS_FAILED).count()
+                            alert.succeeded_count = alert.deliveries.filter(status=AlertDelivery.STATUS_SENT).count()
+                            alert.save(update_fields=["failed_count", "succeeded_count"])
+                            updated += 1
+    return updated

@@ -199,3 +199,59 @@ class IksReportingTests(APITestCase):
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.content, b"abc123")
+
+    def test_whatsapp_status_callback_updates_delivery_on_failure(self):
+        from apps.alerts.models import Alert, AlertDelivery
+
+        alert = Alert.objects.create(
+            device_id="ESP32-SIM-001",
+            risk_level=Alert.RISK_HIGH,
+            status=Alert.STATUS_SENT,
+            succeeded_count=1,
+            failed_count=0,
+            total_recipients=1,
+        )
+        delivery = AlertDelivery.objects.create(
+            alert=alert,
+            recipient_phone="+263770000002",
+            recipient_name="Test Secondary",
+            channel="whatsapp",
+            status=AlertDelivery.STATUS_SENT,
+            sandbox_message_id="wamid.HBgLTEST12345",
+        )
+
+        payload = {
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "value": {
+                                "statuses": [
+                                    {
+                                        "id": "wamid.HBgLTEST12345",
+                                        "status": "failed",
+                                        "recipient_id": "263770000002",
+                                        "errors": [
+                                            {
+                                                "code": 131047,
+                                                "title": "Re-engagement message",
+                                                "message": "Message failed to send because more than 24 hours have passed.",
+                                            }
+                                        ],
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+        res = self.client.post("/api/iks/whatsapp/", payload, format="json")
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        delivery.refresh_from_db()
+        alert.refresh_from_db()
+        self.assertEqual(delivery.status, AlertDelivery.STATUS_FAILED)
+        self.assertIn("24 hours have passed", delivery.error_message)
+        self.assertEqual(alert.failed_count, 1)
+        self.assertEqual(alert.succeeded_count, 0)
+
