@@ -266,4 +266,21 @@ class IksReportingTests(APITestCase):
         self.assertTrue(res.content.startswith(b"CON"))
         self.assertIn(b"english", res.content.lower())
 
+    def test_ussd_events_notification(self):
+        # Test Africa's Talking session event notification (Events URL)
+        res = self.client.post(
+            "/api/iks/ussd/events/",
+            {
+                "sessionId": "ATUid_test123",
+                "serviceCode": "*384*10713#",
+                "phoneNumber": "+263779998877",
+                "status": "Success",
+                "durationInSeconds": "14",
+                "reason": "Session ended by user",
+            },
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertEqual(res.content, b"OK")
+
+
 

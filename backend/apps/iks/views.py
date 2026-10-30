@@ -109,6 +109,17 @@ class UssdCallbackView(APIView):
             phone,
             text,
         )
+        # Handle Africa's Talking session event notifications (session finished, timeout, etc.)
+        status_val = str(data.get("status") or request.POST.get("status") or "").strip()
+        if status_val or "reason" in data or "durationInSeconds" in data:
+            logger.info(
+                "USSD session event completed: session=%s, status=%s, reason=%s",
+                session_id,
+                status_val,
+                data.get("reason"),
+            )
+            return HttpResponse("OK", content_type="text/plain; charset=utf-8")
+
         try:
             body = handle_ussd(text, phone, service_code=service_code)
         except Exception as e:
