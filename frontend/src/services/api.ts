@@ -92,11 +92,24 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
   }
 
   const text = await response.text();
+  const trimmed = text.trim();
+  const isHtml =
+    response.headers.get("content-type")?.includes("text/html") ||
+    trimmed.startsWith("<!DOCTYPE") ||
+    trimmed.startsWith("<!doctype") ||
+    trimmed.startsWith("<html");
+
+  if (isHtml) {
+    throw new Error(
+      `API endpoint ${path} returned HTML instead of JSON. Ensure the gateway or backend is properly routed.`
+    );
+  }
+
   let body: any = null;
   try {
-    body = text ? JSON.parse(text) : null;
+    body = trimmed ? JSON.parse(trimmed) : null;
   } catch {
-    body = text;
+    body = trimmed;
   }
 
   if (!response.ok) {
@@ -191,16 +204,39 @@ export const api = {
     );
   },
 
-  decide(token: string, alertId: number, action: "approve" | "reject", reason: string): Promise<AlertRecord> {
+  decide(
+    token: string,
+    alertId: number,
+    action: "approve" | "reject",
+    reason: string,
+    messages?: { message_english?: string; message_shona?: string }
+  ): Promise<AlertRecord> {
     return request<AlertRecord>(`/alerts/${alertId}/${action}/`, token, {
       method: "POST",
-      body: JSON.stringify({ reason }),
+      body: JSON.stringify({ reason, ...messages }),
+    });
+  },
+
+  updateAlert(
+    token: string,
+    alertId: number,
+    data: { message_english?: string; message_shona?: string; message_sent?: string }
+  ): Promise<AlertRecord> {
+    return request<AlertRecord>(`/alerts/${alertId}/`, token, {
+      method: "PATCH",
+      body: JSON.stringify(data),
     });
   },
 
   broadcast(
     token: string,
-    data: { device_id?: string; alert_id?: number; reason: string }
+    data: {
+      device_id?: string;
+      alert_id?: number;
+      reason: string;
+      message_english?: string;
+      message_shona?: string;
+    }
   ): Promise<{
     status: string;
     device_id: string;

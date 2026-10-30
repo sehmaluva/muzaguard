@@ -44,8 +44,16 @@ export function loadStoredSession(): StoredSession {
     let user: SessionUser | null = null;
     if (rawUser) {
       try {
-        user = JSON.parse(rawUser) as SessionUser;
+        const parsed = JSON.parse(rawUser);
+        if (parsed && typeof parsed === "object" && typeof parsed.username === "string" && parsed.username.length > 0) {
+          user = parsed as SessionUser;
+        } else {
+          // Corrupted or invalid user JSON stored, purge it
+          localStorage.removeItem(USER_KEY);
+          user = null;
+        }
       } catch {
+        localStorage.removeItem(USER_KEY);
         user = null;
       }
     }
@@ -61,6 +69,9 @@ export function saveStoredSession(
   user: SessionUser
 ): void {
   try {
+    if (!user || typeof user !== "object" || typeof user.username !== "string") {
+      return;
+    }
     localStorage.setItem(TOKEN_KEY, token);
     if (refreshToken) {
       localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);

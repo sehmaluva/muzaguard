@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Download, RefreshCw, Waves } from "lucide-react";
 import { ClimateChart } from "../components/charts/ClimateChart";
 import { HydroChart } from "../components/charts/HydroChart";
+import { Pagination } from "../components/Pagination";
 import { api } from "../services/api";
 import { Reading } from "../types";
 
@@ -128,6 +129,23 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
       minute: "2-digit",
     });
   };
+
+  // Pagination for readings table
+  const [logPage, setLogPage] = useState<number>(1);
+  const [logPageSize, setLogPageSize] = useState<number>(25);
+
+  useEffect(() => {
+    setLogPage(1);
+  }, [selectedRange, deviceId]);
+
+  const sortedReadings = useMemo(() => {
+    return [...visibleReadings].reverse();
+  }, [visibleReadings]);
+
+  const paginatedReadings = useMemo(() => {
+    const start = (logPage - 1) * logPageSize;
+    return sortedReadings.slice(start, start + logPageSize);
+  }, [sortedReadings, logPage, logPageSize]);
 
   return (
     <div className="eoc-page">
@@ -326,7 +344,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
                 </tr>
               </thead>
               <tbody>
-                {visibleReadings.slice(-40).reverse().map((reading) => {
+                {paginatedReadings.map((reading) => {
                   const value = reading.water_level_cm ?? 0;
                   const status = value >= 180 ? "DANGER" : value >= 140 ? "WATCH" : "NORMAL";
                   return (
@@ -356,6 +374,18 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               </tbody>
             </table>
           </div>
+
+          {sortedReadings.length > 0 && (
+            <Pagination
+              currentPage={logPage}
+              totalItems={sortedReadings.length}
+              pageSize={logPageSize}
+              onPageChange={setLogPage}
+              onPageSizeChange={setLogPageSize}
+              pageSizeOptions={[15, 25, 50, 100]}
+              itemLabel="telemetry records"
+            />
+          )}
         </div>
       </div>
     </div>

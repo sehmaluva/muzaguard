@@ -269,8 +269,8 @@ export default function App() {
               alerts={alerts}
               canDecide={canDecide}
               token={token}
-              onDecide={async (alertId, action, reason) => {
-                await api.decide(token, alertId, action, reason);
+              onDecide={async (alertId, action, reason, messages) => {
+                await api.decide(token, alertId, action, reason, messages);
                 await refresh();
               }}
               onRefresh={refresh}

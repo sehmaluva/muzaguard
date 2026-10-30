@@ -1,77 +1,141 @@
 # ─────────────────────────────────────────────────────────────
-# Muzaguard- local development stack
-#
-# This compose file is for LOCAL DEVELOPMENT CONVENIENCE ONLY.
-#
-# NOTE: production/demo deployments may instead point the backend at a
-# Neon-hosted PostGIS database via the DATABASE_URL environment variable,
-# bypassing the local `postgis` service entirely. In that case only the
-# `backend`, `frontend`, and (optionally) `redis` services are needed.
-#
-# This is an initial skeleton: services are intentionally minimal so they
-# can be fleshed out incrementally in later steps. Do not treat this as a
-# production deployment configuration.
+# Muzaguard- Containerized Application Stack
+# PostGIS + Redis + Django Backend + Celery Worker + React Frontend + Nginx
 # ─────────────────────────────────────────────────────────────
 
 services:
-  # ---- PostGIS (GeoDjango requires the PostGIS extension) ----
-  # Uses postgis/postgis (NOT plain postgres) so the `postgis` extension
-  # is available for GeoDjango spatial queries.
+  # ---- PostGIS Database (GeoDjango spatial requirements) ----
   postgis:
-    image: postgis/postgis:16-3.4
+    image: docker.io/postgis/postgis:16-3.4
+    container_name: muzaguard_postgis
+    restart: unless-stopped
     environment:
       POSTGRES_DB: muzaguard
       POSTGRES_USER: muzaguard
       POSTGRES_PASSWORD: muzaguard
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgis_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U muzaguard -d muzaguard"]
-      interval: 10s
+      interval: 5s
       timeout: 5s
       retries: 5
 
-  # ---- Redis (cache / channels / task queue- future use) ----
+  # ---- Redis Broker & Result Cache ----
   redis:
-    image: redis:7-alpine
+    image: docker.io/library/redis:7-alpine
+    container_name: muzaguard_redis
+    restart: unless-stopped
     ports:
-      - "6379:6379"
+      - "6380:6379"
     volumes:
       - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
 
-  # ---- Backend (Django + DRF + GeoDjango) ----
-  # Placeholder: build/command to be added in a later step.
+  # ---- Django REST Framework & GeoDjango Backend ----
   backend:
-    build: ./backend
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: localhost/muzaguard_backend:latest
+    container_name: muzaguard_backend
+    restart: unless-stopped
     env_file:
       - ./backend/.env
     environment:
-      # When using local PostGIS, point at the `postgis` service by name.
+      POSTGRES_HOST: postgis
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: muzaguard
       DATABASE_URL: postgis://muzaguard:muzaguard@postgis:5432/muzaguard
       REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,backend,nginx,frontend
+      CORS_ALLOWED_ORIGINS: http://localhost,http://localhost:80,http://localhost:5173,http://127.0.0.1:5173
     ports:
       - "8000:8000"
+    volumes:
+      - ./backend/config:/app/config:ro
+      - ./backend/apps:/app/apps:ro
+      - django_static:/app/staticfiles
+      - django_media:/app/media
     depends_on:
       postgis:
         condition: service_healthy
       redis:
-        condition: service_started
-    # command: python manage.py runserver 0.0.0.0:8000   # enabled in a later step
+        condition: service_healthy
 
-  # ---- Frontend (React + TypeScript + Vite) ----
-  # Placeholder: build/command to be added in a later step.
-  frontend:
-    build: ./frontend
+  # ---- Celery Asynchronous Background Worker ----
+  celery_worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: localhost/muzaguard_celery_worker:latest
+    container_name: muzaguard_celery_worker
+    restart: unless-stopped
+    command: celery -A config worker -l info --concurrency=4
+    env_file:
+      - ./backend/.env
     environment:
-      VITE_API_BASE_URL: http://localhost:8000/api
+      POSTGRES_HOST: postgis
+      POSTGRES_PORT: 5432
+      POSTGRES_USER: muzaguard
+      DATABASE_URL: postgis://muzaguard:muzaguard@postgis:5432/muzaguard
+      REDIS_URL: redis://redis:6379/0
+      CELERY_BROKER_URL: redis://redis:6379/0
+      CELERY_RESULT_BACKEND: redis://redis:6379/0
+    volumes:
+      - ./backend/config:/app/config:ro
+      - ./backend/apps:/app/apps:ro
+      - django_media:/app/media
+    depends_on:
+      backend:
+        condition: service_started
+      redis:
+        condition: service_healthy
+
+  # ---- React Frontend (Production Build) ----
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: /api
+    image: localhost/muzaguard_frontend:latest
+    container_name: muzaguard_frontend
+    restart: unless-stopped
     ports:
-      - "5173:5173"
+      - "5173:80"
+    volumes:
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - django_static:/var/www/static:ro
+      - django_media:/var/www/media:ro
     depends_on:
       - backend
-    # command: npm run dev -- --host 0.0.0.0                # enabled in a later step
+
+  # ---- Nginx Unified Reverse Proxy & Gateway ----
+  nginx:
+    image: docker.io/library/nginx:1.27-alpine
+    container_name: muzaguard_nginx
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      - django_static:/var/www/static:ro
+      - django_media:/var/www/media:ro
+    depends_on:
+      - frontend
+      - backend
 
 volumes:
   postgis_data:
   redis_data:
+  django_static:
+  django_media:

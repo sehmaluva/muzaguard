@@ -38,6 +38,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
     return role.replace(/_/g, " ").toUpperCase();
   };
 
+  const username = user?.username || "User";
+  const displayRole = user?.role ? roleFormat(user.role) : "OPERATOR";
+
   return (
     <aside className={`eoc-sidebar ${open ? "is-open" : ""}`} id="app-sidebar">
       <div className="eoc-brand">
@@ -148,11 +151,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
       <div className="eoc-sidebar-footer">
         <div className="eoc-user-badge">
           <div className="eoc-user-avatar">
-            {user.username.slice(0, 1).toUpperCase()}
+            {username.slice(0, 1).toUpperCase()}
           </div>
           <div className="eoc-user-info">
-            <span className="eoc-username">{user.username}</span>
-            <span className="eoc-role">{roleFormat(user.role)}</span>
+            <span className="eoc-username">{username}</span>
+            <span className="eoc-role">{displayRole}</span>
           </div>
         </div>
         <button

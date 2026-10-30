@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { AlertRecipientRecord, SessionUser } from "../types";
 import { api } from "../services/api";
+import { Pagination } from "../components/Pagination";
 
 interface CommunityPageProps {
   token: string | null;
@@ -50,6 +51,14 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+
+  // Pagination State for Subscribers
+  const [recipientPage, setRecipientPage] = useState<number>(1);
+  const [recipientPageSize, setRecipientPageSize] = useState<number>(25);
+
+  // Pagination State for Staff Users
+  const [staffPage, setStaffPage] = useState<number>(1);
+  const [staffPageSize, setStaffPageSize] = useState<number>(10);
 
   // Registration Form State
   const [formName, setFormName] = useState<string>("");
@@ -419,6 +428,22 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
     });
   }, [recipients, searchQuery, roleFilter, channelFilter, sourceFilter, statusFilter]);
 
+  // Reset pagination to page 1 on filter changes
+  useEffect(() => {
+    setRecipientPage(1);
+  }, [searchQuery, roleFilter, channelFilter, sourceFilter, statusFilter]);
+
+  // Paginated slices
+  const paginatedRecipients = useMemo(() => {
+    const start = (recipientPage - 1) * recipientPageSize;
+    return filteredRecipients.slice(start, start + recipientPageSize);
+  }, [filteredRecipients, recipientPage, recipientPageSize]);
+
+  const paginatedStaff = useMemo(() => {
+    const start = (staffPage - 1) * staffPageSize;
+    return staffUsers.slice(start, start + staffPageSize);
+  }, [staffUsers, staffPage, staffPageSize]);
+
   // Aggregate stats
   const totalSubscribers = recipients.length;
   const activeSubscribers = recipients.filter((r) => r.is_active).length;
@@ -719,7 +744,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredRecipients.map((item) => {
+                  {paginatedRecipients.map((item) => {
                     const isCopied = copiedPhone === item.phone_number;
                     return (
                       <tr key={item.id}>
@@ -941,6 +966,18 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               </table>
             </div>
           )}
+
+          {filteredRecipients.length > 0 && (
+            <Pagination
+              currentPage={recipientPage}
+              totalItems={filteredRecipients.length}
+              pageSize={recipientPageSize}
+              onPageChange={setRecipientPage}
+              onPageSizeChange={setRecipientPageSize}
+              pageSizeOptions={[10, 25, 50, 100, 250]}
+              itemLabel="community members"
+            />
+          )}
         </section>
       )}
 
@@ -1157,7 +1194,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                     )}
                   </tr>
                 ) : (
-                  staffUsers.map((u) => {
+                  paginatedStaff.map((u) => {
                     const isSelf = u.username === currentUser.username;
                     const isActive = u.is_active !== false;
                     return (
@@ -1287,6 +1324,18 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               </tbody>
             </table>
           </div>
+
+          {staffUsers.length > 0 && (
+            <Pagination
+              currentPage={staffPage}
+              totalItems={staffUsers.length}
+              pageSize={staffPageSize}
+              onPageChange={setStaffPage}
+              onPageSizeChange={setStaffPageSize}
+              pageSizeOptions={[10, 25, 50]}
+              itemLabel="staff operators"
+            />
+          )}
         </section>
       )}
 

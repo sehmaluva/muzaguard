@@ -56,10 +56,60 @@ class AlertListView(APIView):
 
 
 class AlertDetailView(APIView):
-    permission_classes = [IsViewerOrAbove]
+    def get_permissions(self):
+        if self.request.method in ("PATCH", "PUT"):
+            return [IsRescueCoordinator()]
+        return [IsViewerOrAbove()]
 
     def get(self, request, alert_id):
         alert = get_object_or_404(Alert, pk=alert_id)
+        return Response(AlertSerializer(alert).data)
+
+    def patch(self, request, alert_id):
+        alert = get_object_or_404(Alert, pk=alert_id)
+        if alert.status != Alert.STATUS_PENDING:
+            return Response(
+                {"detail": "Only pending alerts in the dispatch queue can have their text updated."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        message_english = request.data.get("message_english")
+        message_shona = request.data.get("message_shona")
+        message_sent = request.data.get("message_sent")
+
+        updated_fields = []
+        if message_english is not None:
+            cleaned_en = str(message_english).strip()
+            if cleaned_en:
+                alert.message_english = cleaned_en
+                updated_fields.append("message_english")
+                if message_sent is None:
+                    alert.message_sent = cleaned_en
+                    updated_fields.append("message_sent")
+
+        if message_shona is not None:
+            cleaned_sn = str(message_shona).strip()
+            if cleaned_sn:
+                alert.message_shona = cleaned_sn
+                updated_fields.append("message_shona")
+
+        if message_sent is not None:
+            cleaned_sent = str(message_sent).strip()
+            if cleaned_sent:
+                alert.message_sent = cleaned_sent
+                if "message_sent" not in updated_fields:
+                    updated_fields.append("message_sent")
+
+        if updated_fields:
+            alert.save(update_fields=updated_fields)
+            # Synchronize any initial pending delivery stubs
+            for delivery in alert.deliveries.filter(status=AlertDelivery.STATUS_PENDING):
+                if delivery.language == AlertRecipient.LANG_SHONA and alert.message_shona:
+                    delivery.message_text = alert.message_shona
+                else:
+                    delivery.message_text = alert.message_english or alert.message_sent
+                delivery.save(update_fields=["message_text"])
+
         return Response(AlertSerializer(alert).data)
 
 
@@ -67,12 +117,59 @@ class AlertDecisionView(APIView):
     permission_classes = [IsRescueCoordinator]
 
     def post(self, request, alert_id, action):
-        handler = approve_alert if action == "approve" else reject_alert
-        try:
-            alert = handler(alert_id, request.user, request.data.get("reason", ""))
-        except ApprovalError as exc:
-            return Response({"detail": str(exc)}, status=exc.status_code)
-        return Response(AlertSerializer(alert).data)
+        if action == "approve":
+            reason = (request.data.get("reason") or "").strip()
+            if not reason:
+                return Response(
+                    {"detail": "Say why this warning is being approved."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            alert = get_object_or_404(Alert, pk=alert_id)
+            if alert.status != Alert.STATUS_PENDING:
+                if alert.status in (Alert.STATUS_SENT, Alert.STATUS_FAILED) and alert.approved_by == request.user:
+                    return Response(AlertSerializer(alert).data)
+                return Response({"detail": "Only a queued warning can be approved."}, status=status.HTTP_409_CONFLICT)
+
+            alert.approval_reason = reason
+            alert.approved_by = request.user
+            alert.approved_at = timezone.now()
+            message_english = request.data.get("message_english")
+            message_shona = request.data.get("message_shona")
+            if message_english is not None and str(message_english).strip():
+                alert.message_english = str(message_english).strip()
+                alert.message_sent = alert.message_english
+            if message_shona is not None and str(message_shona).strip():
+                alert.message_shona = str(message_shona).strip()
+            alert.save()
+
+            # Attempt asynchronous Celery queue
+            try:
+                from .tasks import execute_alert_broadcast_task
+                task = execute_alert_broadcast_task.delay(
+                    alert_id=alert.pk,
+                    user_id=request.user.pk,
+                    broadcast=False,
+                )
+                return Response(AlertSerializer(alert).data)
+            except Exception:
+                try:
+                    alert = approve_alert(
+                        alert_id,
+                        request.user,
+                        reason,
+                        broadcast=False,
+                        message_english=message_english,
+                        message_shona=message_shona,
+                    )
+                except ApprovalError as exc:
+                    return Response({"detail": str(exc)}, status=exc.status_code)
+                return Response(AlertSerializer(alert).data)
+        else:
+            try:
+                alert = reject_alert(alert_id, request.user, request.data.get("reason", ""))
+            except ApprovalError as exc:
+                return Response({"detail": str(exc)}, status=exc.status_code)
+            return Response(AlertSerializer(alert).data)
 
 
 class AlertApproveView(AlertDecisionView):
@@ -90,8 +187,16 @@ class AlertBroadcastView(APIView):
 
     def post(self, request):
         reason = (request.data.get("reason") or "").strip()
+        if not reason:
+            return Response(
+                {"detail": "Say why this warning is being approved."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
         device_id = request.data.get("device_id")
         alert_id = request.data.get("alert_id")
+        message_english = request.data.get("message_english")
+        message_shona = request.data.get("message_shona")
 
         if alert_id:
             alert = get_object_or_404(Alert, pk=alert_id)
@@ -110,20 +215,75 @@ class AlertBroadcastView(APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
-        try:
-            approved = approve_alert(alert.pk, request.user, reason, broadcast=True)
-        except ApprovalError as exc:
-            return Response({"detail": str(exc)}, status=exc.status_code)
+        if alert.status != Alert.STATUS_PENDING:
+            if alert.status in (Alert.STATUS_SENT, Alert.STATUS_FAILED) and alert.approved_by == request.user:
+                return Response({
+                    "status": "broadcast_sent",
+                    "device_id": alert.device_id,
+                    "dispatched_count": alert.total_recipients,
+                    "succeeded_count": alert.succeeded_count,
+                    "failed_count": alert.failed_count,
+                    "detail": f"Alert #{alert.id} was already broadcast.",
+                    "alert": AlertSerializer(alert).data,
+                })
+            return Response({"detail": "Only a queued warning can be approved."}, status=status.HTTP_409_CONFLICT)
 
-        return Response({
-            "status": "broadcast_sent",
-            "device_id": approved.device_id,
-            "dispatched_count": approved.total_recipients,
-            "succeeded_count": approved.succeeded_count,
-            "failed_count": approved.failed_count,
-            "detail": f"Emergency flood warning authorized: broadcast to {approved.total_recipients} registered community members ({approved.succeeded_count} delivered, {approved.failed_count} failed).",
-            "alert": AlertSerializer(approved).data,
-        })
+        # Stage authorization metadata
+        now = timezone.now()
+        alert.approval_reason = reason
+        alert.approved_by = request.user
+        alert.approved_at = now
+        if message_english is not None and str(message_english).strip():
+            alert.message_english = str(message_english).strip()
+            alert.message_sent = alert.message_english
+        if message_shona is not None and str(message_shona).strip():
+            alert.message_shona = str(message_shona).strip()
+
+        recipients_count = AlertRecipient.objects.filter(is_active=True).count()
+        alert.total_recipients = recipients_count
+        alert.save()
+
+        # Attempt asynchronous dispatch via Celery
+        try:
+            from .tasks import execute_alert_broadcast_task
+            task = execute_alert_broadcast_task.delay(
+                alert_id=alert.pk,
+                user_id=request.user.pk,
+                broadcast=True,
+            )
+            return Response({
+                "status": "broadcast_sent",
+                "task_id": task.id,
+                "device_id": alert.device_id,
+                "dispatched_count": recipients_count,
+                "succeeded_count": alert.succeeded_count,
+                "failed_count": alert.failed_count,
+                "detail": f"Emergency flood warning authorized: broadcast to {recipients_count} registered community members dispatched in background.",
+                "alert": AlertSerializer(alert).data,
+            })
+        except Exception:
+            # Synchronous fallback if Celery/Redis is not running
+            try:
+                approved = approve_alert(
+                    alert.pk,
+                    request.user,
+                    reason,
+                    broadcast=True,
+                    message_english=message_english,
+                    message_shona=message_shona,
+                )
+            except ApprovalError as exc:
+                return Response({"detail": str(exc)}, status=exc.status_code)
+
+            return Response({
+                "status": "broadcast_sent",
+                "device_id": approved.device_id,
+                "dispatched_count": approved.total_recipients,
+                "succeeded_count": approved.succeeded_count,
+                "failed_count": approved.failed_count,
+                "detail": f"Emergency flood warning authorized: broadcast to {approved.total_recipients} registered community members ({approved.succeeded_count} delivered, {approved.failed_count} failed).",
+                "alert": AlertSerializer(approved).data,
+            })
 
 
 class AlertDeliveryListView(APIView):
@@ -147,15 +307,29 @@ class AlertRetryFailedView(APIView):
     permission_classes = [IsRescueCoordinator]
 
     def post(self, request, alert_id):
-        retried_success, retried_fail = retry_failed_deliveries(alert_id, request.user)
         alert = get_object_or_404(Alert, pk=alert_id)
-        return Response({
-            "status": "retried",
-            "retried_success": retried_success,
-            "retried_fail": retried_fail,
-            "detail": f"Retried {retried_success + retried_fail} failed deliveries: {retried_success} sent, {retried_fail} failed.",
-            "alert": AlertSerializer(alert).data,
-        })
+        # Attempt background Celery task
+        try:
+            from .tasks import retry_failed_deliveries_task
+            task = retry_failed_deliveries_task.delay(alert_id=alert.pk)
+            return Response({
+                "status": "retrying_background",
+                "task_id": task.id,
+                "retried_success": 0,
+                "retried_fail": 0,
+                "detail": f"Queued retry for failed dispatches of Alert #{alert.pk} to Celery background worker.",
+                "alert": AlertSerializer(alert).data,
+            })
+        except Exception:
+            retried_success, retried_fail = retry_failed_deliveries(alert_id, request.user)
+            alert.refresh_from_db()
+            return Response({
+                "status": "retried",
+                "retried_success": retried_success,
+                "retried_fail": retried_fail,
+                "detail": f"Retried {retried_success + retried_fail} failed deliveries: {retried_success} sent, {retried_fail} failed.",
+                "alert": AlertSerializer(alert).data,
+            })
 
 
 class AlertAcknowledgeView(APIView):

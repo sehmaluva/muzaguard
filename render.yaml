@@ -1,0 +1,98 @@
+# ─────────────────────────────────────────────────────────────
+# Render Infrastructure as Code (Blueprint) for Muzaguard
+# Neon PostgreSQL/PostGIS + Redis + Django Backend + Celery Worker + React SPA
+# ─────────────────────────────────────────────────────────────
+
+services:
+  # ---- 1. In-Memory Redis Message Broker for Celery ----
+  - type: redis
+    name: muzaguard-redis
+    plan: starter
+    region: frankfurt
+    ipAllowList: []
+
+  # ---- 2. Django REST API + GeoDjango Web Service ----
+  - type: web
+    name: muzaguard-backend
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    region: frankfurt
+    healthCheckPath: /api/health/
+    envVars:
+      # Prompts for your Neon database connection string during deploy:
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: muzaguard-redis
+          property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          type: redis
+          name: muzaguard-redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          type: redis
+          name: muzaguard-redis
+          property: connectionString
+      - key: DJANGO_DEBUG
+        value: "false"
+      - key: DJANGO_ALLOWED_HOSTS
+        value: "localhost,127.0.0.1,.onrender.com"
+      - key: DJANGO_SECRET_KEY
+        generateValue: true
+      - key: JWT_SIGNING_KEY
+        generateValue: true
+      - key: MUZAGUARD_DEVICE_API_KEY
+        generateValue: true
+
+  # ---- 3. Asynchronous Celery Broadcast Worker ----
+  - type: worker
+    name: muzaguard-worker
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    dockerCommand: celery -A config worker -l info --concurrency=2
+    plan: starter
+    region: frankfurt
+    envVars:
+      - key: DATABASE_URL
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: DATABASE_URL
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: muzaguard-redis
+          property: connectionString
+      - key: CELERY_BROKER_URL
+        fromService:
+          type: redis
+          name: muzaguard-redis
+          property: connectionString
+      - key: CELERY_RESULT_BACKEND
+        fromService:
+          type: redis
+          name: muzaguard-redis
+          property: connectionString
+      - key: DJANGO_DEBUG
+        value: "false"
+
+  # ---- 4. React Single Page Application (Static Site) ----
+  - type: web
+    name: muzaguard-frontend
+    runtime: static
+    buildCommand: cd frontend && npm install && npm run build
+    staticPublishPath: ./frontend/dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: VITE_API_BASE_URL
+        value: https://muzaguard-backend.onrender.com/api

@@ -30,3 +30,11 @@ lightgbm>=4.5,<5.0
 
 # ---- CORS (frontend dev server <-> backend API) ----
 django-cors-headers>=4.3,<5.0
+
+# ---- Asynchronous Task Queue & Cache ----
+celery>=5.4,<6.0
+redis>=5.0,<6.0
+
+# ---- Production WSGI Server & Static Files ----
+gunicorn>=22.0,<24.0
+whitenoise>=6.8,<7.0

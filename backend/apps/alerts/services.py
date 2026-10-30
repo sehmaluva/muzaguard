@@ -243,7 +243,14 @@ def trigger_alert_for_device(device_id: str) -> list[Alert]:
     return [alert]
 
 
-def approve_alert(alert_id: int, user, reason: str, broadcast: bool = True) -> Alert:
+def approve_alert(
+    alert_id: int,
+    user,
+    reason: str,
+    broadcast: bool = True,
+    message_english: str = None,
+    message_shona: str = None,
+) -> Alert:
     """Authorize and execute broadcast to all registered recipients under this single Alert."""
     cleaned = (reason or "").strip()
     if not cleaned:
@@ -258,6 +265,12 @@ def approve_alert(alert_id: int, user, reason: str, broadcast: bool = True) -> A
     alert.approval_reason = cleaned
     alert.approved_by = user
     alert.approved_at = now
+
+    if message_english is not None and str(message_english).strip():
+        alert.message_english = str(message_english).strip()
+        alert.message_sent = alert.message_english
+    if message_shona is not None and str(message_shona).strip():
+        alert.message_shona = str(message_shona).strip()
 
     sms_client = get_sms_client()
     wa_client = None

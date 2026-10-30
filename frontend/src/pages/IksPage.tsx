@@ -1,4 +1,4 @@
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   Eye,
@@ -11,6 +11,7 @@ import {
 import { AudioPlayerWidget } from "../components/AudioPlayerWidget";
 import { ImageLightboxModal } from "../components/ImageLightboxModal";
 import { StatusBadge } from "../components/StatusBadge";
+import { Pagination } from "../components/Pagination";
 import { api } from "../services/api";
 import { IksCorroboration, IksReport, Indicator } from "../types";
 
@@ -42,6 +43,10 @@ export const IksPage: React.FC<IksPageProps> = ({
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
   const [minConfidence, setMinConfidence] = useState<number>(0);
   const [iksLanguage, setIksLanguage] = useState<"en" | "sn">("en");
+
+  // Pagination state
+  const [reportPage, setReportPage] = useState<number>(1);
+  const [reportPageSize, setReportPageSize] = useState<number>(15);
 
   // Lightbox modal state
   const [lightboxData, setLightboxData] = useState<{
@@ -100,6 +105,15 @@ export const IksPage: React.FC<IksPageProps> = ({
       return true;
     });
   }, [reports, selectedSource, selectedMedia, selectedCategory, minConfidence, searchQuery]);
+
+  useEffect(() => {
+    setReportPage(1);
+  }, [searchQuery, selectedSource, selectedMedia, selectedCategory, minConfidence]);
+
+  const paginatedReports = useMemo(() => {
+    const start = (reportPage - 1) * reportPageSize;
+    return filteredReports.slice(start, start + reportPageSize);
+  }, [filteredReports, reportPage, reportPageSize]);
 
   const handleSaveReport = async (e: FormEvent) => {
     e.preventDefault();
@@ -360,7 +374,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredReports.map((report) => (
+                  {paginatedReports.map((report) => (
                     <tr key={report.id}>
                       <td className="cell-time">
                         <span className="time-primary">{formatDate(report.reported_at)}</span>
@@ -461,6 +475,18 @@ export const IksPage: React.FC<IksPageProps> = ({
                 </tbody>
               </table>
             </div>
+          )}
+
+          {filteredReports.length > 0 && (
+            <Pagination
+              currentPage={reportPage}
+              totalItems={filteredReports.length}
+              pageSize={reportPageSize}
+              onPageChange={setReportPage}
+              onPageSizeChange={setReportPageSize}
+              pageSizeOptions={[10, 15, 25, 50]}
+              itemLabel="community reports"
+            />
           )}
         </div>
       ) : null}
