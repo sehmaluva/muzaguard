@@ -564,7 +564,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
         </div>
 
         <div className="eoc-panel metric-card">
-          <span className="metric-label">USSD REGISTRATIONS (*384*10713#)</span>
+          <span className="metric-label">USSD REGISTRATIONS (*384#)</span>
           <div className="metric-val-wrap">
             <span className="metric-big-num" style={{ color: "var(--accent-blue)" }}>
               {ussdRegistered}
@@ -653,7 +653,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                 onChange={(e) => setSourceFilter(e.target.value)}
               >
                 <option value="all">All Sources</option>
-                <option value="ussd">USSD (*384*10713#)</option>
+                <option value="ussd">USSD (*384#)</option>
                 <option value="web">Web / Admin</option>
                 <option value="sms">SMS</option>
                 <option value="whatsapp">WhatsApp</option>
@@ -716,7 +716,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", maxWidth: "420px", margin: "0 auto 16px" }}>
                 {searchQuery || roleFilter !== "all" || channelFilter !== "all" || sourceFilter !== "all" || statusFilter !== "all"
                   ? "No contacts match your current filter criteria. Try clearing filters or search query."
-                  : "No community members have registered yet. Residents can dial *384*10713# or you can register them directly."}
+                  : "No community members have registered yet. Residents can dial the USSD shortcode (*384#) or you can register them directly."}
               </p>
               <button
                 type="button"
@@ -850,8 +850,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                         {/* Registered Via */}
                         <td>
                           {item.registered_via === "ussd" && (
-                            <span className="badge badge-ussd" title="Registered via Africa's Talking USSD (*384*10713#)">
-                              USSD *384*10713#
+                            <span className="badge badge-ussd" title="Registered via Africa's Talking USSD">
+                              USSD (*384#)
                             </span>
                           )}
                           {item.registered_via === "web" && (

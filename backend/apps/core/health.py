@@ -67,6 +67,7 @@ class HealthCheckView(APIView):
                 "sender_id": getattr(settings, "AFRICASTALKING_SENDER_ID", None),
                 "inbound_sms_endpoint": "/api/alerts/sms/incoming/",
                 "ussd_endpoint": "/api/iks/ussd/",
+                "ussd_service_code": getattr(settings, "USSD_SERVICE_CODE", "*384#"),
             }
         except Exception as exc:
             health_data["gateways"]["africastalking"] = {

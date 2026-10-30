@@ -147,7 +147,7 @@ def corroboration(now=None):
     }
 
 
-def handle_ussd(text: str, phone: str) -> str:
+def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
     """Multi-level USSD interface for recipient registration, status check, and IKS reporting."""
     from apps.alerts.models import AlertRecipient
     from apps.alerts.phones import normalize_phone
@@ -156,12 +156,17 @@ def handle_ussd(text: str, phone: str) -> str:
     raw_text = (text or "").strip().rstrip("#")
     parts = [part.strip() for part in raw_text.split("*") if part.strip()]
 
-    # If the user or simulator passes the full shortcode (e.g. *384*10713# or *384*99999*1)
-    if parts and parts[0] == "384":
+    # Strip any leading service code or subchannel prefix dynamically
+    active_code = str(service_code or getattr(settings, "USSD_SERVICE_CODE", "")).strip().strip("*#")
+    code_parts = [p.strip() for p in active_code.split("*") if p.strip()]
+    if code_parts and len(parts) >= len(code_parts) and parts[:len(code_parts)] == code_parts:
+        parts = parts[len(code_parts):]
+    elif parts and parts[0] == "384":
         parts = parts[1:]
-        if parts and (parts[0].startswith("10713") or (parts[0].isdigit() and len(parts[0]) >= 3)):
+        # Any subchannel after 384 (e.g. 5 digits or whatever channel Africa's Talking assigns)
+        if parts and parts[0].isdigit() and len(parts[0]) >= 3:
             parts = parts[1:]
-    elif parts and (parts[0].startswith("10713") or (parts[0].isdigit() and len(parts[0]) >= 4 and parts[0] not in ("1", "2"))):
+    elif parts and parts[0].isdigit() and len(parts[0]) >= 3 and parts[0] not in ("1", "2"):
         parts = parts[1:]
 
     # Level 0: Language selection (Strict language separation: English or Shona up to the end)
@@ -278,7 +283,7 @@ def handle_ussd(text: str, phone: str) -> str:
                     register_or_update_recipient(phone=phone, language=AlertRecipient.LANG_SHONA)
                     return "END Language preference updated to Shona. Maita basa."
                 return "END Choice not recognized."
-            ussd_code = getattr(settings, "USSD_SERVICE_CODE", "*384*10713#")
+            ussd_code = getattr(settings, "USSD_SERVICE_CODE", "*384#")
             return f"END Your number is not registered. Dial {ussd_code} and select 1, then 1 to register."
 
         return "END Choice not recognized. Please try again."
@@ -355,7 +360,7 @@ def handle_ussd(text: str, phone: str) -> str:
                     register_or_update_recipient(phone=phone, language=AlertRecipient.LANG_ENGLISH)
                     return "END Mutauro wenyu wachinjwa kuEnglish. Thank you."
                 return "END Sarudzo haina kuwanikwa."
-            ussd_code = getattr(settings, "USSD_SERVICE_CODE", "*384*10713#")
+            ussd_code = getattr(settings, "USSD_SERVICE_CODE", "*384#")
             return f"END Nhamba yenyu haina kunyoreswa. Shandisai {ussd_code} vosarudza 2, vozoisa 1 kunyoresa."
 
         return "END Sarudzo haina kuwanikwa. Edzai zvakare."

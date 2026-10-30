@@ -448,7 +448,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <div className="module-card-content">
               <h3>Community Directory & Alert Subscribers</h3>
               <p>
-                Chadereka Ward 1 registered residents, primary coordinators, escalation contacts, USSD (*384*10713#) self-registrations, and EOC operator accounts.
+                Chadereka Ward 1 registered residents, primary coordinators, escalation contacts, USSD (*384#) self-registrations, and EOC operator accounts.
               </p>
               <span className="module-action-link">
                 <span>View Community Members</span>

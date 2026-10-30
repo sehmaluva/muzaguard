@@ -110,7 +110,7 @@ class UssdCallbackView(APIView):
             text,
         )
         try:
-            body = handle_ussd(text, phone)
+            body = handle_ussd(text, phone, service_code=service_code)
         except Exception as e:
             logger.exception("USSD processing error: %s", e)
             body = "END Service temporarily unavailable. Please try again shortly. / Hurongwa hwambomira, edzai zvakare."

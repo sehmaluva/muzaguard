@@ -255,3 +255,15 @@ class IksReportingTests(APITestCase):
         self.assertEqual(alert.failed_count, 1)
         self.assertEqual(alert.succeeded_count, 0)
 
+    def test_ussd_custom_dynamic_service_code(self):
+        phone = "+263779998877"
+        # Test dialing with arbitrary custom service code assigned by Africa's Talking
+        res = self.client.post(
+            "/api/iks/ussd/",
+            {"text": "*384*88991*1#", "phoneNumber": phone, "serviceCode": "*384*88991#"},
+        )
+        self.assertEqual(res.status_code, status.HTTP_200_OK)
+        self.assertTrue(res.content.startswith(b"CON"))
+        self.assertIn(b"english", res.content.lower())
+
+
