@@ -51,14 +51,18 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "insecure-dev-key-change-me")
 
 MUZAGUARD_DEVICE_API_KEY = os.environ.get("MUZAGUARD_DEVICE_API_KEY", "")
 
-DEBUG = env_bool("DJANGO_DEBUG", True)
+# Fail closed: production stays off unless DJANGO_DEBUG is set explicitly.
+# Local examples and docker-compose set DJANGO_DEBUG=True.
+DEBUG = env_bool("DJANGO_DEBUG", False)
 
 ALLOWED_HOSTS = env_list(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,testserver,backend,nginx,frontend,.onrender.com,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
 )
-if DEBUG and "*" not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append("*")
+# Django's test client sends Host: testserver. Keep that host allowed when
+# DJANGO_ALLOWED_HOSTS overrides the default, without opening every host.
+if "testserver" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("testserver")
 
 CSRF_TRUSTED_ORIGINS = env_list(
     "DJANGO_CSRF_TRUSTED_ORIGINS",
@@ -247,19 +251,47 @@ SIMPLE_JWT = {
 
 
 # ---------------------------------------------------------------------------
-# CORS (permissive for multi-client demo: Web, Mobile, ESP32, Simulators)
+# CORS
 # ---------------------------------------------------------------------------
+# Browser clients must be listed explicitly. The ESP32 node, Africa's Talking
+# USSD/SMS callbacks, and WhatsApp webhooks are server-to-server and do not
+# send an Origin header, so this list does not apply to them.
+#
+# DJANGO_CORS_ALLOWED_ORIGINS is a comma-separated list of origins (scheme,
+# host, and port; no path). The default covers the Vite dev server and the
+# docker-compose nginx / frontend ports. Set the deployed dashboard origin
+# in production (see render.yaml).
 from corsheaders.defaults import default_headers
 
-CORS_ALLOW_ALL_ORIGINS = True
+_LOCAL_DASHBOARD_ORIGINS = ",".join(
+    [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost",
+        "http://127.0.0.1",
+        "http://localhost:80",
+        "http://127.0.0.1:80",
+    ]
+)
+CORS_ALLOWED_ORIGINS = env_list(
+    "DJANGO_CORS_ALLOWED_ORIGINS",
+    _LOCAL_DASHBOARD_ORIGINS,
+)
+CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_HEADERS = list(default_headers) + [
     "x-device-api-key",
 ]
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https:\/\/.*\.onrender\.com$",
-    r"^https:\/\/.*\.ngrok.*$",
-    r"^http:\/\/localhost(:[0-9]+)?$",
-]
+# The previous onrender.com and ngrok wildcards matched every site on those
+# platforms, so they are not used. While DEBUG is on, any localhost or
+# 127.0.0.1 port is also accepted so the Vite dev server can change ports.
+CORS_ALLOWED_ORIGIN_REGEXES = (
+    [
+        r"^http://localhost(:\d+)?$",
+        r"^http://127\.0\.0\.1(:\d+)?$",
+    ]
+    if DEBUG
+    else []
+)
 
 # Forecasting defaults. The forecasting app reads these values with fallbacks,
 # allowing deployments and tests to override them without schema changes.
