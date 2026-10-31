@@ -9,15 +9,28 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from apps.alerts.models import Alert
 from apps.core.models import Profile
+from apps.iks.models import IksReport, Indicator
 from apps.sensors.models import SensorReading
 
 from .decision import assess_flood_risk
 from .fallback import rate_of_rise_assessment
-from .model import FloodForecastModel
-from .uncertainty import estimate_confidence
 
 
+RULE_SETTINGS = dict(
+    FORECASTING_RATE_WINDOW_MINUTES=60,
+    FORECASTING_RATE_MODERATE_CM_PER_MIN=0.2,
+    FORECASTING_RATE_HIGH_CM_PER_MIN=0.5,
+    FORECASTING_EXPECTED_INTERVAL_MINUTES=15,
+    FORECASTING_GAP_TOLERANCE=1.5,
+    IKS_CORROBORATION_HOURS=12,
+    IKS_CORROBORATION_MIN_REPORTS=2,
+    IKS_CORROBORATION_MIN_CONFIDENCE=3,
+)
+
+
+@override_settings(**RULE_SETTINGS)
 class ForecastingTests(APITestCase):
     def _reading(self, device_id, recorded_at, water, rainfall=10.0, soil=60.0, flags=None):
         return SensorReading.objects.create(
@@ -30,19 +43,35 @@ class ForecastingTests(APITestCase):
             recorded_at=recorded_at,
         )
 
-    def test_complete_recent_readings_use_ml_prediction(self):
+    def _reports(self, count, confidence=4):
+        indicator = Indicator.objects.get(code="river_muddy")
+        now = timezone.now()
+        created = []
+        for index in range(count):
+            created.append(
+                IksReport.objects.create(
+                    indicator=indicator,
+                    source=IksReport.SOURCE_USSD,
+                    location=Point(31.05, -16.40, srid=4326),
+                    reported_at=now - timedelta(minutes=index + 1),
+                    confidence=confidence,
+                )
+            )
+        return created
+
+    def test_rate_of_rise_is_the_only_decision_status(self):
         base = timezone.now() - timedelta(minutes=10)
         for index, water in enumerate((55.0, 58.0, 62.0)):
-            self._reading("ML-001", base + timedelta(minutes=index * 5), water)
+            self._reading("RATE-STATUS", base + timedelta(minutes=index * 5), water)
 
-        assessment = assess_flood_risk("ML-001")
+        assessment = assess_flood_risk("RATE-STATUS")
 
-        self.assertEqual(assessment.status, "ml_prediction")
-        self.assertIn(assessment.risk_level, {"low", "moderate", "high"})
-        self.assertGreaterEqual(assessment.confidence, 0.6)
+        self.assertEqual(assessment.status, "rate_of_rise")
+        self.assertIn(assessment.risk_level, {"normal", "moderate", "high"})
         self.assertEqual(len(assessment.based_on_reading_ids), 3)
+        self.assertNotIn("ml_prediction", assessment.to_dict().values())
 
-    def test_degraded_readings_use_rate_of_rise_fallback(self):
+    def test_sparse_water_levels_still_use_the_rate_rule(self):
         base = timezone.now() - timedelta(minutes=10)
         for offset, water in ((0, 10.0), (5, 30.0), (10, 60.0)):
             self._reading(
@@ -56,9 +85,9 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("FALLBACK-001")
 
-        self.assertEqual(assessment.status, "fallback")
+        self.assertEqual(assessment.status, "rate_of_rise")
+        self.assertEqual(assessment.sensor_risk_level, "high")
         self.assertEqual(assessment.risk_level, "high")
-        self.assertLess(assessment.confidence, 0.6)
 
     def test_no_readings_return_unknown(self):
         assessment = assess_flood_risk("MISSING-001")
@@ -67,34 +96,8 @@ class ForecastingTests(APITestCase):
         self.assertIsNone(assessment.risk_level)
         self.assertIsNone(assessment.confidence)
         self.assertEqual(assessment.based_on_reading_ids, [])
+        self.assertEqual(assessment.corroboration_status, "none")
 
-    def test_confidence_is_lower_for_sparse_or_invalid_data(self):
-        base = timezone.now() - timedelta(minutes=10)
-        complete = [
-            self._reading("QUALITY-001", base + timedelta(minutes=i * 5), 40 + i)
-            for i in range(3)
-        ]
-        sparse = [
-            self._reading(
-                "QUALITY-002",
-                base,
-                40,
-                rainfall=None,
-                soil=None,
-                flags={"water_level_valid": False},
-            )
-        ]
-
-        model = FloodForecastModel()
-        complete_confidence = estimate_confidence(complete, model.predict(complete))
-        sparse_confidence = estimate_confidence(sparse, model.predict(sparse))
-
-        self.assertLess(sparse_confidence, complete_confidence)
-
-    @override_settings(
-        FORECASTING_RATE_MODERATE_CM_PER_MIN=0.2,
-        FORECASTING_RATE_HIGH_CM_PER_MIN=0.5,
-    )
     def test_rate_of_rise_uses_configured_thresholds(self):
         base = timezone.now() - timedelta(minutes=5)
         readings = [
@@ -103,6 +106,164 @@ class ForecastingTests(APITestCase):
         ]
 
         self.assertEqual(rate_of_rise_assessment(readings).risk_level, "moderate")
+
+    def test_rate_window_ignores_readings_outside_the_time_window(self):
+        latest = timezone.now()
+        self._reading("WIN", latest - timedelta(minutes=50), 0.0)
+        self._reading("WIN", latest - timedelta(minutes=20), 10.0)
+        self._reading("WIN", latest, 13.0)
+
+        with override_settings(FORECASTING_RATE_WINDOW_MINUTES=30):
+            assessment = assess_flood_risk("WIN")
+
+        self.assertAlmostEqual(assessment.rate_cm_per_min, 0.15, places=5)
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertNotIn(SensorReading.objects.get(device_id="WIN", water_level_cm=0.0).pk, assessment.based_on_reading_ids)
+
+    def test_hourly_pair_uses_elapsed_time_not_a_five_minute_slot(self):
+        latest = timezone.now()
+        self._reading("HOUR", latest - timedelta(minutes=60), 10.0)
+        self._reading("HOUR", latest, 22.0)
+
+        with override_settings(
+            FORECASTING_RATE_WINDOW_MINUTES=60,
+            FORECASTING_EXPECTED_INTERVAL_MINUTES=60,
+        ):
+            assessment = assess_flood_risk("HOUR")
+
+        self.assertAlmostEqual(assessment.rate_cm_per_min, 0.2, places=5)
+        self.assertEqual(assessment.sensor_risk_level, "moderate")
+        self.assertEqual(assessment.confidence, 1.0)
+
+    def test_late_hourly_reading_still_forms_a_pair(self):
+        latest = timezone.now()
+        self._reading("LATE", latest - timedelta(minutes=70), 10.0)
+        self._reading("LATE", latest, 17.0)
+
+        assessment = assess_flood_risk("LATE")
+
+        self.assertAlmostEqual(assessment.rate_cm_per_min, 7 / 70, places=5)
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+
+    def test_reading_older_than_twice_the_window_does_not_set_the_rate(self):
+        latest = timezone.now()
+        self._reading("STALE", latest - timedelta(minutes=130), 10.0)
+        self._reading("STALE", latest, 40.0)
+
+        assessment = assess_flood_risk("STALE")
+
+        self.assertEqual(assessment.status, "unknown")
+        self.assertIsNone(assessment.rate_cm_per_min)
+
+    def test_fifteen_minute_spacing_is_not_a_five_minute_gap_penalty(self):
+        base = timezone.now() - timedelta(minutes=45)
+        readings = [
+            self._reading("GAP-15", base + timedelta(minutes=15 * index), water)
+            for index, water in enumerate((10.0, 12.0, 14.0, 16.0))
+        ]
+
+        with override_settings(FORECASTING_RATE_WINDOW_MINUTES=120):
+            result = rate_of_rise_assessment(readings)
+
+        self.assertEqual(result.unexpected_gap_count, 0)
+        self.assertEqual(result.confidence, 1.0)
+        self.assertAlmostEqual(result.rate_cm_per_min, 6 / 45, places=5)
+
+    def test_a_real_hole_still_lowers_sampling_confidence_without_changing_the_level(self):
+        latest = timezone.now()
+        readings = [
+            self._reading("HOLE", latest - timedelta(minutes=60), 10.0),
+            self._reading("HOLE", latest, 22.0),
+        ]
+
+        with override_settings(
+            FORECASTING_RATE_WINDOW_MINUTES=120,
+            FORECASTING_EXPECTED_INTERVAL_MINUTES=15,
+            FORECASTING_GAP_TOLERANCE=1.5,
+        ):
+            result = rate_of_rise_assessment(readings)
+
+        self.assertEqual(result.unexpected_gap_count, 1)
+        self.assertAlmostEqual(result.confidence, 0.9, places=5)
+        self.assertEqual(result.risk_level, "moderate")
+
+    def test_agreeing_reports_raise_a_rising_normal_level_to_moderate(self):
+        latest = timezone.now()
+        self._reading("RAISE-N", latest - timedelta(minutes=30), 10.0)
+        self._reading("RAISE-N", latest, 13.0)
+        reports = self._reports(2, confidence=4)
+
+        assessment = assess_flood_risk("RAISE-N")
+
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertAlmostEqual(assessment.rate_cm_per_min, 0.1, places=5)
+        self.assertEqual(assessment.risk_level, "moderate")
+        self.assertEqual(assessment.corroboration_status, "raised")
+        self.assertTrue(assessment.corroboration_applied)
+        self.assertEqual(assessment.contributing_report_ids, [report.pk for report in reports])
+
+    def test_agreeing_reports_raise_moderate_to_high(self):
+        latest = timezone.now()
+        self._reading("RAISE-M", latest - timedelta(minutes=30), 10.0)
+        self._reading("RAISE-M", latest, 19.0)
+        self._reports(2, confidence=3)
+
+        assessment = assess_flood_risk("RAISE-M")
+
+        self.assertEqual(assessment.sensor_risk_level, "moderate")
+        self.assertEqual(assessment.risk_level, "high")
+        self.assertEqual(assessment.corroboration_status, "raised")
+        self.assertTrue(assessment.corroboration_applied)
+
+    def test_high_stays_high_when_reports_agree(self):
+        latest = timezone.now()
+        self._reading("STAY", latest - timedelta(minutes=10), 10.0)
+        self._reading("STAY", latest, 25.0)
+        self._reports(2)
+
+        assessment = assess_flood_risk("STAY")
+
+        self.assertEqual(assessment.sensor_risk_level, "high")
+        self.assertEqual(assessment.risk_level, "high")
+        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(assessment.corroboration_status, "noted")
+
+    def test_flat_sensor_is_not_raised_by_agreeing_reports(self):
+        latest = timezone.now()
+        self._reading("FLAT", latest - timedelta(minutes=30), 10.0)
+        self._reading("FLAT", latest, 10.0)
+        self._reports(3, confidence=5)
+
+        assessment = assess_flood_risk("FLAT")
+
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "normal")
+        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(assessment.corroboration_status, "noted")
+        self.assertIn("no rising trend", assessment.corroboration_reason)
+        self.assertEqual(Alert.objects.filter(device_id="FLAT").count(), 0)
+
+    def test_reports_alone_never_create_an_alert(self):
+        self._reports(3, confidence=5)
+
+        assessment = assess_flood_risk("REPORTS-ONLY")
+
+        self.assertIsNone(assessment.risk_level)
+        self.assertEqual(assessment.corroboration_status, "noted")
+        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(Alert.objects.count(), 0)
+
+    def test_too_few_reports_do_not_raise_a_rising_trend(self):
+        latest = timezone.now()
+        self._reading("ONE", latest - timedelta(minutes=30), 10.0)
+        self._reading("ONE", latest, 13.0)
+        self._reports(1, confidence=5)
+
+        assessment = assess_flood_risk("ONE")
+
+        self.assertEqual(assessment.risk_level, "normal")
+        self.assertEqual(assessment.corroboration_status, "noted")
+        self.assertFalse(assessment.corroboration_applied)
 
     def test_assessment_endpoint_requires_authentication(self):
         response = self.client.get(reverse("forecasting:assessment", args=["API-001"]))
@@ -122,26 +283,4 @@ class ForecastingTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], "unknown")
         self.assertIsNone(response.data["risk_level"])
-
-
-class LightGBMExplanationTests(APITestCase):
-    def test_higher_water_scores_above_low_water_and_names_every_feature(self):
-        from .lightgbm_model import explain
-
-        low = explain(
-            water_level_cm=15,
-            rainfall_mm=0,
-            rate_cm_per_min=-0.05,
-            soil_moisture_pct=20,
-        )
-        high = explain(
-            water_level_cm=130,
-            rainfall_mm=40,
-            rate_cm_per_min=1.4,
-            soil_moisture_pct=95,
-        )
-        self.assertGreater(high["probability"], low["probability"])
-        self.assertEqual(
-            {item["feature"] for item in high["explanations"]},
-            {"water_level_cm", "rainfall_mm", "rate_cm_per_min", "soil_moisture_pct"},
-        )
+        self.assertEqual(response.data["corroboration_status"], "none")

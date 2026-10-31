@@ -72,13 +72,6 @@ export interface ShapExplanation {
   shap: number;
 }
 
-export interface LightGbmExplanation {
-  probability: number;
-  risk_level: string;
-  explanation: string;
-  explanations: ShapExplanation[];
-}
-
 export interface BaselineAssessment {
   risk_level: string | null;
   explanation: string;
@@ -88,23 +81,35 @@ export interface IksCorroboration {
   priority: "raised" | "noted" | "none";
   report_count: number;
   strong_report_count?: number;
+  qualifying_report_count?: number;
   window_hours?: number;
+  min_reports?: number;
+  min_confidence?: number;
   reason: string;
   indicators: string[];
+  report_ids?: number[];
+  qualifying_report_ids?: number[];
 }
 
 export interface GatedDecision {
-  status: "ml_prediction" | "fallback" | "unknown" | string;
-  risk_level: "low" | "moderate" | "high" | null;
+  status: "rate_of_rise" | "unknown" | string;
+  risk_level: "normal" | "moderate" | "high" | "low" | null;
+  sensor_risk_level?: "normal" | "moderate" | "high" | null;
   confidence: number | null;
   explanation: string;
+  rate_cm_per_min?: number | null;
+  window_minutes?: number | null;
+  corroboration_status?: "raised" | "noted" | "none";
+  corroboration_applied?: boolean;
+  corroboration_reason?: string;
+  contributing_report_ids?: number[];
+  reading_received_at?: string | null;
 }
 
 export interface ReviewPacket {
   device_id: string;
   readings: Reading[];
   gated_decision: GatedDecision;
-  lightgbm: LightGbmExplanation | null;
   threshold_baseline: BaselineAssessment;
   persistence_baseline: BaselineAssessment;
   iks_corroboration: IksCorroboration;

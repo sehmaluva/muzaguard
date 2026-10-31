@@ -12,17 +12,6 @@ interface ReviewPageProps {
   onDecide: (alertId: number, action: "approve" | "reject", reason: string) => Promise<void>;
 }
 
-const FEATURE_LABELS: Record<string, string> = {
-  water_level_cm: "Water level",
-  rainfall_mm: "Rainfall",
-  rate_cm_per_min: "Rate of rise",
-  soil_moisture_pct: "Soil moisture",
-};
-
-function featureLabel(feature: string) {
-  return FEATURE_LABELS[feature] ?? feature.replace(/_/g, " ");
-}
-
 function readable(text: string) {
   return text
     .replace(/water_level_cm/g, "water level")
@@ -32,8 +21,7 @@ function readable(text: string) {
 }
 
 function statusLabel(status: string) {
-  if (status === "ml_prediction") return "Model used";
-  if (status === "fallback") return "Fallback rule";
+  if (status === "rate_of_rise") return "Rate of rise";
   if (status === "unknown") return "Unknown";
   return status.replace(/_/g, " ");
 }
@@ -162,11 +150,6 @@ export default function ReviewPage({
     setNotice(action === "approve" ? "Warning sent in Shona and English." : "Warning rejected.");
   }
 
-  const model = review?.lightgbm ?? null;
-  const maxShap = model
-    ? Math.max(...model.explanations.map((item) => Math.abs(item.shap)), 0.01)
-    : 1;
-
   return (
     <div className="review">
       <section className="situation">
@@ -210,44 +193,23 @@ export default function ReviewPage({
             <article className="panel model-card">
               <header className="panel-head">
                 <div>
-                  <p className="eyebrow">Model</p>
-                  <h3>LightGBM + SHAP</h3>
+                  <p className="eyebrow">Decision</p>
+                  <h3>Rate of rise</h3>
                 </div>
-                {model ? (
-                  <div className="model-score">
-                    <strong>{(model.probability * 100).toFixed(0)}%</strong>
-                    <span className={levelClass(model.risk_level)}>{model.risk_level}</span>
-                  </div>
-                ) : null}
+                <div className="model-score">
+                  <span className={levelClass(review.gated_decision.risk_level)}>
+                    {review.gated_decision.risk_level ?? "unknown"}
+                  </span>
+                </div>
               </header>
-              {model ? (
-                <>
-                  <p>{readable(model.explanation)}</p>
-                  <div className="shap">
-                    {model.explanations.map((item) => (
-                      <div className="shap-row" key={item.feature}>
-                        <span>{featureLabel(item.feature)}</span>
-                        <div className="shap-track">
-                          <i
-                            className={item.shap >= 0 ? "pos" : "neg"}
-                            style={{ width: `${(Math.abs(item.shap) / maxShap) * 100}%` }}
-                          />
-                        </div>
-                        <span className="mono">
-                          {item.shap > 0 ? "+" : ""}
-                          {item.shap.toFixed(2)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                  <p className="legend">
-                    <i className="swatch pos" /> raises risk
-                    <i className="swatch neg" /> lowers risk
-                  </p>
-                </>
-              ) : (
-                <p>Not enough water-level data for the model.</p>
-              )}
+              <p>{readable(review.gated_decision.explanation)}</p>
+              <p className="quiet">
+                Corroboration {review.gated_decision.corroboration_status || "none"}
+                {review.gated_decision.contributing_report_ids?.length
+                  ? `. Reports ${review.gated_decision.contributing_report_ids.join(", ")}`
+                  : ""}
+                .
+              </p>
             </article>
 
             <div className="side-stack">

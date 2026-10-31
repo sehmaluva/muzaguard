@@ -419,7 +419,8 @@
   border-left: 6px solid #d97706;
 }
 
-.threat-low {
+.threat-low,
+.threat-normal {
   background: linear-gradient(135deg, #f8fbfe, #eef6fc);
   border-color: #bae6fd;
   border-left: 6px solid #0284c7;

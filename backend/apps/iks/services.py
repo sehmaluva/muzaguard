@@ -113,37 +113,54 @@ def create_report(
 
 
 def corroboration(now=None):
-    """Show community reports beside sensor evidence without turning them into an alert."""
+    """Summarise resident reports in the corroboration window.
+
+    ``priority`` is ``raised`` when enough reports meet the confidence bar.
+    That flag does not send an alert. The rate-of-rise decision raises the
+    sensor level by one step only when this priority is ``raised`` and the
+    river is actually rising.
+    """
 
     moment = now or timezone.now()
     hours = float(getattr(settings, "IKS_CORROBORATION_HOURS", 12))
+    min_reports = int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2))
+    min_confidence = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
     since = moment - timedelta(hours=hours)
     reports = list(
         IksReport.objects.filter(reported_at__gte=since).select_related("indicator")
     )
+    qualifying = [report for report in reports if report.confidence >= min_confidence]
     strong = [report for report in reports if report.confidence >= 4]
-    supporting = [report for report in reports if report.confidence >= 3]
-    if strong or len(supporting) >= 2:
+    if len(qualifying) >= max(min_reports, 1):
         priority = "raised"
         reason = (
-            "Recent community reports agree strongly enough to raise review priority. "
-            "They are shown beside the sensor evidence and do not send an alert by themselves."
+            f"{len(qualifying)} community report(s) in the last {hours:g} h "
+            f"meet the minimum of {min_reports} at confidence {min_confidence} or higher. "
+            "If the sensor trend is rising they can raise the level by one step. "
+            "Reports alone do not create an alert."
         )
     elif reports:
         priority = "noted"
         reason = (
-            "A community report is on file. It is not enough on its own to raise review priority."
+            f"{len(reports)} community report(s) are in the last {hours:g} h, "
+            f"which is below the minimum of {min_reports} at confidence {min_confidence} or higher. "
+            "They are noted and do not raise the level."
         )
     else:
         priority = "none"
-        reason = "No community reports have arrived in the review window."
+        reason = "No community reports have arrived in the corroboration window."
     return {
         "priority": priority,
         "report_count": len(reports),
+        "qualifying_report_count": len(qualifying),
         "strong_report_count": len(strong),
         "window_hours": hours,
+        "min_reports": min_reports,
+        "min_confidence": min_confidence,
         "reason": reason,
         "indicators": sorted({report.indicator.name_en for report in reports}),
+        "report_ids": [report.pk for report in reports],
+        "qualifying_report_ids": [report.pk for report in qualifying],
     }
 
 

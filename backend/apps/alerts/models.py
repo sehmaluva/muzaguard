@@ -10,8 +10,10 @@ class Alert(models.Model):
 
     FORECAST_ML = "ml_prediction"
     FORECAST_FALLBACK = "fallback"
+    FORECAST_RATE = "rate_of_rise"
     FORECAST_UNKNOWN = "unknown"
     FORECAST_STATUS_CHOICES = (
+        (FORECAST_RATE, "Rate of rise"),
         (FORECAST_ML, "ML prediction"),
         (FORECAST_FALLBACK, "Fallback"),
         (FORECAST_UNKNOWN, "Unknown"),
@@ -61,6 +63,22 @@ class Alert(models.Model):
         on_delete=models.SET_NULL,
         related_name="approved_alerts",
     )
+    reading = models.ForeignKey(
+        "sensors.SensorReading",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="alerts",
+    )
+    assessment = models.ForeignKey(
+        "forecasting.RiskAssessment",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="alerts",
+    )
+    reading_received_at = models.DateTimeField(null=True, blank=True)
+    assessment_created_at = models.DateTimeField(null=True, blank=True)
     breach_detected_at = models.DateTimeField(null=True, blank=True)
     queued_at = models.DateTimeField(null=True, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
@@ -105,6 +123,7 @@ class AlertDelivery(models.Model):
     sandbox_message_id = models.CharField(max_length=255, null=True, blank=True)
     error_message = models.TextField(blank=True)
     sent_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

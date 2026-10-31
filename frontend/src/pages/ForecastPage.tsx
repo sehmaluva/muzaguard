@@ -4,8 +4,6 @@ import {
   CheckCircle2,
   RefreshCw,
 } from "lucide-react";
-import { ProbabilityGauge } from "../components/charts/ProbabilityGauge";
-import { ShapChart } from "../components/charts/ShapChart";
 import { StatusBadge } from "../components/StatusBadge";
 import { ReviewPacket } from "../types";
 
@@ -32,8 +30,8 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
   const [isQueueing, setIsQueueing] = useState(false);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
-  const model = review?.lightgbm ?? null;
   const gated = review?.gated_decision ?? null;
+  const reportIds = gated?.contributing_report_ids ?? [];
 
   const handleQueue = async () => {
     if (!canDecide) return;
@@ -53,8 +51,8 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
     <div className="eoc-page">
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">MACHINE LEARNING DECISION SUPPORT</span>
-          <h1 className="eoc-page-title">Predictive Forecast & Model Attribution</h1>
+          <span className="eoc-eyebrow">RATE OF RISE</span>
+          <h1 className="eoc-page-title">River decision</h1>
         </div>
 
         <div className="eoc-header-controls">
@@ -115,83 +113,40 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
         </div>
       ) : null}
 
-      {/* Model Assessment Overview Banner */}
       <div className="eoc-panel" style={{ marginBottom: "22px" }}>
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">MODEL CLASSIFICATION</span>
-            <h3>LightGBM Early-Warning Prediction</h3>
+            <span className="panel-kicker">OPERATIONAL RULE</span>
+            <h3>Rate of rise, then corroboration</h3>
           </div>
-          {model ? <StatusBadge type="risk" value={model.risk_level} /> : null}
+          {gated ? <StatusBadge type="risk" value={gated.risk_level} /> : null}
         </div>
 
         <div className="eoc-panel-body">
-          <div className="eoc-analytics-grid">
-            <div className="model-summary-col">
-              <span className="threat-label">OPERATIONAL GATED DECISION</span>
-              <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 8 }}>
-                <StatusBadge type="risk" value={gated?.risk_level} />
-                <span className="threat-confidence">
-                  Engine: {gated?.status.replace(/_/g, " ").toUpperCase() || "MONITORING"}
-                </span>
-              </div>
-              <p className="threat-explanation">
-                {gated?.explanation || "Model telemetry evaluated against confidence gates."}
-              </p>
-            </div>
-
-            {model ? (
-              <div className="model-kpi-col">
-                <span className="model-prob-label">FORECAST PROBABILITY</span>
-                <ProbabilityGauge probability={model.probability} riskLevel={model.risk_level} />
-                <span className="model-prob-sub">
-                  Confidence score: {gated?.confidence != null ? gated.confidence.toFixed(2) : "—"}
-                </span>
-              </div>
-            ) : null}
-          </div>
+          <p className="threat-explanation">
+            {gated?.explanation || "Two water-level readings inside the rate window are required."}
+          </p>
+          <p className="text-muted">
+            Sensor level before reports: {gated?.sensor_risk_level || "—"}.
+            {" "}
+            Rate: {gated?.rate_cm_per_min != null ? `${gated.rate_cm_per_min.toFixed(3)} cm/min` : "—"}.
+            {" "}
+            Window: {gated?.window_minutes != null ? `${gated.window_minutes} min` : "—"}.
+          </p>
+          <p className="text-muted">
+            Corroboration: {gated?.corroboration_status || "none"}
+            {gated?.corroboration_applied ? " (level raised one step)" : ""}.
+            {reportIds.length ? ` Report ids: ${reportIds.join(", ")}.` : ""}
+          </p>
+          {gated?.corroboration_reason ? <p>{gated.corroboration_reason}</p> : null}
         </div>
       </div>
 
-      {/* SHAP Feature Attribution Breakdown */}
-      <div className="eoc-panel" style={{ marginBottom: "22px" }}>
-        <div className="eoc-panel-header">
-          <div>
-            <span className="panel-kicker">EXPLAINABLE AI (XAI)</span>
-            <h3>SHAP Feature Importance Attribution</h3>
-            <p className="text-muted">
-              Quantifies how each sensor variable raises or lowers the predicted flood probability relative to the ward baseline.
-            </p>
-          </div>
-        </div>
-
-        <div className="eoc-panel-body">
-          {model ? (
-            <>
-              <p className="shap-summary">{model.explanation}</p>
-              <ShapChart explanations={model.explanations} />
-
-              <div className="shap-legend">
-                <span className="legend-item">
-                  <span className="legend-swatch swatch-pos" /> Positive attribution (elevates flood risk probability)
-                </span>
-                <span className="legend-item">
-                  <span className="legend-swatch swatch-neg" /> Negative attribution (reduces flood risk probability)
-                </span>
-              </div>
-            </>
-          ) : (
-            <p className="text-muted">No model features available for this station yet.</p>
-          )}
-        </div>
-      </div>
-
-      {/* Baseline Consensus Matrix */}
       <div className="eoc-panel">
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">BASELINE CONSENSUS CHECK</span>
-            <h3>Model Consensus vs Deterministic Rules</h3>
+            <span className="panel-kicker">COMPARISON ONLY</span>
+            <h3>Notes that do not send a warning</h3>
           </div>
         </div>
 
@@ -199,51 +154,28 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
           <table className="eoc-table">
             <thead>
               <tr>
-                <th>Decision Layer</th>
-                <th>Assessed Risk</th>
-                <th>Mechanism / Rule Description</th>
+                <th>Note</th>
+                <th>Level</th>
+                <th>What it means</th>
               </tr>
             </thead>
             <tbody>
               <tr>
+                <td><strong>Rate-of-rise rule</strong></td>
+                <td><StatusBadge type="risk" value={gated?.risk_level} size="sm" /></td>
                 <td>
-                  <strong>LightGBM Gradient Booster</strong>
-                </td>
-                <td>
-                  <StatusBadge type="risk" value={model?.risk_level} size="sm" />
-                </td>
-                <td>
-                  Non-linear multi-variate gradient boosted trees trained on Chadereka basin sensor history.
+                  This is the level used to queue a warning. Moderate and high queue a pending SMS. A coordinator approves it before anything is sent.
                 </td>
               </tr>
               <tr>
-                <td>
-                  <strong>Threshold Baseline</strong>
-                </td>
-                <td>
-                  <StatusBadge type="risk" value={review?.threshold_baseline.risk_level} size="sm" />
-                </td>
-                <td>{review?.threshold_baseline.explanation || "Deterministic threshold boundary."}</td>
+                <td><strong>Sensor threshold, before reports</strong></td>
+                <td><StatusBadge type="risk" value={review?.threshold_baseline.risk_level} size="sm" /></td>
+                <td>{review?.threshold_baseline.explanation || "Needs two readings in the time window."}</td>
               </tr>
               <tr>
-                <td>
-                  <strong>Persistence Baseline</strong>
-                </td>
-                <td>
-                  <StatusBadge type="risk" value={review?.persistence_baseline.risk_level} size="sm" />
-                </td>
-                <td>{review?.persistence_baseline.explanation || "Persistence trend extrapolation."}</td>
-              </tr>
-              <tr>
-                <td>
-                  <strong>Gated Operational Consensus</strong>
-                </td>
-                <td>
-                  <StatusBadge type="risk" value={gated?.risk_level} size="sm" />
-                </td>
-                <td>
-                  Requires high model confidence or deterministic rate-of-rise threshold fallback before generating SMS warnings.
-                </td>
+                <td><strong>Persistence comparison</strong></td>
+                <td><StatusBadge type="risk" value={review?.persistence_baseline.risk_level} size="sm" /></td>
+                <td>{review?.persistence_baseline.explanation || "Carries the latest water level forward."}</td>
               </tr>
             </tbody>
           </table>

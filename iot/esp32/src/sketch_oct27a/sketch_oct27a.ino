@@ -5,10 +5,15 @@
 #include <TinyGPSPlus.h>
 
 /* ====================================================================
-   MUZAGUARD - ESP32 RAPID DEMO TELEMETRY NODE (<20 MIN LIVE DEMO)
+   MUZAGUARD - ESP32 RIVER-LEVEL NODE (Chadereka Ward 1)
    ====================================================================
-   Transmits high-frequency sensor readings (every 3-5 seconds)
-   directly to the Muzaguard backend API over Wi-Fi / Hotspot.
+   Reads the ultrasonic river level and posts it to the Muzaguard API.
+   The operational send interval is 15 minutes so a one-hour rate window
+   contains several samples. Override at build time with
+   -D TRANSMIT_INTERVAL_MINUTES=5 (or 60). A shorter interval wakes the
+   radio more often. This sketch stays awake to parse GPS, so the interval
+   alone does not give multi-week battery life; deep sleep between posts
+   would be a later power change and is not used here.
    ==================================================================== */
 
 // ---- 1. Wi-Fi & Endpoint Credentials ----
@@ -24,10 +29,13 @@ const char* DEVICE_API_KEY = "change-me"; // Must match MUZAGUARD_DEVICE_API_KEY
 const char* DEVICE_ID      = "ESP32-STATION-01";
 
 // ---- 2. Transmission Timing Configuration ----
-// Set your desired transmission interval in hours (e.g. 1 or 5)
-// 1 hour = 3,600,000 ms | 5 hours = 18,000,000 ms
-const unsigned int  TRANSMIT_INTERVAL_HOURS = 1; // Change to 5 for 5 hours
-const unsigned long TRANSMIT_INTERVAL_MS    = (unsigned long)TRANSMIT_INTERVAL_HOURS * 3600000UL;
+// Minutes between posts. Default 15. Change the number, or pass
+// -D TRANSMIT_INTERVAL_MINUTES=60 for an hourly node.
+#ifndef TRANSMIT_INTERVAL_MINUTES
+#define TRANSMIT_INTERVAL_MINUTES 15
+#endif
+const unsigned long TRANSMIT_INTERVAL_MS =
+    (unsigned long)TRANSMIT_INTERVAL_MINUTES * 60000UL;
 
 // ---- 3. Hardware Pin Assignments ----
 #define DHT_PIN     4   // D4  - DHT11 Temperature & Humidity
