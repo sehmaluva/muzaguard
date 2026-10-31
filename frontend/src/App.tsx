@@ -148,7 +148,7 @@ export default function App() {
   const bottomNav: Array<{ id: NavScreen; label: string; icon: typeof Activity; count?: number }> = [
     { id: "situation", label: "Overview", icon: Activity },
     { id: "hydrology", label: "River", icon: Waves },
-    { id: "forecast", label: "Forecast", icon: Cpu },
+    { id: "forecast", label: "Decision", icon: Cpu },
     { id: "iks", label: "IKS", icon: BookOpen, count: reports.length },
     { id: "alerts", label: "Alerts", icon: AlertTriangle, count: pendingAlerts.length },
   ];

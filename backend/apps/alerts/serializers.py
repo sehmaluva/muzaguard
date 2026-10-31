@@ -31,6 +31,7 @@ class AlertDeliverySerializer(serializers.ModelSerializer):
             "sandbox_message_id",
             "error_message",
             "sent_at",
+            "accepted_at",
             "created_at",
         )
         read_only_fields = fields
@@ -103,6 +104,9 @@ class AlertSerializer(serializers.ModelSerializer):
     succeeded_count = serializers.IntegerField(read_only=True)
     failed_count = serializers.IntegerField(read_only=True)
     recipient_phone = serializers.SerializerMethodField()
+    approved_by_username = serializers.SerializerMethodField()
+    reading_id = serializers.IntegerField(read_only=True)
+    assessment_id = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Alert
@@ -110,6 +114,8 @@ class AlertSerializer(serializers.ModelSerializer):
             "id", "device_id", "risk_level", "forecast_status", "confidence", "explanation",
             "message_sent", "message_shona", "message_english", "channel", "recipient_phone",
             "status", "sandbox_message_id", "approval_reason", "approved_by",
+            "approved_by_username",
+            "reading_id", "assessment_id", "reading_received_at", "assessment_created_at",
             "breach_detected_at", "queued_at", "approved_at", "rejected_at",
             "created_at", "sent_at", "acknowledged_at", "escalated_at",
             "total_recipients", "succeeded_count", "failed_count",
@@ -118,3 +124,7 @@ class AlertSerializer(serializers.ModelSerializer):
 
     def get_recipient_phone(self, obj):
         return _masked(self, obj.recipient_phone_ciphertext)
+
+    def get_approved_by_username(self, obj):
+        user = obj.approved_by
+        return user.get_username() if user else None

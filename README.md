@@ -13,8 +13,8 @@ Chadereka Ward 1 floods, but it has no locally operated system that monitors the
 - **Senses.** An ESP32 node measures river level (ultrasonic) and rainfall and sends timestamped readings to the backend.
 - **Validates.** The backend checks readings and flags missing or implausible values.
 - **Collects local knowledge.** Residents report flood indicators by USSD. Trained focal persons can enter reports through a web page.
-- **Predicts.** A LightGBM model classifies risk as normal, watch, elevated or high. SHAP shows the reasons behind each prediction.
-- **Corroborates.** A transparent rule raises review priority when resident reports agree with sensor evidence. IKS reports never trigger alerts on their own.
+- **Decides.** A rate-of-rise rule classifies the river as normal, moderate, or high from centimetres per minute over a time window (defaults 0.2 and 0.5 cm/min).
+- **Corroborates.** When enough resident reports agree with a rising sensor trend, the level is raised one step (normal to moderate, or moderate to high). Reports never raise or create an alert when the sensor is flat or falling.
 - **Keeps a human in the loop.** A reviewer approves or rejects every alert on a dashboard. Each decision and its reason is logged.
 - **Alerts.** Approved alerts go out by SMS in Shona and English.
 
@@ -24,7 +24,7 @@ Five layers:
 
 1. **Sensing.** ESP32, waterproof ultrasonic level sensor, rainfall input (tipping bucket or reed switch), BME280, RTC module.
 2. **Ingestion and storage.** Django REST Framework, PostgreSQL with PostGIS, Redis.
-3. **Analytics.** Python, scikit-learn, LightGBM, SHAP.
+3. **Decision.** Django rate-of-rise rule and IKS corroboration. A coordinator approves SMS before it is sent.
 4. **Messaging.** Africa's Talking SMS and USSD (sandbox).
 5. **Reviewer dashboard.** React, with a map of sensor and report locations.
 

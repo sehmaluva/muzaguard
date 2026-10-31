@@ -181,39 +181,54 @@ scenarios.
 
 ## Forecasting
 
-Forecasting uses a confidence-gated three-tier decision flow:
+The only operational decision is a rate-of-rise rule, then an optional
+one-step corroboration from resident reports.
 
-1. `ml_prediction`: use the forecast model when its data-adjusted confidence
-   meets `FORECASTING_CONFIDENCE_THRESHOLD` (default `0.6`).
-2. `fallback`: when confidence is too low but at least two usable water-level
-   readings exist, assess the rate of rise directly from those readings.
-3. `unknown`: when no usable water-level data exists, report an explicit
-   unknown status instead of guessing.
+1. Over `FORECASTING_RATE_WINDOW_MINUTES` (default `60`), compute centimetres
+   per minute from the earliest and latest water-level readings in that
+   window. The denominator is the actual elapsed time, so the same thresholds
+   work for 5-minute, 15-minute, and hourly packets. If the window contains
+   only the latest sample, the previous sample is used when it is not older
+   than twice the window.
+2. Compare that rate with `FORECASTING_RATE_MODERATE_CM_PER_MIN` (default
+   `0.2`, which is 12 cm/hour) and `FORECASTING_RATE_HIGH_CM_PER_MIN`
+   (default `0.5`, which is 30 cm/hour). The sensor level is `normal`,
+   `moderate`, or `high`. Fewer than two usable readings is `unknown`.
+3. If at least `IKS_CORROBORATION_MIN_REPORTS` reports (default `2`) at
+   confidence `IKS_CORROBORATION_MIN_CONFIDENCE` or higher (default `3`)
+   arrived in the last `IKS_CORROBORATION_HOURS` (default `12`) **and** the
+   rate is positive, raise the level one step: normal to moderate, or
+   moderate to high. High stays high. A flat or falling river is never
+   raised, and reports alone never create an alert.
 
-This graceful degradation is central to Muzaguard's research: the system should
-make its uncertainty visible when sensing infrastructure is degraded. The
-`FloodForecastModel` currently contains a clearly marked placeholder heuristic,
-not a trained CNN-LSTM. A trained implementation can replace its `predict`
-method without changing the uncertainty or decision layers.
+A sampling-gap note uses `FORECASTING_EXPECTED_INTERVAL_MINUTES` (default
+`15`, matching the firmware) times `FORECASTING_GAP_TOLERANCE` (default
+`1.5`). It does not assume a 5-minute grid and it does not change the level.
+Set the expected interval to `60` for an hourly node.
 
-Thresholds and sampling defaults are configurable in Django settings, including
-`FORECASTING_CONFIDENCE_THRESHOLD`, the expected sampling interval, and the
-rate-of-rise thresholds.
-
-The API endpoint is:
+The API endpoints are:
 
 ```text
 GET /api/forecasting/assessment/<device_id>/
+GET /api/forecasting/review/<device_id>/
+GET /api/forecasting/assessments/?device_id=<device_id>
 ```
 
-It requires a JWT bearer token from a viewer, rescue coordinator, or admin.
+They require a JWT bearer token from a viewer, rescue coordinator, or admin.
+The assessment payload records `corroboration_status` (`raised`, `noted`, or
+`none`), whether the level was actually raised, and the contributing report ids.
 
 ## Alerts
 
-Alerts are triggered manually from a forecast for a specific device. A high
-risk assessment sends an SMS to every active primary `AlertRecipient` and
-stores one delivery record per recipient. Low, moderate, and unknown
-assessments do not send an alert.
+A new reading that is moderate or high after corroboration queues one pending
+alert for coordinator review. Nothing is sent until that alert is approved.
+A further reading during the same rise does not queue a duplicate. The event
+closes once a later assessment is `normal`, so the next rise can queue again.
+
+Approved alerts are sent by Africa's Talking, with Twilio as the fallback
+when that provider is selected. Each delivery stores `created_at` and
+`accepted_at` (the provider acceptance time, or the time the successful
+response was received).
 
 Africa's Talking is selected automatically. Set both
 `AFRICASTALKING_USERNAME` and `AFRICASTALKING_API_KEY` to use the official SDK
@@ -221,10 +236,12 @@ Africa's Talking is selected automatically. Set both
 the app uses a local mock client that logs the SMS and returns a fake sandbox
 message ID, so development and tests do not make network calls.
 
-The current workflow is intentionally manual; Celery or another scheduler has
-not been added yet:
+A reading queues the warning itself. The trigger endpoint is still there if a
+coordinator wants to queue from the current decision. Celery is not required
+for this path:
 
 ```text
+GET  /api/alerts/latency-trials.csv         viewer, coordinator, or admin
 POST /api/alerts/trigger/<device_id>/       rescue coordinator or admin
 POST /api/alerts/escalate-check/             admin only
 POST /api/alerts/sms/incoming/              public webhook (Africa's Talking / Twilio inbound SMS)
@@ -246,6 +263,39 @@ POST /api/alerts/<alert_id>/acknowledge/     rescue coordinator or admin
 - **Inbound SMS (TXT)**: Public webhook at `POST /api/alerts/sms/incoming/` supporting Africa's Talking and Twilio payloads for keywords `REGISTER`, `JOIN`, `STOP`, `HELP`, and `REPORT [indicator] [confidence]`.
 - **Meta WhatsApp Business Platform (Cloud API)**: Webhook at `POST /api/iks/whatsapp/` with `GET` challenge verification. Supports conversational self-registration, field photos, voice notes, and outbound WhatsApp replies/alerts via Meta Graph API (with mock fallback).
 - **Dynamic Recipient Resolution**: When an alert is approved, all active registered recipients in `AlertRecipient` are dynamically queried from the database and sent warnings via their preferred channel and language.
+
+### Latency trial (30 or more)
+
+Each alert is one trial. De-duplication keeps a single alert open until a
+later assessment is `normal`, so use a new `device_id` per trial or wait
+until the level returns to normal before the next rise.
+
+1. Post at least two water-level readings that cross moderate or high
+   (firmware default is a post every 15 minutes; a simulator may use a
+   shorter interval). Note the station clock when the packet leaves the node
+   if you also want the radio delay; the server records receipt separately.
+2. Open the dashboard. The stored assessment `created_at` is when the
+   decision existed for the dashboard to read.
+3. As a coordinator, approve the pending warning and record who approved it.
+4. Download `GET /api/alerts/latency-trials.csv` (or the Alert admin action
+   "Export latency timestamps (CSV)").
+
+Columns used for the dissertation:
+
+| Column | Meaning |
+|---|---|
+| `reading_received_at` | Server time the reading was stored |
+| `assessment_created_at` | Server time the decision snapshot was stored |
+| `alert_queued_at` | Pending alert created |
+| `approved_at` / `approved_by` | Coordinator approval |
+| `delivery_created_at` | Delivery row written |
+| `delivery_accepted_at` | Provider acceptance time, or the time the successful response was received |
+| `seconds_reading_to_assessment` | Reading receipt to decision |
+| `seconds_approval_to_provider_acceptance` | Approval to provider acceptance |
+
+Repeat until the sheet has at least 30 alert ids. The same fields are on
+`GET /api/alerts/<id>/`, `GET /api/alerts/<id>/deliveries/`, and
+`GET /api/forecasting/assessments/`.
 
 The acknowledgment endpoint simulates the future USSD "reply to confirm"
 flow. It marks an alert acknowledged and records `acknowledged_at`; actual

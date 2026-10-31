@@ -82,7 +82,7 @@ def encrypt_existing_phones(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("alerts", "0004_alert_delivery_and_counts"),
+        ("alerts", "0006_rate_of_rise_and_latency"),
     ]
 
     operations = [
@@ -117,14 +117,11 @@ class Migration(migrations.Migration):
             field=models.CharField(blank=True, max_length=64, null=True),
         ),
         migrations.RunPython(encrypt_existing_phones, migrations.RunPython.noop),
+        # 0005_rate_of_rise_and_latency already renamed this index. Drop it
+        # before the plaintext column so the migration graph stays linear.
         migrations.RemoveIndex(
             model_name="alertdelivery",
-            name="alerts_alert_recipie_9f430b_idx",
-        ),
-        migrations.RenameIndex(
-            model_name="alertdelivery",
-            old_name="alerts_alert_alert_i_a22e8a_idx",
-            new_name="alerts_aler_alert_i_50d7bc_idx",
+            name="alerts_aler_recipie_4ec60f_idx",
         ),
         migrations.RemoveField(model_name="alert", name="recipient_phone"),
         migrations.RemoveField(model_name="alertdelivery", name="recipient_phone"),

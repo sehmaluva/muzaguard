@@ -43,6 +43,11 @@ services:
         value: "false"
       - key: DJANGO_ALLOWED_HOSTS
         value: "localhost,127.0.0.1,.onrender.com"
+      # Static site from the muzaguard-frontend service below. Render's default
+      # hostname follows the service name (same pattern as muzaguard-backend).
+      # Replace this if the live dashboard URL differs.
+      - key: DJANGO_CORS_ALLOWED_ORIGINS
+        value: "https://muzaguard-frontend.onrender.com"
       - key: DJANGO_SECRET_KEY
         generateValue: true
       - key: JWT_SIGNING_KEY

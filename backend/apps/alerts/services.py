@@ -86,6 +86,33 @@ class ApprovalError(Exception):
         self.status_code = status_code
 
 
+def _provider_accepted_at(response):
+    """Time the provider accepted the message.
+
+    Uses a timestamp on the provider payload when one is present. Otherwise
+    this is the time the successful response was received, which is after
+    ``Alert.approved_at`` so approval-to-acceptance latency can be measured.
+    """
+
+    from django.utils.dateparse import parse_datetime
+
+    if isinstance(response, dict):
+        for key in ("date_created", "dateCreated", "accepted_at", "timestamp"):
+            raw = response.get(key)
+            if raw is None or raw == "":
+                continue
+            if hasattr(raw, "isoformat"):
+                parsed = raw
+            else:
+                parsed = parse_datetime(str(raw))
+            if parsed is None:
+                continue
+            if timezone.is_naive(parsed):
+                parsed = timezone.make_aware(parsed, timezone.utc)
+            return parsed
+    return timezone.now()
+
+
 def _message_id(response):
     if not isinstance(response, dict):
         return None
@@ -123,14 +150,14 @@ def bilingual_warning(device_id: str, risk_level: str = Alert.RISK_HIGH, explana
         )
     elif clean_risk == Alert.RISK_MODERATE:
         english = (
-            f"FLOOD WARNING: River levels at station {device_id} are rising rapidly due to heavy rain. "
+            f"FLOOD WARNING: River levels at station {device_id} are rising. "
             "Prepare for possible flooding: Secure your homestead, keep children away from riverbanks, "
-            "and prepare to move to higher ground if rain persists."
+            "and prepare to move to higher ground if the river keeps rising."
         )
         shona = (
-            f"YAMBIRO YEMVURA: Mvura yemurwizi iri kukwira zvakanyanya pa {device_id} nekuda kwemvura iri kunaya. "
+            f"YAMBIRO YEMVURA: Mvura yerwizi iri kukwira pa {device_id}. "
             "Garai makagadzirira: Chengetedzai midziyo nezvipfuyo, musatendere vana kuswedera pedyo nerwizi, "
-            "uye garai makagadzirira kutamira kunzvimbo dzakakwirira."
+            "uye garai makagadzirira kutamira kunzvimbo dzakakwirira kana rwizi rwuri kuramba rwuchikwira."
         )
     else:
         english = (
@@ -181,38 +208,69 @@ def _send_alert(
     )
 
 
-def trigger_alert_for_device(device_id: str) -> list[Alert]:
-    """Queue an alert event for a station flood breach.
-    Creates exactly ONE Alert record representing the incident, regardless of recipient count.
+def _event_already_open(device_id: str, current_assessment_id: int | None = None) -> bool:
+    """True when this rise already has an alert and the river has not returned to normal."""
+
+    from apps.forecasting.models import RiskAssessment
+
+    latest = (
+        Alert.objects.filter(device_id=device_id).order_by("-created_at", "-pk").first()
+    )
+    if latest is None:
+        return False
+    if latest.status == Alert.STATUS_PENDING:
+        return True
+    cleared = RiskAssessment.objects.filter(
+        device_id=device_id,
+        created_at__gt=latest.created_at,
+        risk_level__in=("normal", "low"),
+    )
+    if current_assessment_id:
+        cleared = cleared.exclude(pk=current_assessment_id)
+    return not cleared.exists()
+
+
+def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool = False) -> list[Alert]:
+    """Queue one pending warning for a moderate or high assessment.
+
+    A second pending row is not created while a warning for this rise is still
+    open. The event closes once a later assessment is normal, so the next rise
+    can queue a new warning. Sending happens only after a coordinator approves.
     """
-    assessment = assess_flood_risk(device_id)
-    if assessment.risk_level != Alert.RISK_HIGH and assessment.risk_level != Alert.RISK_MODERATE:
+
+    risk_level = (getattr(assessment, "risk_level", "") or "").lower()
+    if risk_level not in (Alert.RISK_MODERATE, Alert.RISK_HIGH):
         return []
 
-    # If there is already an unapproved pending alert for this station, return it
-    existing_pending = Alert.objects.filter(device_id=device_id, status=Alert.STATUS_PENDING).first()
+    device_id = assessment.device_id
+    existing_pending = (
+        Alert.objects.filter(device_id=device_id, status=Alert.STATUS_PENDING)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
     if existing_pending:
         return [existing_pending]
+    if _event_already_open(device_id, getattr(assessment, "pk", None)):
+        return []
 
     recipients_count = AlertRecipient.objects.filter(is_active=True).count()
-    if recipients_count == 0:
+    if require_recipients and recipients_count == 0:
         raise NoActivePrimaryRecipients(
             "Flood threat detected, but no registered recipients are in the database."
         )
 
-    reason = assessment.explanation.strip() or f"River water level safety threshold exceeded at station {device_id}."
-    shona, english, default_msg = bilingual_warning(
-        device_id,
-        risk_level=assessment.risk_level,
-        explanation=reason,
+    reason = (assessment.explanation or "").strip() or (
+        f"River level rate of rise is {risk_level} at station {device_id}."
     )
+    shona, english, default_msg = bilingual_warning(device_id, risk_level=risk_level, explanation=reason)
     now = timezone.now()
-
+    reading = getattr(assessment, "reading", None)
+    reading_received_at = getattr(assessment, "reading_received_at", None)
     alert = Alert.objects.create(
         device_id=device_id,
-        risk_level=assessment.risk_level,
-        forecast_status=assessment.status,
-        confidence=assessment.confidence,
+        risk_level=risk_level,
+        forecast_status=Alert.FORECAST_RATE,
+        confidence=getattr(assessment, "confidence", None),
         explanation=reason,
         message_sent=default_msg,
         message_shona=shona,
@@ -220,27 +278,60 @@ def trigger_alert_for_device(device_id: str) -> list[Alert]:
         channel=Alert.CHANNEL_SMS,
         recipient_phone="",
         status=Alert.STATUS_PENDING,
-        breach_detected_at=now,
+        reading=reading if getattr(reading, "pk", None) else None,
+        assessment=assessment if getattr(assessment, "pk", None) else None,
+        reading_received_at=reading_received_at,
+        assessment_created_at=getattr(assessment, "created_at", None),
+        breach_detected_at=reading_received_at or now,
         queued_at=now,
         total_recipients=recipients_count,
         succeeded_count=0,
         failed_count=0,
     )
 
-    # Queue initial delivery stubs for primary coordinators
     primary_recipients = AlertRecipient.objects.filter(role=AlertRecipient.ROLE_PRIMARY, is_active=True)
-    for r in primary_recipients:
+    for recipient in primary_recipients:
         AlertDelivery.objects.create(
             alert=alert,
-            recipient_phone=r.phone_number,
-            recipient_name=r.name,
-            channel=r.preferred_channel if r.preferred_channel != "both" else "sms",
-            language=r.preferred_language,
-            message_text=shona if r.preferred_language == AlertRecipient.LANG_SHONA else english,
+            recipient_phone=recipient.phone_number,
+            recipient_name=recipient.name,
+            channel=recipient.preferred_channel if recipient.preferred_channel != "both" else "sms",
+            language=recipient.preferred_language,
+            message_text=shona if recipient.preferred_language == AlertRecipient.LANG_SHONA else english,
             status=AlertDelivery.STATUS_PENDING,
         )
-
     return [alert]
+
+
+def trigger_alert_for_device(device_id: str) -> list[Alert]:
+    """Queue one pending warning when the current decision is moderate or high.
+
+    Used by the coordinator's manual queue action. A new sensor reading queues
+    the same way. Neither path sends SMS until the warning is approved.
+    """
+
+    from apps.forecasting.recording import persist_assessment
+    from apps.sensors.models import SensorReading
+
+    assessment = assess_flood_risk(device_id)
+    if assessment.risk_level not in (Alert.RISK_MODERATE, Alert.RISK_HIGH):
+        return []
+    existing_pending = (
+        Alert.objects.filter(device_id=device_id, status=Alert.STATUS_PENDING)
+        .order_by("-created_at", "-pk")
+        .first()
+    )
+    if existing_pending:
+        return [existing_pending]
+    if _event_already_open(device_id):
+        return []
+    reading = (
+        SensorReading.objects.filter(device_id=device_id)
+        .order_by("-recorded_at", "-created_at", "-pk")
+        .first()
+    )
+    record = persist_assessment(device_id, assessment, reading)
+    return queue_pending_alert_for_assessment(record, require_recipients=True)
 
 
 def approve_alert(
@@ -324,8 +415,10 @@ def approve_alert(
                 from .sanitizer import sanitize_error
                 err_msg = sanitize_error(str(e))
 
+            accepted_at = None
             if delivery_status == AlertDelivery.STATUS_SENT:
                 succeeded_count += 1
+                accepted_at = _provider_accepted_at(res)
             else:
                 failed_count += 1
 
@@ -339,7 +432,8 @@ def approve_alert(
                 status=delivery_status,
                 sandbox_message_id=msg_id,
                 error_message=err_msg,
-                sent_at=now if delivery_status == AlertDelivery.STATUS_SENT else None,
+                sent_at=accepted_at,
+                accepted_at=accepted_at,
             )
 
     alert.total_recipients = len(recipients)
@@ -390,9 +484,11 @@ def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
 
         if new_status == AlertDelivery.STATUS_SENT:
             retried_success += 1
+            accepted_at = _provider_accepted_at(res) if msg_id else now
             d.status = AlertDelivery.STATUS_SENT
             d.sandbox_message_id = msg_id
-            d.sent_at = now
+            d.sent_at = accepted_at
+            d.accepted_at = accepted_at
             d.error_message = ""
         else:
             retried_fail += 1

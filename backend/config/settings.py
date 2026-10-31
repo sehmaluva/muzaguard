@@ -52,7 +52,9 @@ SECRET_KEY = os.environ.get("DJANGO_SECRET_KEY", "insecure-dev-key-change-me")
 
 MUZAGUARD_DEVICE_API_KEY = os.environ.get("MUZAGUARD_DEVICE_API_KEY", "")
 
-DEBUG = env_bool("DJANGO_DEBUG", True)
+# Fail closed: production stays off unless DJANGO_DEBUG is set explicitly.
+# Local examples and docker-compose set DJANGO_DEBUG=True.
+DEBUG = env_bool("DJANGO_DEBUG", False)
 
 # Django's test runner forces DEBUG=False. Phone helpers still need a key then.
 TESTING = "test" in sys.argv
@@ -61,8 +63,10 @@ ALLOWED_HOSTS = env_list(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,testserver,backend,nginx,frontend,.onrender.com,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
 )
-if DEBUG and "*" not in ALLOWED_HOSTS:
-    ALLOWED_HOSTS.append("*")
+# Django's test client sends Host: testserver. Keep that host allowed when
+# DJANGO_ALLOWED_HOSTS overrides the default, without opening every host.
+if "testserver" not in ALLOWED_HOSTS:
+    ALLOWED_HOSTS.append("testserver")
 
 CSRF_TRUSTED_ORIGINS = env_list(
     "DJANGO_CSRF_TRUSTED_ORIGINS",
@@ -258,33 +262,76 @@ SIMPLE_JWT = {
 
 
 # ---------------------------------------------------------------------------
-# CORS (permissive for multi-client demo: Web, Mobile, ESP32, Simulators)
+# CORS
 # ---------------------------------------------------------------------------
+# Browser clients must be listed explicitly. The ESP32 node, Africa's Talking
+# USSD/SMS callbacks, and WhatsApp webhooks are server-to-server and do not
+# send an Origin header, so this list does not apply to them.
+#
+# DJANGO_CORS_ALLOWED_ORIGINS is a comma-separated list of origins (scheme,
+# host, and port; no path). The default covers the Vite dev server and the
+# docker-compose nginx / frontend ports. Set the deployed dashboard origin
+# in production (see render.yaml).
 from corsheaders.defaults import default_headers
 
-CORS_ALLOW_ALL_ORIGINS = True
+_LOCAL_DASHBOARD_ORIGINS = ",".join(
+    [
+        "http://localhost:5173",
+        "http://127.0.0.1:5173",
+        "http://localhost",
+        "http://127.0.0.1",
+        "http://localhost:80",
+        "http://127.0.0.1:80",
+    ]
+)
+CORS_ALLOWED_ORIGINS = env_list(
+    "DJANGO_CORS_ALLOWED_ORIGINS",
+    _LOCAL_DASHBOARD_ORIGINS,
+)
+CORS_ALLOW_ALL_ORIGINS = False
 CORS_ALLOW_HEADERS = list(default_headers) + [
     "x-device-api-key",
 ]
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https:\/\/.*\.onrender\.com$",
-    r"^https:\/\/.*\.ngrok.*$",
-    r"^http:\/\/localhost(:[0-9]+)?$",
-]
+# The previous onrender.com and ngrok wildcards matched every site on those
+# platforms, so they are not used. While DEBUG is on, any localhost or
+# 127.0.0.1 port is also accepted so the Vite dev server can change ports.
+CORS_ALLOWED_ORIGIN_REGEXES = (
+    [
+        r"^http://localhost(:\d+)?$",
+        r"^http://127\.0\.0\.1(:\d+)?$",
+    ]
+    if DEBUG
+    else []
+)
 
-# Forecasting defaults. The forecasting app reads these values with fallbacks,
-# allowing deployments and tests to override them without schema changes.
+# Operational decision: rate of rise over a time window, then optional IKS
+# corroboration. Tests and deployments override these without a schema change.
+# FORECASTING_CONFIDENCE_THRESHOLD, FORECASTING_MIN_READINGS, and
+# FORECASTING_MAX_READINGS are no longer used to choose a model. They remain
+# so older environment files do not break.
 FORECASTING_CONFIDENCE_THRESHOLD = float(
     os.environ.get("FORECASTING_CONFIDENCE_THRESHOLD", "0.6")
 )
+# Expected spacing of a healthy node. Default matches the firmware send
+# interval (15 minutes). A gap is unexpected only when it exceeds this value
+# times FORECASTING_GAP_TOLERANCE. The check does not assume 5-minute samples.
+# Set this to 60 if the node reports hourly, so a normal hourly gap is not flagged.
 FORECASTING_EXPECTED_INTERVAL_MINUTES = float(
-    os.environ.get("FORECASTING_EXPECTED_INTERVAL_MINUTES", "5")
+    os.environ.get("FORECASTING_EXPECTED_INTERVAL_MINUTES", "15")
 )
+FORECASTING_GAP_TOLERANCE = float(os.environ.get("FORECASTING_GAP_TOLERANCE", "1.5"))
 FORECASTING_RECENT_WINDOW_MINUTES = float(
     os.environ.get("FORECASTING_RECENT_WINDOW_MINUTES", "30")
 )
 FORECASTING_MIN_READINGS = int(os.environ.get("FORECASTING_MIN_READINGS", "3"))
 FORECASTING_MAX_READINGS = int(os.environ.get("FORECASTING_MAX_READINGS", "30"))
+# Look-back for the rate-of-rise rule, in minutes, not a count of packets.
+# 60 minutes covers a 15-minute node with several samples and an on-time
+# hourly pair. If hourly packets can arrive late, set this to 120.
+FORECASTING_RATE_WINDOW_MINUTES = float(
+    os.environ.get("FORECASTING_RATE_WINDOW_MINUTES", "60")
+)
+# 0.2 cm/min is 12 cm/hour. 0.5 cm/min is 30 cm/hour.
 FORECASTING_RATE_MODERATE_CM_PER_MIN = float(
     os.environ.get("FORECASTING_RATE_MODERATE_CM_PER_MIN", "0.2")
 )
@@ -310,7 +357,16 @@ ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "1
 # report does not carry its own coordinates.
 IKS_DEFAULT_LAT = float(os.environ.get("IKS_DEFAULT_LAT", "-16.40"))
 IKS_DEFAULT_LNG = float(os.environ.get("IKS_DEFAULT_LNG", "31.05"))
+# Reports in this window can raise a rising sensor trend by one step
+# (normal -> moderate, moderate -> high). They never create an alert when
+# the sensor is flat or falling. Defaults: 2 reports at confidence >= 3
+# inside 12 hours. Lower MIN_REPORTS to 1 if a single confident report
+# should be enough.
 IKS_CORROBORATION_HOURS = float(os.environ.get("IKS_CORROBORATION_HOURS", "12"))
+IKS_CORROBORATION_MIN_REPORTS = int(os.environ.get("IKS_CORROBORATION_MIN_REPORTS", "2"))
+IKS_CORROBORATION_MIN_CONFIDENCE = int(
+    os.environ.get("IKS_CORROBORATION_MIN_CONFIDENCE", "3")
+)
 WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "muzaguard-dev").strip()
 WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
 WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()

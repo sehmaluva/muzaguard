@@ -8,6 +8,7 @@ from .views import (
     AlertDeliveryListView,
     AlertDetailView,
     AlertEscalationCheckView,
+    AlertLatencyExportView,
     AlertListView,
     AlertRecipientDetailView,
     AlertRecipientListCreateView,
@@ -21,6 +22,7 @@ from .views import (
 app_name = "alerts"
 
 urlpatterns = [
+    path("latency-trials.csv", AlertLatencyExportView.as_view(), name="latency-trials"),
     path("trigger/<str:device_id>/", AlertTriggerView.as_view(), name="trigger"),
     path("escalate-check/", AlertEscalationCheckView.as_view(), name="escalate-check"),
     path("sms/incoming/", IncomingSmsWebhookView.as_view(), name="sms-incoming"),

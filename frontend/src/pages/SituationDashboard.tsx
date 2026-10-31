@@ -103,8 +103,8 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
     }
   };
 
-  const riskLevel = review?.gated_decision.risk_level ?? "low";
-  const model = review?.lightgbm ?? null;
+  const riskLevel = review?.gated_decision.risk_level ?? "normal";
+  const threatTone = riskLevel === "normal" ? "low" : riskLevel || "low";
 
   return (
     <div className="eoc-page">
@@ -209,7 +209,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       ) : null}
 
       {/* Clean High-Level Threat Status */}
-      <div className={`eoc-threat-banner threat-${riskLevel || "low"}`} style={{ marginBottom: "20px" }}>
+      <div className={`eoc-threat-banner threat-${threatTone}`} style={{ marginBottom: "20px" }}>
         <div className="threat-left">
           <span className="threat-label">OVERALL WARD FLOOD THREAT</span>
           <div className="threat-status-row">
@@ -219,17 +219,18 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             </span>
           </div>
           <p className="threat-explanation">
-            {review?.gated_decision.explanation || "System telemetry within expected bounds."}
+            {review?.gated_decision.explanation || "Waiting for two water-level readings in the rate window."}
           </p>
+          {review?.gated_decision.corroboration_status ? (
+            <p className="threat-explanation">
+              Corroboration {review.gated_decision.corroboration_status}
+              {review.gated_decision.contributing_report_ids?.length
+                ? ` (reports ${review.gated_decision.contributing_report_ids.join(", ")})`
+                : ""}
+              . {review.gated_decision.corroboration_reason}
+            </p>
+          ) : null}
         </div>
-
-        {model ? (
-          <div className="threat-right">
-            <span className="model-prob-label">ML Forecast Probability</span>
-            <span className="model-prob-value">{(model.probability * 100).toFixed(0)}%</span>
-            <span className="model-prob-sub">Risk category: {model.risk_level.toUpperCase()}</span>
-          </div>
-        ) : null}
       </div>
 
       {/* 4 Clean Metric Stat Cards */}
@@ -394,12 +395,12 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <Cpu size={24} />
           </div>
           <div className="module-card-content">
-            <h3>Predictive Models & Forecast</h3>
+            <h3>Rate of rise & corroboration</h3>
             <p>
-              LightGBM flood prediction probability, SHAP feature importance breakdown (water level, rainfall, soil), and baseline comparisons.
+              Time-window rate of rise (normal, moderate, high), indigenous-knowledge corroboration, and the pending warning it queues for approval.
             </p>
             <span className="module-action-link">
-              <span>View Predictive Models</span>
+              <span>View the decision</span>
               <ArrowRight size={14} />
             </span>
           </div>
