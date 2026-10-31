@@ -261,19 +261,34 @@ CORS_ALLOWED_ORIGIN_REGEXES = [
     r"^http:\/\/localhost(:[0-9]+)?$",
 ]
 
-# Forecasting defaults. The forecasting app reads these values with fallbacks,
-# allowing deployments and tests to override them without schema changes.
+# Operational decision: rate of rise over a time window, then optional IKS
+# corroboration. Tests and deployments override these without a schema change.
+# FORECASTING_CONFIDENCE_THRESHOLD, FORECASTING_MIN_READINGS, and
+# FORECASTING_MAX_READINGS are no longer used to choose a model. They remain
+# so older environment files do not break.
 FORECASTING_CONFIDENCE_THRESHOLD = float(
     os.environ.get("FORECASTING_CONFIDENCE_THRESHOLD", "0.6")
 )
+# Expected spacing of a healthy node. Default matches the firmware send
+# interval (15 minutes). A gap is unexpected only when it exceeds this value
+# times FORECASTING_GAP_TOLERANCE. The check does not assume 5-minute samples.
+# Set this to 60 if the node reports hourly, so a normal hourly gap is not flagged.
 FORECASTING_EXPECTED_INTERVAL_MINUTES = float(
-    os.environ.get("FORECASTING_EXPECTED_INTERVAL_MINUTES", "5")
+    os.environ.get("FORECASTING_EXPECTED_INTERVAL_MINUTES", "15")
 )
+FORECASTING_GAP_TOLERANCE = float(os.environ.get("FORECASTING_GAP_TOLERANCE", "1.5"))
 FORECASTING_RECENT_WINDOW_MINUTES = float(
     os.environ.get("FORECASTING_RECENT_WINDOW_MINUTES", "30")
 )
 FORECASTING_MIN_READINGS = int(os.environ.get("FORECASTING_MIN_READINGS", "3"))
 FORECASTING_MAX_READINGS = int(os.environ.get("FORECASTING_MAX_READINGS", "30"))
+# Look-back for the rate-of-rise rule, in minutes, not a count of packets.
+# 60 minutes covers a 15-minute node with several samples and an on-time
+# hourly pair. If hourly packets can arrive late, set this to 120.
+FORECASTING_RATE_WINDOW_MINUTES = float(
+    os.environ.get("FORECASTING_RATE_WINDOW_MINUTES", "60")
+)
+# 0.2 cm/min is 12 cm/hour. 0.5 cm/min is 30 cm/hour.
 FORECASTING_RATE_MODERATE_CM_PER_MIN = float(
     os.environ.get("FORECASTING_RATE_MODERATE_CM_PER_MIN", "0.2")
 )
@@ -291,7 +306,16 @@ ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "1
 # report does not carry its own coordinates.
 IKS_DEFAULT_LAT = float(os.environ.get("IKS_DEFAULT_LAT", "-16.40"))
 IKS_DEFAULT_LNG = float(os.environ.get("IKS_DEFAULT_LNG", "31.05"))
+# Reports in this window can raise a rising sensor trend by one step
+# (normal -> moderate, moderate -> high). They never create an alert when
+# the sensor is flat or falling. Defaults: 2 reports at confidence >= 3
+# inside 12 hours. Lower MIN_REPORTS to 1 if a single confident report
+# should be enough.
 IKS_CORROBORATION_HOURS = float(os.environ.get("IKS_CORROBORATION_HOURS", "12"))
+IKS_CORROBORATION_MIN_REPORTS = int(os.environ.get("IKS_CORROBORATION_MIN_REPORTS", "2"))
+IKS_CORROBORATION_MIN_CONFIDENCE = int(
+    os.environ.get("IKS_CORROBORATION_MIN_CONFIDENCE", "3")
+)
 WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "muzaguard-dev").strip()
 WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
 WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()

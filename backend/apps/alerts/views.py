@@ -10,6 +10,9 @@ from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
 
 from .models import Alert, AlertDelivery, AlertRecipient
 from .serializers import AlertDeliverySerializer, AlertRecipientSerializer, AlertSerializer
+from apps.forecasting.decision import assess_flood_risk
+
+from .latency import latency_csv_response
 from .services import (
     ApprovalError,
     NoActivePrimaryRecipients,
@@ -37,8 +40,30 @@ class AlertTriggerView(APIView):
         except NoActivePrimaryRecipients as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         if not alerts:
-            return Response({"detail": "No high-risk alert was needed.", "alerts": []})
+            assessment = assess_flood_risk(device_id)
+            if assessment.risk_level in ("moderate", "high"):
+                detail = (
+                    "A warning for this rise is already open, so no duplicate was queued."
+                )
+            else:
+                detail = (
+                    "The rate-of-rise rule is not moderate or high, so no warning was queued."
+                )
+            return Response({"detail": detail, "alerts": []})
         return Response(AlertSerializer(alerts, many=True).data, status=status.HTTP_201_CREATED)
+
+
+class AlertLatencyExportView(APIView):
+    """CSV of evaluation timestamps. One row per delivery, one trial per alert."""
+
+    permission_classes = [IsViewerOrAbove]
+
+    def get(self, request):
+        queryset = Alert.objects.all()
+        device_id = request.query_params.get("device_id")
+        if device_id:
+            queryset = queryset.filter(device_id=device_id)
+        return latency_csv_response(queryset)
 
 
 class AlertListView(APIView):

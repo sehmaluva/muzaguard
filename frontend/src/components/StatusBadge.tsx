@@ -19,8 +19,8 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, value, size = "m
     if (normalized === "moderate") {
       return <span className={`badge badge-risk-moderate ${sz}`}>Moderate</span>;
     }
-    if (normalized === "low") {
-      return <span className={`badge badge-risk-low ${sz}`}>Low Risk</span>;
+    if (normalized === "low" || normalized === "normal") {
+      return <span className={`badge badge-risk-low ${sz}`}>{normalized === "normal" ? "Normal" : "Low Risk"}</span>;
     }
     return <span className={`badge badge-muted ${sz}`}>{value}</span>;
   }

@@ -32,6 +32,9 @@ class SensorReadingListCreateView(APIView):
         serializer = SensorReadingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
         reading = serializer.save()
+        from apps.forecasting.recording import record_reading_assessment
+
+        record_reading_assessment(reading)
         return Response(
             SensorReadingSerializer(reading).data,
             status=status.HTTP_201_CREATED,
