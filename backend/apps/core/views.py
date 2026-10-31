@@ -9,7 +9,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 
 from apps.core.models import Profile
-from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
+from apps.core.permissions import IsAdmin
 from apps.core.serializers import MeSerializer, UserManageSerializer
 
 
@@ -54,10 +54,7 @@ class MeView(APIView):
 
 
 class UserListView(APIView):
-    def get_permissions(self):
-        if self.request.method == "POST":
-            return [IsAuthenticated(), IsRescueCoordinator()]
-        return [IsAuthenticated(), IsViewerOrAbove()]
+    permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request):
         user_model = get_user_model()
@@ -88,7 +85,7 @@ class UserListView(APIView):
 
 
 class UserDetailView(APIView):
-    permission_classes = [IsAuthenticated, IsRescueCoordinator]
+    permission_classes = [IsAuthenticated, IsAdmin]
 
     def _get_user(self, lookup):
         user_model = get_user_model()

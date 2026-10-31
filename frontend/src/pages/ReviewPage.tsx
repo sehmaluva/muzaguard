@@ -83,7 +83,7 @@ function AlertDecision({
     >
       <div className="alert-meta">
         <span className={levelClass(alert.risk_level)}>{alert.risk_level}</span>
-        <span className="mono">{alert.recipient_phone}</span>
+        {alert.recipient_phone ? <span className="mono">{alert.recipient_phone}</span> : null}
       </div>
       <p className="message-sn">{alert.message_shona}</p>
       <p className="message-en">{alert.message_english}</p>

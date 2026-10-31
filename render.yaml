@@ -47,6 +47,12 @@ services:
         generateValue: true
       - key: JWT_SIGNING_KEY
         generateValue: true
+      # Generated per deployment. Not Fernet-formatted; the app derives a key.
+      # To rotate, prepend a new secret and keep the previous one, comma-separated.
+      - key: PHONE_ENCRYPTION_KEY
+        generateValue: true
+      - key: PHONE_HASH_KEY
+        generateValue: true
       - key: MUZAGUARD_DEVICE_API_KEY
         value: "change-me"
       - key: SMS_PROVIDER
@@ -110,6 +116,16 @@ services:
           type: web
           name: muzaguard-backend
           envVarKey: JWT_SIGNING_KEY
+      - key: PHONE_ENCRYPTION_KEY
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: PHONE_ENCRYPTION_KEY
+      - key: PHONE_HASH_KEY
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: PHONE_HASH_KEY
       - key: SMS_PROVIDER
         fromService:
           type: web

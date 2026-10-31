@@ -130,7 +130,7 @@ class IncomingSmsWebhookView(APIView):
         try:
             sms_client.send_sms(phone, reply_message)
         except Exception:
-            logger.exception("Failed sending reply SMS to %s", phone)
+            logger.exception("Failed sending reply SMS")
 
         # Return response (support Twilio TwiML format if requested by header or standard JSON)
         accept_header = request.headers.get("Accept", "")
@@ -140,11 +140,13 @@ class IncomingSmsWebhookView(APIView):
 
             return HttpResponse(twiml, content_type="text/xml; charset=utf-8")
 
+        from apps.core.phone_crypto import mask_phone
+
         return Response(
             {
                 "status": "processed",
                 "action": action,
-                "phone": phone,
+                "phone": mask_phone(phone),
                 "reply": reply_message,
             },
             status=status.HTTP_200_OK,

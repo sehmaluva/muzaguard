@@ -44,16 +44,19 @@ class IksReportListCreateView(APIView):
 
     def get(self, request):
         reports = IksReport.objects.select_related("indicator", "recorded_by")
-        return Response(IksReportSerializer(reports[:100], many=True).data)
+        return Response(IksReportSerializer(reports[:100], many=True, context={"request": request}).data)
 
     def post(self, request):
-        serializer = IksReportSerializer(data=request.data)
+        serializer = IksReportSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         report = serializer.save(
             source=IksReport.SOURCE_FOCAL_PERSON,
             recorded_by=request.user,
         )
-        return Response(IksReportSerializer(report).data, status=status.HTTP_201_CREATED)
+        return Response(
+            IksReportSerializer(report, context={"request": request}).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class CorroborationView(APIView):
@@ -103,11 +106,10 @@ class UssdCallbackView(APIView):
             or ""
         ).strip()
         logger.info(
-            "USSD session callback: session=%s, serviceCode=%s, phone=%s, text='%s'",
+            "USSD session callback: session=%s, serviceCode=%s, text_length=%s",
             session_id,
             service_code,
-            phone,
-            text,
+            len(text),
         )
         # Handle Africa's Talking session event notifications (session finished, timeout, etc.)
         status_val = str(data.get("status") or request.POST.get("status") or "").strip()
@@ -222,7 +224,7 @@ class WhatsAppWebhookView(APIView):
                             "reply": reply,
                             "saved": True,
                             "action": "report",
-                            "report": IksReportSerializer(report).data,
+                            "report": IksReportSerializer(report, context={"request": request}).data,
                         }
                     )
                 except ReportError as exc:

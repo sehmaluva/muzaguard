@@ -1,6 +1,14 @@
 from django.conf import settings
 from django.contrib.gis.db import models
 
+from apps.core.phone_crypto import (
+    decrypt_phone,
+    encrypt_phone,
+    hash_phone,
+    mask_stored_phone,
+    require_e164,
+)
+
 
 class Indicator(models.Model):
     CATEGORY_INSECTS = "insects"
@@ -56,7 +64,9 @@ class IksReport(models.Model):
     location = models.PointField(srid=4326)
     reported_at = models.DateTimeField()
     confidence = models.PositiveSmallIntegerField()
-    reporter_phone_hash = models.CharField(max_length=64, blank=True)
+    reporter_phone_hash = models.CharField(max_length=64, blank=True, db_index=True)
+    reporter_phone_ciphertext = models.TextField(blank=True, default="")
+    reporter_phone_legacy_sha256 = models.CharField(max_length=64, blank=True, default="")
     media_type = models.CharField(max_length=16, choices=MEDIA_CHOICES, default=MEDIA_NONE)
     media_url = models.CharField(max_length=512, blank=True)
     media_caption = models.TextField(blank=True)
@@ -78,6 +88,27 @@ class IksReport(models.Model):
             models.Index(fields=["reported_at"]),
             models.Index(fields=["source"]),
         ]
+
+    def set_reporter_phone(self, raw: str) -> str:
+        normalized = require_e164(raw)
+        self.reporter_phone_ciphertext = encrypt_phone(normalized)
+        self.reporter_phone_hash = hash_phone(normalized)
+        self.reporter_phone_legacy_sha256 = ""
+        return normalized
+
+    @property
+    def reporter_phone(self) -> str:
+        """Decrypted E.164. Server-side only; do not serialize."""
+        if not self.reporter_phone_ciphertext:
+            return ""
+        try:
+            return decrypt_phone(self.reporter_phone_ciphertext)
+        except Exception:
+            return ""
+
+    @property
+    def phone_masked(self) -> str:
+        return mask_stored_phone(self.reporter_phone_ciphertext)
 
     def __str__(self):
         return f"{self.indicator.code} via {self.source}"

@@ -15,6 +15,8 @@ import urllib.error
 
 from django.conf import settings
 
+from apps.core.phone_crypto import mask_phone, redact_phones
+
 logger = logging.getLogger(__name__)
 
 
@@ -24,7 +26,9 @@ class MockMetaWhatsAppClient:
     def send_message(self, phone_number: str, message: str) -> dict:
         wamid = f"wamid.HBgL{uuid.uuid4().hex[:24].upper()}"
         logger.info(
-            "[MOCK META WHATSAPP] To %s (wamid: %s): %s", phone_number, wamid, message
+            "[MOCK META WHATSAPP] To %s (wamid: %s)",
+            mask_phone(phone_number) or "[redacted-phone]",
+            wamid,
         )
         return {
             "messaging_product": "whatsapp",
@@ -97,11 +101,11 @@ class _MetaCloudWhatsAppClient:
                 result["sandbox_message_id"] = wamid
                 return result
         except urllib.error.HTTPError as exc:
-            error_body = exc.read().decode("utf-8", errors="replace")
+            error_body = redact_phones(exc.read().decode("utf-8", errors="replace"))
             logger.error("Meta WhatsApp Cloud API error: %s (%s)", exc.code, error_body)
             raise RuntimeError(
                 f"Meta WhatsApp API returned HTTP {exc.code}: {error_body}"
-            ) from exc
+            ) from None
         except urllib.error.URLError as exc:
             logger.error("Meta WhatsApp Cloud API connection failed: %s", exc.reason)
             raise RuntimeError(

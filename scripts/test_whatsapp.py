@@ -128,7 +128,7 @@ def simulate_incoming_webhook(phone: str, text: str):
                 channel=AlertRecipient.CHANNEL_WHATSAPP,
                 language=chosen_lang,
             )
-            print(f"✅ Handled Registration: Recipient {'created' if created else 'updated'} ({rec.phone_number}, {chosen_lang})")
+            print(f"✅ Handled Registration: Recipient {'created' if created else 'updated'} ({rec.phone_masked}, {chosen_lang})")
         elif clean_cmd in ("stop", "unregister", "kanzura", "quit"):
             deactivate_recipient(phone)
             print(f"✅ Handled Unsubscribe: Recipient {phone} marked inactive.")

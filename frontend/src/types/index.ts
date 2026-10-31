@@ -39,7 +39,8 @@ export interface IksReport {
   media_mime_type?: string;
   notes: string;
   raw_message?: string;
-  reporter_phone_hash?: string;
+  reporter_phone_masked?: string;
+  reporter_phone_protected?: boolean;
   recorded_by?: number | null;
   created_at?: string;
 }

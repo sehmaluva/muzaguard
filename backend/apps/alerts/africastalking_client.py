@@ -11,13 +11,15 @@ import uuid
 
 from django.conf import settings
 
+from apps.core.phone_crypto import mask_phone, redact_phones
+
 logger = logging.getLogger(__name__)
 
 
 class MockAfricasTalkingClient:
     def send_sms(self, phone_number: str, message: str) -> dict:
         message_id = f"AT-MOCK-{uuid.uuid4().hex[:16].upper()}"
-        logger.info("Mock Africa's Talking SMS to %s: %s", phone_number, message)
+        logger.info("Mock Africa's Talking SMS to %s", mask_phone(phone_number) or "[redacted-phone]")
         return {
             "SMSMessageData": {
                 "Message": "Sent",
@@ -45,7 +47,7 @@ class _SdkAfricasTalkingClient:
         try:
             return self.sms.send(message, [phone_number], **kwargs)
         except Exception as exc:
-            logger.error("Africa's Talking SMS API error for %s: %s", phone_number, exc)
+            logger.error("Africa's Talking SMS API error: %s", redact_phones(str(exc)))
             raise
 
 

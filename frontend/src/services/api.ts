@@ -376,6 +376,7 @@ export const api = {
   },
 
   async getRecipients(
+    token?: string | null,
     filters?: {
       role?: string;
       is_active?: boolean;
@@ -391,7 +392,18 @@ export const api = {
     if (filters?.registered_via) params.set("registered_via", filters.registered_via);
     if (filters?.search) params.set("search", filters.search);
     const query = params.toString() ? `?${params.toString()}` : "";
-    return request<AlertRecipientRecord[]>(`/alerts/recipients/${query}`, null);
+    return request<AlertRecipientRecord[]>(`/alerts/recipients/${query}`, token ?? null);
+  },
+
+  async updateRecipientPhone(
+    token: string | null,
+    id: number,
+    phoneNumber: string
+  ): Promise<AlertRecipientRecord> {
+    return request<AlertRecipientRecord>(`/alerts/recipients/${id}/phone/`, token, {
+      method: "POST",
+      body: JSON.stringify({ phone_number: phoneNumber }),
+    });
   },
 
   async createRecipient(

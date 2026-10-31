@@ -185,7 +185,6 @@ class AlertsTests(APITestCase):
 
     def test_recipient_list_create_and_update_api(self):
         self._auth(self.rescue)
-        # Create recipient via REST API
         post_data = {
             "name": "Village Head Chadereka",
             "phone_number": "0771239999",
@@ -193,11 +192,15 @@ class AlertsTests(APITestCase):
             "preferred_language": "sn",
             "village": "Village 4, Ward 1",
         }
+        denied = self.client.post("/api/alerts/recipients/", post_data, format="json")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+
+        self._auth(self.admin)
         create_resp = self.client.post("/api/alerts/recipients/", post_data, format="json")
         self.assertEqual(create_resp.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(create_resp.data["phone_number"], "+263771239999")
+        self.assertEqual(create_resp.data["phone_number"], "+263 77 *** **99")
+        self.assertNotIn("771239999", str(create_resp.data))
 
-        # List recipients
         list_resp = self.client.get("/api/alerts/recipients/?role=community")
         self.assertEqual(list_resp.status_code, status.HTTP_200_OK)
         self.assertGreaterEqual(len(list_resp.data), 1)

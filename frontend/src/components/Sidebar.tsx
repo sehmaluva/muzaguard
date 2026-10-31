@@ -22,6 +22,7 @@ interface SidebarProps {
   onLogout: () => void;
   open?: boolean;
   onClose?: () => void;
+  showDirectory?: boolean;
 }
 
 export const Sidebar: React.FC<SidebarProps> = ({
@@ -33,6 +34,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onLogout,
   open = false,
   onClose,
+  showDirectory = false,
 }) => {
   const roleFormat = (role: string) => {
     return role.replace(/_/g, " ").toUpperCase();
@@ -123,15 +125,17 @@ export const Sidebar: React.FC<SidebarProps> = ({
           ) : null}
         </button>
 
-        <button
-          type="button"
-          className={`eoc-nav-item ${currentScreen === "community" ? "active" : ""}`}
-          onClick={() => onNavigate("community")}
-          aria-current={currentScreen === "community" ? "page" : undefined}
-        >
-          <Users size={18} className="nav-icon" />
-          <span className="nav-label">Community & Users</span>
-        </button>
+        {showDirectory ? (
+          <button
+            type="button"
+            className={`eoc-nav-item ${currentScreen === "community" ? "active" : ""}`}
+            onClick={() => onNavigate("community")}
+            aria-current={currentScreen === "community" ? "page" : undefined}
+          >
+            <Users size={18} className="nav-icon" />
+            <span className="nav-label">Community & Users</span>
+          </button>
+        ) : null}
 
         <div className="eoc-nav-section-label" style={{ marginTop: "14px" }}>
           INTEGRATION

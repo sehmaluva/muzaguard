@@ -1,12 +1,15 @@
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
+from apps.core.phone_crypto import hash_phone, mask_phone, record_phone_audit, redact_gateway_payload
 
 from .models import Alert, AlertDelivery, AlertRecipient
 from .serializers import AlertDeliverySerializer, AlertRecipientSerializer, AlertSerializer
@@ -20,6 +23,10 @@ from .services import (
     retry_failed_deliveries,
     trigger_alert_for_device,
 )
+
+
+def _dump(serializer_cls, instance, request, many=False):
+    return serializer_cls(instance, many=many, context={"request": request})
 
 
 class AlertPagination(PageNumberPagination):
@@ -38,7 +45,7 @@ class AlertTriggerView(APIView):
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         if not alerts:
             return Response({"detail": "No high-risk alert was needed.", "alerts": []})
-        return Response(AlertSerializer(alerts, many=True).data, status=status.HTTP_201_CREATED)
+        return Response(_dump(AlertSerializer, alerts, request, many=True).data, status=status.HTTP_201_CREATED)
 
 
 class AlertListView(APIView):
@@ -52,7 +59,7 @@ class AlertListView(APIView):
             queryset = queryset.filter(status=request.query_params["status"])
         paginator = AlertPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)
-        return paginator.get_paginated_response(AlertSerializer(page, many=True).data)
+        return paginator.get_paginated_response(_dump(AlertSerializer, page, request, many=True).data)
 
 
 class AlertDetailView(APIView):
@@ -63,7 +70,7 @@ class AlertDetailView(APIView):
 
     def get(self, request, alert_id):
         alert = get_object_or_404(Alert, pk=alert_id)
-        return Response(AlertSerializer(alert).data)
+        return Response(_dump(AlertSerializer, alert, request).data)
 
     def patch(self, request, alert_id):
         alert = get_object_or_404(Alert, pk=alert_id)
@@ -110,7 +117,7 @@ class AlertDetailView(APIView):
                     delivery.message_text = alert.message_english or alert.message_sent
                 delivery.save(update_fields=["message_text"])
 
-        return Response(AlertSerializer(alert).data)
+        return Response(_dump(AlertSerializer, alert, request).data)
 
 
 class AlertDecisionView(APIView):
@@ -127,7 +134,7 @@ class AlertDecisionView(APIView):
             alert = get_object_or_404(Alert, pk=alert_id)
             if alert.status != Alert.STATUS_PENDING:
                 if alert.status in (Alert.STATUS_SENT, Alert.STATUS_FAILED) and alert.approved_by == request.user:
-                    return Response(AlertSerializer(alert).data)
+                    return Response(_dump(AlertSerializer, alert, request).data)
                 return Response({"detail": "Only a queued warning can be approved."}, status=status.HTTP_409_CONFLICT)
 
             alert.approval_reason = reason
@@ -154,13 +161,13 @@ class AlertDecisionView(APIView):
                 )
             except ApprovalError as exc:
                 return Response({"detail": str(exc)}, status=exc.status_code)
-            return Response(AlertSerializer(alert).data)
+            return Response(_dump(AlertSerializer, alert, request).data)
         else:
             try:
                 alert = reject_alert(alert_id, request.user, request.data.get("reason", ""))
             except ApprovalError as exc:
                 return Response({"detail": str(exc)}, status=exc.status_code)
-            return Response(AlertSerializer(alert).data)
+            return Response(_dump(AlertSerializer, alert, request).data)
 
 
 class AlertApproveView(AlertDecisionView):
@@ -215,7 +222,7 @@ class AlertBroadcastView(APIView):
                     "succeeded_count": alert.succeeded_count,
                     "failed_count": alert.failed_count,
                     "detail": f"Alert #{alert.id} was already broadcast.",
-                    "alert": AlertSerializer(alert).data,
+                    "alert": _dump(AlertSerializer, alert, request).data,
                 })
             return Response({"detail": "Only a queued warning can be approved."}, status=status.HTTP_409_CONFLICT)
 
@@ -254,7 +261,7 @@ class AlertBroadcastView(APIView):
             "succeeded_count": approved.succeeded_count,
             "failed_count": approved.failed_count,
             "detail": f"Emergency flood warning authorized: broadcast to {approved.total_recipients} registered community members ({approved.succeeded_count} delivered, {approved.failed_count} failed).",
-            "alert": AlertSerializer(approved).data,
+            "alert": _dump(AlertSerializer, approved, request).data,
         })
 
 
@@ -269,10 +276,12 @@ class AlertDeliveryListView(APIView):
             queryset = queryset.filter(status=status_param.lower())
         search = (request.query_params.get("search") or request.query_params.get("q") or "").strip()
         if search:
-            queryset = queryset.filter(
-                Q(recipient_phone__icontains=search) | Q(recipient_name__icontains=search)
-            )
-        return Response(AlertDeliverySerializer(queryset, many=True).data)
+            matched = Q(recipient_name__icontains=search)
+            digest = hash_phone(search)
+            if digest:
+                matched |= Q(recipient_phone_hash=digest)
+            queryset = queryset.filter(matched)
+        return Response(_dump(AlertDeliverySerializer, queryset, request, many=True).data)
 
 
 class AlertRetryFailedView(APIView):
@@ -287,7 +296,7 @@ class AlertRetryFailedView(APIView):
             "retried_success": retried_success,
             "retried_fail": retried_fail,
             "detail": f"Retried {retried_success + retried_fail} failed deliveries: {retried_success} sent, {retried_fail} failed.",
-            "alert": AlertSerializer(alert).data,
+            "alert": _dump(AlertSerializer, alert, request).data,
         })
 
 
@@ -301,7 +310,7 @@ class AlertAcknowledgeView(APIView):
         alert.status = Alert.STATUS_ACKNOWLEDGED
         alert.acknowledged_at = timezone.now()
         alert.save(update_fields=["status", "acknowledged_at"])
-        return Response(AlertSerializer(alert).data)
+        return Response(_dump(AlertSerializer, alert, request).data)
 
 
 class AlertEscalationCheckView(APIView):
@@ -309,14 +318,11 @@ class AlertEscalationCheckView(APIView):
 
     def post(self, request):
         alerts = check_and_escalate_unacknowledged_alerts()
-        return Response({"count": len(alerts), "alerts": AlertSerializer(alerts, many=True).data})
+        return Response({"count": len(alerts), "alerts": _dump(AlertSerializer, alerts, request, many=True).data})
 
 
 class AlertRecipientListCreateView(APIView):
-    def get_permissions(self):
-        if self.request.method == "POST":
-            return [IsRescueCoordinator()]
-        return [IsViewerOrAbove()]
+    permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request):
         queryset = AlertRecipient.objects.all().order_by("-created_at", "name")
@@ -331,33 +337,46 @@ class AlertRecipientListCreateView(APIView):
             queryset = queryset.filter(registered_via=request.query_params["registered_via"])
         q = (request.query_params.get("q") or request.query_params.get("search") or "").strip()
         if q:
-            queryset = queryset.filter(
-                Q(name__icontains=q)
-                | Q(phone_number__icontains=q)
-                | Q(village__icontains=q)
-            )
-        return Response(AlertRecipientSerializer(queryset, many=True).data)
+            matched = Q(name__icontains=q) | Q(village__icontains=q)
+            digest = hash_phone(q)
+            if digest:
+                matched |= Q(phone_hash=digest)
+            queryset = queryset.filter(matched)
+        return Response(_dump(AlertRecipientSerializer, queryset, request, many=True).data)
 
     def post(self, request):
-        serializer = AlertRecipientSerializer(data=request.data)
+        serializer = AlertRecipientSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
-        recipient = serializer.save(registered_via=AlertRecipient.REG_WEB)
-        return Response(AlertRecipientSerializer(recipient).data, status=status.HTTP_201_CREATED)
+        try:
+            with transaction.atomic():
+                recipient = serializer.save(registered_via=AlertRecipient.REG_WEB)
+                record_phone_audit(request.user, recipient, "phone_set")
+        except IntegrityError:
+            return Response(
+                {"phone_number": "A community member with this phone number is already registered."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(
+            _dump(AlertRecipientSerializer, recipient, request).data,
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class AlertRecipientDetailView(APIView):
-    permission_classes = [IsRescueCoordinator]
+    permission_classes = [IsAuthenticated, IsAdmin]
 
     def get(self, request, pk):
         recipient = get_object_or_404(AlertRecipient, pk=pk)
-        return Response(AlertRecipientSerializer(recipient).data)
+        return Response(_dump(AlertRecipientSerializer, recipient, request).data)
 
     def patch(self, request, pk):
         recipient = get_object_or_404(AlertRecipient, pk=pk)
-        serializer = AlertRecipientSerializer(recipient, data=request.data, partial=True)
+        serializer = AlertRecipientSerializer(
+            recipient, data=request.data, partial=True, context={"request": request}
+        )
         serializer.is_valid(raise_exception=True)
         recipient = serializer.save()
-        return Response(AlertRecipientSerializer(recipient).data)
+        return Response(_dump(AlertRecipientSerializer, recipient, request).data)
 
     def put(self, request, pk):
         return self.patch(request, pk)
@@ -372,6 +391,51 @@ class AlertRecipientDetailView(APIView):
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
+class AlertRecipientPhoneUpdateView(APIView):
+    """Admin-only phone change. Re-encrypts, re-hashes, and writes an audit row."""
+
+    permission_classes = [IsAuthenticated, IsAdmin]
+
+    def post(self, request, pk):
+        return self._update(request, pk)
+
+    def patch(self, request, pk):
+        return self._update(request, pk)
+
+    def _update(self, request, pk):
+        recipient = get_object_or_404(AlertRecipient, pk=pk)
+        raw = request.data.get("phone_number", "")
+        normalized = ""
+        from apps.core.phone_crypto import normalize_phone
+
+        if isinstance(raw, str):
+            normalized = normalize_phone(raw.strip())
+        if not normalized:
+            return Response(
+                {"phone_number": "Enter a valid phone number."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        digest = hash_phone(normalized)
+        if recipient.phone_hash == digest:
+            return Response(_dump(AlertRecipientSerializer, recipient, request).data)
+        if AlertRecipient.objects.filter(phone_hash=digest).exclude(pk=recipient.pk).exists():
+            return Response(
+                {"phone_number": "A community member with this phone number is already registered."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        try:
+            with transaction.atomic():
+                recipient.set_phone(normalized)
+                recipient.save(update_fields=["phone_ciphertext", "phone_hash", "updated_at"])
+                record_phone_audit(request.user, recipient, "phone_update")
+        except IntegrityError:
+            return Response(
+                {"phone_number": "A community member with this phone number is already registered."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        return Response(_dump(AlertRecipientSerializer, recipient, request).data)
+
+
 class WhatsAppTestSendView(APIView):
     """Directly test sending an outbound WhatsApp message via Meta Cloud API or mock."""
     permission_classes = [IsRescueCoordinator]
@@ -383,20 +447,21 @@ class WhatsAppTestSendView(APIView):
             return Response({"detail": "Phone number is required."}, status=status.HTTP_400_BAD_REQUEST)
 
         wa_client = get_whatsapp_client()
+        masked = mask_phone(phone)
         try:
             result = wa_client.send_message(phone, message)
             return Response({
                 "status": "success",
                 "mode": "mock" if getattr(wa_client, "using_mock", False) else "live",
-                "phone": phone,
-                "result": result,
+                "phone": masked,
+                "result": redact_gateway_payload(result),
             })
         except Exception as exc:
             from .sanitizer import sanitize_error
             return Response({
                 "status": "error",
                 "mode": "mock" if getattr(wa_client, "using_mock", False) else "live",
-                "phone": phone,
+                "phone": masked,
                 "error": sanitize_error(str(exc)),
             }, status=status.HTTP_400_BAD_REQUEST)
 
