@@ -117,10 +117,24 @@ The React dashboard authenticates with JWT access and refresh tokens:
 Dashboard accounts use Django's built-in `User` model plus a `core.Profile`
 role:
 
-- `admin`: full dashboard access.
-- `rescue_coordinator`: sensor, alert, and rescue triage access; can update
-  rescue report status when those APIs are implemented.
-- `viewer`: read-only dashboard access for supervisors or examiners.
+- `admin`: full dashboard access, including the staff user list, the subscriber
+  directory (masked phone numbers only), and phone-number changes.
+- `rescue_coordinator`: sensor, alert, and rescue triage access. Cannot open
+  the staff user list or the subscriber directory.
+- `viewer`: read-only dashboard access for supervisors or examiners. Cannot
+  open the staff user list or the subscriber directory.
+
+Phone numbers for subscribers, delivery logs, and new reporter records are
+encrypted with Fernet (`PHONE_ENCRYPTION_KEY`) and looked up by HMAC-SHA256
+(`PHONE_HASH_KEY`) of the normalised E.164 number (Zimbabwe numbers use +263).
+Decryption happens only on the server when an SMS or WhatsApp message is sent.
+The dashboard returns a mask such as `+263 77 *** **89` to admins. Set both
+variables before migrating a production database; local `DJANGO_DEBUG=true`
+derives development keys from `DJANGO_SECRET_KEY` when they are blank.
+Comma-separate encryption keys to rotate: the first encrypts, and every listed
+key can decrypt. Existing reporter values that are already a plain SHA-256
+digest cannot be reversed; they are kept in `reporter_phone_legacy_sha256`
+and are not usable for inbound matching.
 
 JWT lifetimes default to 30 minutes for access tokens and 7 days for refresh
 tokens. Set `JWT_SIGNING_KEY` in the environment for real deployments; the dev

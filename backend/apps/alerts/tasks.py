@@ -85,7 +85,7 @@ def execute_alert_broadcast_task(
                     if not msg_id:
                         err_msg = "SMS gateway returned error or empty response"
             except Exception as e:
-                logger.exception("Failed dispatch to %s via %s: %s", recipient.phone_number, ch, e)
+                logger.exception("Failed dispatch via %s", ch)
                 delivery_status = AlertDelivery.STATUS_FAILED
                 from .sanitizer import sanitize_error
                 err_msg = sanitize_error(str(e))
@@ -176,7 +176,7 @@ def retry_failed_deliveries_task(self, alert_id: int):
                 if not msg_id:
                     err_msg = "SMS gateway returned error or empty response"
         except Exception as e:
-            logger.exception("Retry failed for %s via %s: %s", phone, ch, e)
+            logger.exception("Retry failed via %s", ch)
             new_status = AlertDelivery.STATUS_FAILED
             from .sanitizer import sanitize_error
             err_msg = sanitize_error(str(e))

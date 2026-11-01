@@ -1,12 +1,20 @@
 from rest_framework import serializers
 
+from apps.core.phone_crypto import hash_phone, normalize_phone, phone_visible_to_user
+
 from .models import Alert, AlertDelivery, AlertRecipient
-from .phones import normalize_phone
 from .sanitizer import sanitize_error
+
+
+def _masked(serializer, ciphertext: str) -> str:
+    request = serializer.context.get("request")
+    user = getattr(request, "user", None)
+    return phone_visible_to_user(user, ciphertext)
 
 
 class AlertDeliverySerializer(serializers.ModelSerializer):
     alert_id = serializers.IntegerField(source="alert.id", read_only=True)
+    recipient_phone = serializers.SerializerMethodField()
     error_message = serializers.SerializerMethodField()
 
     class Meta:
@@ -28,11 +36,16 @@ class AlertDeliverySerializer(serializers.ModelSerializer):
         )
         read_only_fields = fields
 
+    def get_recipient_phone(self, obj):
+        return _masked(self, obj.recipient_phone_ciphertext)
+
     def get_error_message(self, obj):
         return sanitize_error(obj.error_message)
 
 
 class AlertRecipientSerializer(serializers.ModelSerializer):
+    phone_number = serializers.CharField(required=False, allow_blank=True, write_only=True)
+
     class Meta:
         model = AlertRecipient
         fields = (
@@ -49,26 +62,48 @@ class AlertRecipientSerializer(serializers.ModelSerializer):
             "updated_at",
         )
         read_only_fields = ("id", "created_at", "updated_at")
-        extra_kwargs = {
-            "phone_number": {"validators": []},
-        }
 
     def validate_phone_number(self, value):
+        if self.instance is not None:
+            raise serializers.ValidationError(
+                "Use the admin phone update endpoint to change a phone number."
+            )
         normalized = normalize_phone(value)
         if not normalized:
             raise serializers.ValidationError("Enter a valid phone number.")
-        qs = AlertRecipient.objects.filter(phone_number=normalized)
-        if self.instance:
-            qs = qs.exclude(pk=self.instance.pk)
-        if qs.exists():
-            raise serializers.ValidationError("A community member with this phone number is already registered.")
+        if AlertRecipient.objects.filter(phone_hash=hash_phone(normalized)).exists():
+            raise serializers.ValidationError(
+                "A community member with this phone number is already registered."
+            )
         return normalized
+
+    def validate(self, attrs):
+        if self.instance is None and not attrs.get("phone_number"):
+            raise serializers.ValidationError({"phone_number": "Enter a valid phone number."})
+        return attrs
+
+    def create(self, validated_data):
+        raw = validated_data.pop("phone_number")
+        recipient = AlertRecipient(**validated_data)
+        recipient.set_phone(raw)
+        recipient.save()
+        return recipient
+
+    def update(self, instance, validated_data):
+        validated_data.pop("phone_number", None)
+        return super().update(instance, validated_data)
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["phone_number"] = _masked(self, instance.phone_ciphertext)
+        return data
 
 
 class AlertSerializer(serializers.ModelSerializer):
     total_recipients = serializers.IntegerField(read_only=True)
     succeeded_count = serializers.IntegerField(read_only=True)
     failed_count = serializers.IntegerField(read_only=True)
+    recipient_phone = serializers.SerializerMethodField()
     approved_by_username = serializers.SerializerMethodField()
     reading_id = serializers.IntegerField(read_only=True)
     assessment_id = serializers.IntegerField(read_only=True)
@@ -86,6 +121,9 @@ class AlertSerializer(serializers.ModelSerializer):
             "total_recipients", "succeeded_count", "failed_count",
         )
         read_only_fields = fields
+
+    def get_recipient_phone(self, obj):
+        return _masked(self, obj.recipient_phone_ciphertext)
 
     def get_approved_by_username(self, obj):
         user = obj.approved_by

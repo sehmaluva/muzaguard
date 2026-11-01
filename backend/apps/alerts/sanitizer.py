@@ -1,5 +1,7 @@
 import re
 
+from apps.core.phone_crypto import redact_phones
+
 
 def sanitize_error(text: str | None) -> str:
     """Mask tokens, API keys, and bearer credentials from error strings.
@@ -35,4 +37,4 @@ def sanitize_error(text: str | None) -> str:
         cleaned,
         flags=re.IGNORECASE,
     )
-    return cleaned
+    return redact_phones(cleaned)

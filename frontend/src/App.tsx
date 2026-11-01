@@ -54,11 +54,18 @@ export default function App() {
   const [menuOpen, setMenuOpen] = useState(false);
 
   const canDecide = user?.role === "admin" || user?.role === "rescue_coordinator";
+  const isAdmin = user?.role === "admin" || Boolean(user?.is_superuser);
 
   // Persist active navigation screen across browser reloads
   useEffect(() => {
     saveStoredScreen(screen);
   }, [screen]);
+
+  useEffect(() => {
+    if (screen === "community" && user && !isAdmin) {
+      setScreen("situation");
+    }
+  }, [screen, user, isAdmin]);
 
   // Subscribe to background token refresh events and session expiry
   useEffect(() => {
@@ -164,6 +171,7 @@ export default function App() {
         iksReportsCount={reports.length}
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
+        showDirectory={isAdmin}
         onLogout={async () => {
           await api.logout();
           setToken(null);
@@ -220,7 +228,7 @@ export default function App() {
               onNavigateToForecast={() => navigate("forecast")}
               onNavigateToIks={() => navigate("iks")}
               onNavigateToAlerts={() => navigate("alerts")}
-              onNavigateToCommunity={() => navigate("community")}
+              onNavigateToCommunity={isAdmin ? () => navigate("community") : undefined}
             />
           ) : null}
 
@@ -268,6 +276,7 @@ export default function App() {
             <AlertsPage
               alerts={alerts}
               canDecide={canDecide}
+              canViewPhones={isAdmin}
               token={token}
               onDecide={async (alertId, action, reason, messages) => {
                 await api.decide(token, alertId, action, reason, messages);
@@ -277,7 +286,7 @@ export default function App() {
             />
           ) : null}
 
-          {screen === "community" ? (
+          {screen === "community" && isAdmin ? (
             <CommunityPage
               token={token}
               currentUser={user}

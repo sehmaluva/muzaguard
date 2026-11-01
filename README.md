@@ -44,7 +44,7 @@ Functional:
 | FR6 | Reviewer approves or rejects each alert, and the decision and reason are logged |
 | FR7 | Approved alerts go out by SMS in Shona and English |
 
-Non-functional: median system alert latency of 60 seconds or less (a design target, not a published standard), hashed phone numbers, operation on basic handsets, low hardware cost, and an audit log of every approval.
+Non-functional: median system alert latency of 60 seconds or less (a design target, not a published standard), phone numbers encrypted at rest with a keyed lookup hash, operation on basic handsets, low hardware cost, and an audit log of every approval and phone-number change.
 
 ## Getting started
 

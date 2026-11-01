@@ -462,10 +462,12 @@ export const IksPage: React.FC<IksPageProps> = ({
 
                       <td className="cell-notes">
                         {report.notes ? <p className="notes-text">{report.notes}</p> : null}
-                        {report.reporter_phone_hash ? (
-                          <span className="hash-code" title="Anonymized reporter cryptographic hash">
-                            Hash: {report.reporter_phone_hash.slice(0, 10)}…
+                        {report.reporter_phone_masked ? (
+                          <span className="hash-code" title="Masked reporter number">
+                            {report.reporter_phone_masked}
                           </span>
+                        ) : report.reporter_phone_protected ? (
+                          <span className="hash-code">Reporter phone protected</span>
                         ) : (
                           <span className="hash-code">Focal Verified</span>
                         )}

@@ -14,6 +14,7 @@ active ``.env`` file. See ``backend/README.md``.
 
 from datetime import timedelta
 from pathlib import Path
+import sys
 
 import dj_database_url
 from django.core.exceptions import ImproperlyConfigured
@@ -55,6 +56,9 @@ MUZAGUARD_DEVICE_API_KEY = os.environ.get("MUZAGUARD_DEVICE_API_KEY", "")
 # Local examples and docker-compose set DJANGO_DEBUG=True.
 DEBUG = env_bool("DJANGO_DEBUG", False)
 
+# Django's test runner forces DEBUG=False. Phone helpers still need a key then.
+TESTING = "test" in sys.argv
+
 ALLOWED_HOSTS = env_list(
     "DJANGO_ALLOWED_HOSTS",
     "localhost,127.0.0.1,testserver,backend,nginx,frontend,.onrender.com,.ngrok-free.app,.ngrok-free.dev,.ngrok.io,.ngrok.app",
@@ -69,9 +73,16 @@ CSRF_TRUSTED_ORIGINS = env_list(
     "http://localhost,http://localhost:80,http://localhost:5173,http://localhost:8000,https://*.onrender.com,https://*.ngrok-free.app,https://*.ngrok-free.dev,https://*.ngrok.io,https://*.ngrok.app",
 )
 
-# Trust reverse proxy SSL termination (ngrok, Nginx, Render load balancer)
+# Trust reverse proxy SSL termination (ngrok, Nginx, Render load balancer).
+# Harmless in local dev: without X-Forwarded-Proto: https the request stays HTTP.
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 USE_X_FORWARDED_HOST = True
+
+# HTTPS-only cookies, HSTS, and SSL redirect when DEBUG is false.
+# Kept as a small applied dict so local runserver (DEBUG=true) is unchanged.
+from apps.core.http_security import production_https_settings
+
+globals().update(production_https_settings(DEBUG))
 
 JWT_SIGNING_KEY = os.environ.get("JWT_SIGNING_KEY") or SECRET_KEY
 
@@ -327,6 +338,14 @@ FORECASTING_RATE_MODERATE_CM_PER_MIN = float(
 FORECASTING_RATE_HIGH_CM_PER_MIN = float(
     os.environ.get("FORECASTING_RATE_HIGH_CM_PER_MIN", "0.5")
 )
+
+# Phone numbers at rest. Do not commit real values.
+# PHONE_ENCRYPTION_KEY may be a Fernet key or any long secret (a Fernet key is
+# derived when the value is not already one). Comma-separate keys to rotate:
+# the first key encrypts new values and every listed key can decrypt.
+# PHONE_HASH_KEY is the HMAC secret for lookup hashes. Use a different secret.
+PHONE_ENCRYPTION_KEY = os.environ.get("PHONE_ENCRYPTION_KEY", "")
+PHONE_HASH_KEY = os.environ.get("PHONE_HASH_KEY", "")
 
 SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "africastalking").strip().lower()
 AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "").strip()

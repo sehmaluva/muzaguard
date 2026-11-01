@@ -190,7 +190,7 @@ def _send_alert(
         message_id = _message_id(response)
         delivery_status = Alert.STATUS_SENT if message_id else Alert.STATUS_FAILED
     except Exception:
-        logger.exception("Failed to send alert SMS to %s", phone_number)
+        logger.exception("Failed to send alert SMS")
         message_id = None
         delivery_status = Alert.STATUS_FAILED
     return Alert.objects.create(
@@ -410,7 +410,7 @@ def approve_alert(
                     if not msg_id:
                         err_msg = "SMS gateway returned error or empty response"
             except Exception as e:
-                logger.exception("Failed dispatch to %s via %s", recipient.phone_number, ch)
+                logger.exception("Failed dispatch via %s", ch)
                 delivery_status = AlertDelivery.STATUS_FAILED
                 from .sanitizer import sanitize_error
                 err_msg = sanitize_error(str(e))

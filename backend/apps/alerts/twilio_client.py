@@ -12,13 +12,15 @@ import uuid
 
 from django.conf import settings
 
+from apps.core.phone_crypto import mask_phone
+
 logger = logging.getLogger(__name__)
 
 
 class MockTwilioClient:
     def send_sms(self, phone_number: str, message: str) -> dict:
         message_id = f"SM{uuid.uuid4().hex[:32]}"
-        logger.info("[MOCK TWILIO SMS] To %s (SID: %s): %s", phone_number, message_id, message)
+        logger.info("[MOCK TWILIO SMS] To %s (SID: %s)", mask_phone(phone_number) or "[redacted-phone]", message_id)
         return {
             "sid": message_id,
             "status": "queued",

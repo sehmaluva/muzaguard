@@ -4,7 +4,6 @@ from django.contrib.gis.geos import Point
 from django.utils import timezone
 
 from apps.iks.models import IksReport, Indicator
-from apps.iks.phones import hash_phone
 
 
 class Command(BaseCommand):
@@ -29,7 +28,7 @@ class Command(BaseCommand):
                 "confidence": 5,
                 "location": Point(31.062, -16.398, srid=4326),
                 "reported_at": now - timedelta(minutes=25),
-                "reporter_phone_hash": hash_phone("+263771998877"),
+                "phone": "+263771998877",
                 "media_type": IksReport.MEDIA_IMAGE,
                 "media_url": "https://images.unsplash.com/photo-1544984243-ec57ea16fe25?auto=format&fit=crop&w=800&q=80",
                 "media_caption": "Musengezi river is muddy and brown, rising over the north gauge bank.",
@@ -43,7 +42,7 @@ class Command(BaseCommand):
                 "confidence": 4,
                 "location": Point(31.045, -16.412, srid=4326),
                 "reported_at": now - timedelta(hours=1, minutes=10),
-                "reporter_phone_hash": hash_phone("+263772112233"),
+                "phone": "+263772112233",
                 "media_type": IksReport.MEDIA_AUDIO,
                 "media_url": "https://actions.google.com/sounds/v1/water/rain_heavy.ogg",
                 "media_caption": "Voice note: Masvosve akawanda achikwira kumakomo emukati. Ants moving in dense lines towards ridges.",
@@ -57,7 +56,7 @@ class Command(BaseCommand):
                 "confidence": 4,
                 "location": Point(31.050, -16.400, srid=4326),
                 "reported_at": now - timedelta(hours=2, minutes=30),
-                "reporter_phone_hash": hash_phone("+263773445566"),
+                "phone": "+263773445566",
                 "media_type": IksReport.MEDIA_NONE,
                 "media_url": "",
                 "media_caption": "",
@@ -71,7 +70,7 @@ class Command(BaseCommand):
                 "confidence": 5,
                 "location": Point(31.055, -16.405, srid=4326),
                 "reported_at": now - timedelta(hours=3, minutes=15),
-                "reporter_phone_hash": "",
+                "phone": "",
                 "media_type": IksReport.MEDIA_NONE,
                 "media_url": "",
                 "media_caption": "",
@@ -85,7 +84,7 @@ class Command(BaseCommand):
                 "confidence": 4,
                 "location": Point(31.070, -16.390, srid=4326),
                 "reported_at": now - timedelta(hours=5),
-                "reporter_phone_hash": hash_phone("+263774889900"),
+                "phone": "+263774889900",
                 "media_type": IksReport.MEDIA_IMAGE,
                 "media_url": "https://images.unsplash.com/photo-1518709268805-4e9042af9f23?auto=format&fit=crop&w=800&q=80",
                 "media_caption": "Mvuu dzabuda mumakungwa. Two hippos observed on upper river banks.",
@@ -97,12 +96,16 @@ class Command(BaseCommand):
 
         count = 0
         for item in reports_data:
+            phone = item.pop("phone", "")
             report, created = IksReport.objects.update_or_create(
                 indicator=item["indicator"],
                 source=item["source"],
                 reported_at=item["reported_at"],
                 defaults=item,
             )
+            if phone:
+                report.set_reporter_phone(phone)
+                report.save(update_fields=["reporter_phone_ciphertext", "reporter_phone_hash", "reporter_phone_legacy_sha256"])
             count += 1
 
         self.stdout.write(self.style.SUCCESS(f"Seeded {count} multi-modal IKS reports successfully."))

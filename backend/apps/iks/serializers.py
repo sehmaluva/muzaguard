@@ -1,6 +1,7 @@
 from django.utils import timezone
 from rest_framework import serializers
 
+from apps.core.phone_crypto import phone_visible_to_user
 from apps.sensors.serializers import LocationField
 
 from .models import IksReport, Indicator
@@ -26,6 +27,8 @@ class IksReportSerializer(serializers.ModelSerializer):
     indicator_code = serializers.SlugField(write_only=True)
     location = LocationField()
     reported_at = serializers.DateTimeField(required=False)
+    reporter_phone_masked = serializers.SerializerMethodField()
+    reporter_phone_protected = serializers.SerializerMethodField()
 
     class Meta:
         model = IksReport
@@ -43,11 +46,32 @@ class IksReportSerializer(serializers.ModelSerializer):
             "media_mime_type",
             "notes",
             "raw_message",
-            "reporter_phone_hash",
+            "reporter_phone_masked",
+            "reporter_phone_protected",
             "recorded_by",
             "created_at",
         )
-        read_only_fields = ("id", "indicator", "source", "recorded_by", "created_at")
+        read_only_fields = (
+            "id",
+            "indicator",
+            "source",
+            "recorded_by",
+            "created_at",
+            "reporter_phone_masked",
+            "reporter_phone_protected",
+        )
+
+    def get_reporter_phone_masked(self, obj):
+        request = self.context.get("request")
+        user = getattr(request, "user", None)
+        return phone_visible_to_user(user, obj.reporter_phone_ciphertext)
+
+    def get_reporter_phone_protected(self, obj):
+        return bool(
+            obj.reporter_phone_ciphertext
+            or obj.reporter_phone_hash
+            or obj.reporter_phone_legacy_sha256
+        )
 
     def validate_confidence(self, value):
         if not 1 <= value <= 5:

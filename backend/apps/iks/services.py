@@ -8,7 +8,6 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from .models import IksReport, Indicator
-from .phones import hash_phone
 from .registry import INDICATORS
 
 
@@ -93,13 +92,12 @@ def create_report(
         except Exception:
             return None
     try:
-        return IksReport.objects.create(
+        report = IksReport(
             indicator=indicator,
             source=source,
             location=location or default_location(),
             reported_at=reported_at or timezone.now(),
             confidence=int(confidence),
-            reporter_phone_hash=hash_phone(phone) if phone else "",
             media_type=media_type,
             media_url=media_url,
             media_caption=media_caption,
@@ -108,6 +106,15 @@ def create_report(
             raw_message=raw_message,
             recorded_by=recorded_by,
         )
+        if phone:
+            from apps.core.phone_crypto import InvalidPhone
+
+            try:
+                report.set_reporter_phone(phone)
+            except InvalidPhone:
+                pass
+        report.save()
+        return report
     except Exception:
         return None
 

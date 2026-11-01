@@ -5,7 +5,6 @@ import {
   Check,
   CheckCircle2,
   Clock,
-  Copy,
   Edit3,
   ExternalLink,
   MessageSquare,
@@ -28,6 +27,7 @@ import { Pagination } from "../components/Pagination";
 interface AlertsPageProps {
   alerts: AlertRecord[];
   canDecide: boolean;
+  canViewPhones?: boolean;
   onDecide: (
     alertId: number,
     action: "approve" | "reject",
@@ -51,6 +51,7 @@ interface IncidentGroup {
 export const AlertsPage: React.FC<AlertsPageProps> = ({
   alerts,
   canDecide,
+  canViewPhones = false,
   onDecide,
   onRefresh,
   token,
@@ -76,7 +77,6 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
   const [deliverySearch, setDeliverySearch] = useState<string>("");
   const [retrying, setRetrying] = useState<boolean>(false);
   const [retryNotice, setRetryNotice] = useState<{ text: string; type: "success" | "error" } | null>(null);
-  const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
 
   // Audit log pagination
   const [auditPage, setAuditPage] = useState<number>(1);
@@ -317,12 +317,6 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
     } finally {
       setRetrying(false);
     }
-  };
-
-  const handleCopyPhone = (phone: string) => {
-    navigator.clipboard.writeText(phone);
-    setCopiedPhone(phone);
-    setTimeout(() => setCopiedPhone(null), 2000);
   };
 
   const formatDate = (isoString?: string | null) => {
@@ -1328,7 +1322,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                   <thead>
                     <tr>
                       <th>COMMUNITY RECIPIENT</th>
-                      <th>PHONE NUMBER</th>
+                      {canViewPhones ? <th>PHONE NUMBER</th> : null}
                       <th>DISPATCH CHANNEL</th>
                       <th>LANGUAGE</th>
                       <th>GATEWAY STATUS</th>
@@ -1338,7 +1332,6 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                   </thead>
                   <tbody>
                     {paginatedDeliveries.map((d) => {
-                      const isCopied = copiedPhone === d.recipient_phone;
                       const isSuccess = d.status === "sent";
 
                       return (
@@ -1348,25 +1341,11 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                               {d.recipient_name || "Community Member"}
                             </strong>
                           </td>
-                          <td>
-                            <div style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}>
+                          {canViewPhones ? (
+                            <td>
                               <code style={{ fontSize: "0.82rem", fontWeight: 600 }}>{d.recipient_phone}</code>
-                              <button
-                                type="button"
-                                onClick={() => handleCopyPhone(d.recipient_phone)}
-                                title={isCopied ? "Copied!" : "Copy phone"}
-                                style={{
-                                  background: "none",
-                                  border: "none",
-                                  cursor: "pointer",
-                                  padding: "2px",
-                                  color: isCopied ? "var(--accent-emerald)" : "var(--text-muted)",
-                                }}
-                              >
-                                {isCopied ? <Check size={13} /> : <Copy size={12} />}
-                              </button>
-                            </div>
-                          </td>
+                            </td>
+                          ) : null}
                           <td>
                             <span
                               className={`badge badge-sm ${

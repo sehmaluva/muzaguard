@@ -1,9 +1,7 @@
 import React, { FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import {
   AlertCircle,
-  Check,
   CheckCircle2,
-  Copy,
   Download,
   Edit2,
   Filter,
@@ -47,6 +45,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
 
   // Filter States
   const [searchQuery, setSearchQuery] = useState<string>("");
+  const [debouncedSearch, setDebouncedSearch] = useState<string>("");
   const [roleFilter, setRoleFilter] = useState<string>("all");
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
@@ -73,7 +72,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   // Edit Modal State
   const [editingItem, setEditingItem] = useState<AlertRecipientRecord | null>(null);
   const [editName, setEditName] = useState<string>("");
-  const [editPhone, setEditPhone] = useState<string>("");
+  const [newPhone, setNewPhone] = useState<string>("");
   const [editRole, setEditRole] = useState<string>("community");
   const [editChannel, setEditChannel] = useState<string>("sms");
   const [editLanguage, setEditLanguage] = useState<string>("en");
@@ -104,14 +103,12 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   const [newStaffSubmitting, setNewStaffSubmitting] = useState<boolean>(false);
   const [newStaffError, setNewStaffError] = useState<string | null>(null);
 
-  // Copied phone number helper
-  const [copiedPhone, setCopiedPhone] = useState<string | null>(null);
-
   const fetchData = useCallback(async () => {
     setError(null);
     try {
+      const digits = debouncedSearch.replace(/\D/g, "");
       const [recipientsData, usersData] = await Promise.all([
-        api.getRecipients().catch(() => []),
+        api.getRecipients(token, digits.length >= 9 ? { search: debouncedSearch } : undefined).catch(() => []),
         api.getUsers(token).catch(() => []),
       ]);
       setRecipients(recipientsData);
@@ -122,7 +119,12 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       setLoading(false);
       setRefreshing(false);
     }
-  }, [token]);
+  }, [token, debouncedSearch]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => setDebouncedSearch(searchQuery), 300);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
 
   useEffect(() => {
     void fetchData();
@@ -134,12 +136,6 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
     if (onRefreshAll) {
       await onRefreshAll();
     }
-  };
-
-  const handleCopyPhone = (phone: string) => {
-    navigator.clipboard.writeText(phone);
-    setCopiedPhone(phone);
-    setTimeout(() => setCopiedPhone(null), 2000);
   };
 
   const handleRegisterSubmit = async (e: FormEvent) => {
@@ -163,7 +159,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       });
 
       setFormFeedback({
-        text: `Community member ${formName || trimmedPhone} has been successfully registered for flood early warnings.`,
+        text: `${formName.trim() || "Community member"} has been registered for flood early warnings.`,
         type: "success",
       });
 
@@ -189,7 +185,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   const handleOpenEdit = (item: AlertRecipientRecord) => {
     setEditingItem(item);
     setEditName(item.name || "");
-    setEditPhone(item.phone_number);
+    setNewPhone("");
     setEditRole(item.role);
     setEditChannel(item.preferred_channel);
     setEditLanguage(item.preferred_language);
@@ -207,13 +203,15 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
     try {
       await api.updateRecipient(token, editingItem.id, {
         name: editName.trim() || "Community Resident",
-        phone_number: editPhone.trim(),
         role: editRole,
         preferred_channel: editChannel,
         preferred_language: editLanguage,
         village: editVillage.trim(),
         is_active: editIsActive,
       });
+      if (newPhone.trim()) {
+        await api.updateRecipientPhone(token, editingItem.id, newPhone.trim());
+      }
 
       setEditingItem(null);
       await fetchData();
@@ -369,7 +367,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
     const headers = [
       "ID",
       "Full Name",
-      "Phone Number",
+      "Phone Number (masked)",
       "Role",
       "Channel",
       "Language",
@@ -409,10 +407,13 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
-        const matchesName = (item.name || "").toLowerCase().includes(q);
-        const matchesPhone = item.phone_number.toLowerCase().includes(q);
-        const matchesVillage = (item.village || "").toLowerCase().includes(q);
-        if (!matchesName && !matchesPhone && !matchesVillage) return false;
+        const digits = q.replace(/\D/g, "");
+        if (digits.length < 9) {
+          const matchesName = (item.name || "").toLowerCase().includes(q);
+          const matchesPhone = item.phone_number.toLowerCase().includes(q);
+          const matchesVillage = (item.village || "").toLowerCase().includes(q);
+          if (!matchesName && !matchesPhone && !matchesVillage) return false;
+        }
       }
       // Role filter
       if (roleFilter !== "all" && item.role !== roleFilter) return false;
@@ -733,7 +734,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                 <thead>
                   <tr>
                     <th>RESIDENT / CONTACT</th>
-                    <th>MOBILE NUMBER</th>
+                    <th>MOBILE NUMBER (MASKED)</th>
                     <th>ALERT ROLE</th>
                     <th>CHANNEL</th>
                     <th>LANGUAGE</th>
@@ -745,7 +746,6 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                 </thead>
                 <tbody>
                   {paginatedRecipients.map((item) => {
-                    const isCopied = copiedPhone === item.phone_number;
                     return (
                       <tr key={item.id}>
                         {/* Name & Village */}
@@ -781,23 +781,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
 
                         {/* Phone */}
                         <td>
-                          <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-                            <code style={{ fontSize: "0.82rem", fontWeight: 600 }}>{item.phone_number}</code>
-                            <button
-                              type="button"
-                              onClick={() => handleCopyPhone(item.phone_number)}
-                              title={isCopied ? "Copied!" : "Copy phone number"}
-                              style={{
-                                background: "none",
-                                border: "none",
-                                cursor: "pointer",
-                                padding: "2px",
-                                color: isCopied ? "var(--accent-emerald)" : "var(--text-muted)",
-                              }}
-                            >
-                              {isCopied ? <Check size={14} /> : <Copy size={13} />}
-                            </button>
-                          </div>
+                          <code style={{ fontSize: "0.82rem", fontWeight: 600 }}>{item.phone_number}</code>
                         </td>
 
                         {/* Role */}
@@ -1399,15 +1383,30 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
 
               <div style={{ marginBottom: "12px" }}>
                 <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
-                  Phone Number
+                  Current number
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={editingItem.phone_number || "Hidden"}
+                  readOnly
+                />
+              </div>
+
+              <div style={{ marginBottom: "12px" }}>
+                <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
+                  New phone number
                 </label>
                 <input
                   type="tel"
                   className="form-input"
-                  value={editPhone}
-                  onChange={(e) => setEditPhone(e.target.value)}
-                  required
+                  value={newPhone}
+                  onChange={(e) => setNewPhone(e.target.value)}
+                  placeholder="+263771234567"
                 />
+                <span style={{ display: "block", marginTop: "4px", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                  Leave blank to keep the current number. The new number is stored encrypted.
+                </span>
               </div>
 
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
