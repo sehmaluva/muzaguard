@@ -17,10 +17,10 @@ INDICATORS = [
     {
         "code": "frogs_calling",
         "name_en": "Unusual frog calls",
-        "name_sn": "Mapurazi achichema zvisina mwero",
+        "name_sn": "Matatya achichema zvisina mwero",
         "category": "animals",
         "meaning_en": "Frogs call more than usual, which residents read as coming heavy rain.",
-        "meaning_sn": "Mapurazi anochema zvakanyanya, chiratidzo chemvura inouya.",
+        "meaning_sn": "Matatya anochema zvakanyanya, chiratidzo chemvura inouya.",
         "season": "Rainy season",
     },
     {
