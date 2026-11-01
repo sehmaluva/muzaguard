@@ -1,7 +1,14 @@
+from datetime import timedelta
+
 from django.contrib.gis.geos import Point
+from django.utils import timezone
 from rest_framework import serializers
 
 from apps.sensors.models import SensorReading
+
+# A device clock a few minutes fast is normal. Further ahead is not a
+# trustworthy sample time, so the ingest rejects it instead of storing it.
+RECORDED_AT_MAX_FUTURE_SKEW = timedelta(minutes=5)
 
 
 class LocationField(serializers.Field):
@@ -29,6 +36,9 @@ class LocationField(serializers.Field):
 
 class SensorReadingSerializer(serializers.ModelSerializer):
     location = LocationField()
+    # Optional on ingest. Real nodes omit this until NTP has synced; the
+    # server then stamps arrival time so rate-of-rise still has a timestamp.
+    recorded_at = serializers.DateTimeField(required=False, allow_null=True)
 
     class Meta:
         model = SensorReading
@@ -48,3 +58,20 @@ class SensorReadingSerializer(serializers.ModelSerializer):
             "created_at",
         )
         read_only_fields = ("id", "created_at")
+
+    def validate_recorded_at(self, value):
+        if value is None:
+            return None
+        if timezone.is_naive(value):
+            value = timezone.make_aware(value, timezone.get_current_timezone())
+        skew = value - timezone.now()
+        if skew > RECORDED_AT_MAX_FUTURE_SKEW:
+            raise serializers.ValidationError(
+                "Must not be more than 5 minutes ahead of the server clock."
+            )
+        return value
+
+    def create(self, validated_data):
+        if validated_data.get("recorded_at") is None:
+            validated_data["recorded_at"] = timezone.now()
+        return super().create(validated_data)

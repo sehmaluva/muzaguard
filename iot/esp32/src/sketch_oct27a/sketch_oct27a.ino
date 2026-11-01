@@ -3,6 +3,7 @@
 #include <WiFiClientSecure.h>
 #include <DHT.h>
 #include <TinyGPSPlus.h>
+#include <time.h>
 
 /* ====================================================================
    MUZAGUARD - ESP32 RIVER-LEVEL NODE (Chadereka Ward 1)
@@ -64,6 +65,43 @@ unsigned long lastTransmitTime = 0;
 bool firstRun = true; // Send first reading immediately upon boot/reset
 int postCounter = 0;
 
+// UTC. Offset 0 and no daylight rule so the formatted timestamp is Zulu.
+const char* NTP_SERVER = "pool.ntp.org";
+const long NTP_GMT_OFFSET_SEC = 0;
+const int NTP_DAYLIGHT_OFFSET_SEC = 0;
+// time() stays at the epoch until SNTP sets the clock. 2017-01-01 UTC is
+// past the ESP32 core's own "clock has been set" year check.
+const time_t NTP_SYNCED_EPOCH = 1483228800;
+bool ntpStarted = false;
+
+void startNtp() {
+  if (WiFi.status() != WL_CONNECTED || ntpStarted) {
+    return;
+  }
+  configTime(NTP_GMT_OFFSET_SEC, NTP_DAYLIGHT_OFFSET_SEC, NTP_SERVER);
+  ntpStarted = true;
+  Serial.println("[NTP] Syncing with pool.ntp.org (UTC)");
+}
+
+bool clockIsSynced() {
+  time_t now = time(nullptr);
+  return now >= NTP_SYNCED_EPOCH;
+}
+
+// Writes an ISO 8601 UTC timestamp, for example 2026-11-01T15:23:45Z.
+// Returns false when NTP has not synced so the caller leaves recorded_at out.
+bool formatRecordedAtUtc(char* out, size_t outLen) {
+  if (!clockIsSynced()) {
+    return false;
+  }
+  time_t now = time(nullptr);
+  struct tm utc;
+  if (gmtime_r(&now, &utc) == nullptr) {
+    return false;
+  }
+  return strftime(out, outLen, "%Y-%m-%dT%H:%M:%SZ", &utc) > 0;
+}
+
 void beep(int times, int onMs, int offMs) {
   for (int i = 0; i < times; i++) {
     digitalWrite(BUZZER_PIN, HIGH);
@@ -107,6 +145,7 @@ void connectToWiFi() {
   }
   if (WiFi.status() == WL_CONNECTED) {
     Serial.printf("\n[WiFi] Connected! IP: %s\n", WiFi.localIP().toString().c_str());
+    startNtp();
     beep(2, 80, 50); // Double-chirp when connected
   } else {
     Serial.println("\n[WiFi] Connection failed. Will retry in loop.");
@@ -179,12 +218,26 @@ void loop() {
     beep(1, 200, 0); // Audible warning for critical water level
   }
 
-  // 2. Format JSON Payload matching Muzaguard API
+  // 2. Format JSON Payload matching Muzaguard API.
+  // recorded_at is included only after NTP sync. Otherwise it is omitted
+  // and the backend stamps the reading with the server arrival time.
   postCounter++;
-  char jsonPayload[512];
-  snprintf(jsonPayload, sizeof(jsonPayload),
+  startNtp();
+  char recordedAt[32];
+  char recordedAtField[48];
+  recordedAtField[0] = '\0';
+  if (formatRecordedAtUtc(recordedAt, sizeof(recordedAt))) {
+    snprintf(recordedAtField, sizeof(recordedAtField),
+             "\"recorded_at\":\"%s\",", recordedAt);
+  } else {
+    Serial.println("  [NTP] Clock not synced; omitting recorded_at");
+  }
+
+  char jsonPayload[640];
+  int written = snprintf(jsonPayload, sizeof(jsonPayload),
     "{"
       "\"device_id\":\"%s\","
+      "%s"
       "\"location\":{\"lat\":%.6f,\"lng\":%.6f},"
       "\"water_level_cm\":%.1f,"
       "\"rainfall_mm\":%.1f,"
@@ -205,6 +258,7 @@ void loop() {
       "}"
     "}",
     DEVICE_ID,
+    recordedAtField,
     lat, lng,
     waterLevelCm,
     rainfallMm,
@@ -215,6 +269,10 @@ void loop() {
     rainDetected ? "true" : "false",
     buzzerActive ? "true" : "false"
   );
+  if (written < 0 || written >= (int)sizeof(jsonPayload)) {
+    Serial.println("  -> Payload truncated; not sent");
+    return;
+  }
 
   // 3. Transmit HTTP POST
   Serial.printf("\n[#%02d] Transmitting to %s\n", postCounter, API_ENDPOINT);

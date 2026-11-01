@@ -89,9 +89,10 @@ class PendingAlertAndLatencyTests(APITestCase):
         self.assertIsNone(alerts[0].approved_at)
 
     def test_another_high_reading_does_not_duplicate_the_pending_alert(self):
-        end = timezone.now()
+        end = timezone.now() - timedelta(minutes=15)
         self._high_pair("NODE-B", end)
-        self._post("NODE-B", end + timedelta(minutes=15), 50.0)
+        later = self._post("NODE-B", end + timedelta(minutes=15), 50.0)
+        self.assertEqual(later.status_code, status.HTTP_201_CREATED)
 
         self.assertEqual(Alert.objects.filter(device_id="NODE-B").count(), 1)
         self.assertEqual(Alert.objects.get(device_id="NODE-B").status, Alert.STATUS_PENDING)
@@ -103,12 +104,18 @@ class PendingAlertAndLatencyTests(APITestCase):
         self._high_pair("NODE-C", start)
         with patch("apps.alerts.services.AfricasTalkingClient", return_value=MockAfricasTalkingClient()):
             approve_alert(Alert.objects.get(device_id="NODE-C").pk, self.rescue, "Gauge confirmed.")
-        flat_end = timezone.now()
-        self._post("NODE-C", flat_end - timedelta(minutes=15), 30.0)
-        self._post("NODE-C", flat_end, 30.0)
+        # Keep every sample at or before the server clock. The gaps are unchanged:
+        # a flat 15-minute pair, then a later rise, all inside the 60-minute window.
+        flat_end = timezone.now() - timedelta(minutes=40)
+        flat_first = self._post("NODE-C", flat_end - timedelta(minutes=15), 30.0)
+        flat_second = self._post("NODE-C", flat_end, 30.0)
+        self.assertEqual(flat_first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(flat_second.status_code, status.HTTP_201_CREATED)
         self.assertEqual(Alert.objects.filter(device_id="NODE-C").count(), 1)
-        self._post("NODE-C", flat_end + timedelta(minutes=10), 30.0)
-        self._post("NODE-C", flat_end + timedelta(minutes=20), 60.0)
+        rise_first = self._post("NODE-C", flat_end + timedelta(minutes=10), 30.0)
+        rise_second = self._post("NODE-C", flat_end + timedelta(minutes=20), 60.0)
+        self.assertEqual(rise_first.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(rise_second.status_code, status.HTTP_201_CREATED)
 
         self.assertEqual(Alert.objects.filter(device_id="NODE-C").count(), 2)
         self.assertEqual(
