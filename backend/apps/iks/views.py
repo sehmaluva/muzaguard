@@ -10,12 +10,15 @@ from rest_framework.views import APIView
 logger = logging.getLogger(__name__)
 
 from apps.alerts.models import AlertRecipient
+from apps.alerts.phones import normalize_phone
+from apps.alerts.sanitizer import sanitize_error
 from apps.alerts.services import (
     deactivate_recipient,
     get_whatsapp_client,
     register_or_update_recipient,
 )
 from apps.core.permissions import IsRescueCoordinator, IsViewerOrAbove
+from apps.core.phone_crypto import mask_phone
 
 from .models import IksReport
 from .serializers import IksReportSerializer, IndicatorSerializer
@@ -30,6 +33,40 @@ from .services import (
     whatsapp_messages_from_payload,
     whatsapp_signature_is_valid,
 )
+
+
+def _reply_target(phone: str, recipient: AlertRecipient | None = None) -> str:
+    """Number Meta should accept for a webhook reply.
+
+    Flood broadcasts already send ``recipient.phone_number`` and succeed on
+    the test allow-list. The webhook ``from`` value can differ (no plus, or a
+    trunk 0 after 263), so prefer the decrypted stored number, then the
+    normalised E.164 form, then the raw value.
+    """
+
+    if recipient is not None and recipient.phone_number:
+        return recipient.phone_number
+
+    normalized = normalize_phone(phone)
+    if normalized:
+        found = AlertRecipient.objects.filter(phone_number=normalized).first()
+        if found is not None and found.phone_number:
+            return found.phone_number
+        return normalized
+    return str(phone or "")
+
+
+def _send_whatsapp_reply(wa_client, destination: str, body: str) -> None:
+    """Send a reply. Log a masked failure and let the webhook still return 200."""
+
+    try:
+        wa_client.send_message(destination, body)
+    except Exception as exc:
+        logger.warning(
+            "WhatsApp reply was not accepted for %s: %s",
+            mask_phone(destination) or "[redacted-phone]",
+            sanitize_error(str(exc)) or exc.__class__.__name__,
+        )
 
 
 class IndicatorListView(APIView):
@@ -180,7 +217,7 @@ class WhatsAppWebhookView(APIView):
             if clean_cmd in ("register", "join", "nyoresa", "hi", "hello", "start", "menu"):
                 is_shona = (clean_cmd == "nyoresa")
                 chosen_lang = AlertRecipient.LANG_SHONA if is_shona else AlertRecipient.LANG_ENGLISH
-                register_or_update_recipient(
+                recipient, _created = register_or_update_recipient(
                     phone=phone,
                     source=AlertRecipient.REG_WHATSAPP,
                     channel=AlertRecipient.CHANNEL_WHATSAPP,
@@ -200,10 +237,7 @@ class WhatsAppWebhookView(APIView):
                         "Send an indicator code and confidence (for example river_muddy 4).\n"
                         "Reply STOP to unsubscribe."
                     )
-                try:
-                    wa_client.send_message(phone, reply)
-                except Exception:
-                    pass
+                _send_whatsapp_reply(wa_client, _reply_target(phone, recipient), reply)
                 replies.append({"reply": reply, "saved": True, "action": "register"})
 
             # 2. Opt-out keywords
@@ -213,10 +247,7 @@ class WhatsAppWebhookView(APIView):
                     "Muzaguard: Unsubscribed from WhatsApp flood warnings. "
                     "Reply REGISTER to rejoin (kana NYORESA muChiShona)."
                 )
-                try:
-                    wa_client.send_message(phone, reply)
-                except Exception:
-                    pass
+                _send_whatsapp_reply(wa_client, _reply_target(phone), reply)
                 replies.append({"reply": reply, "saved": True, "action": "unregister"})
 
             # 3. Text reports: indicator code plus confidence 1-5
@@ -233,10 +264,7 @@ class WhatsAppWebhookView(APIView):
                         location=message.get("location"),
                         message_id=message.get("message_id") or "",
                     )
-                    try:
-                        wa_client.send_message(phone, reply)
-                    except Exception:
-                        pass
+                    _send_whatsapp_reply(wa_client, _reply_target(phone), reply)
                     replies.append(
                         {
                             "reply": reply,
@@ -248,10 +276,7 @@ class WhatsAppWebhookView(APIView):
                 except DuplicateWhatsAppMessage:
                     replies.append({"reply": "", "saved": False, "action": "duplicate"})
                 except ReportError as exc:
-                    try:
-                        wa_client.send_message(phone, exc.message)
-                    except Exception:
-                        pass
+                    _send_whatsapp_reply(wa_client, _reply_target(phone), exc.message)
                     replies.append({"reply": exc.message, "saved": False, "action": "error"})
 
         # Meta retries any non-200 and would send the reply again. Describe the

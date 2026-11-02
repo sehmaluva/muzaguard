@@ -20,7 +20,17 @@ from apps.core.phone_crypto import (
 class PhoneCryptoTests(SimpleTestCase):
     def test_zimbabwe_numbers_normalise_to_the_same_e164(self):
         expected = "+263771234567"
-        for raw in ("0771234567", "263771234567", "+263771234567", "+263 77 123 4567", "771234567"):
+        for raw in (
+            "0771234567",
+            "263771234567",
+            "+263771234567",
+            "+263 77 123 4567",
+            "771234567",
+            # Trunk 0 kept after the country code, as some gateways send it.
+            "2630771234567",
+            "+2630771234567",
+            "263 077 123 4567",
+        ):
             self.assertEqual(normalize_phone(raw), expected)
 
     def test_encryption_round_trip_and_mask(self):
@@ -80,6 +90,10 @@ class PhoneCryptoTests(SimpleTestCase):
         self.assertNotIn("771234567", rendered)
         self.assertIn("[redacted-phone]", rendered)
         self.assertEqual(redact_phones("sms to +263771234567 failed"), "sms to [redacted-phone] failed")
+        self.assertEqual(
+            redact_phones("to 2630771112233 failed"),
+            "to [redacted-phone] failed",
+        )
 
     def test_production_https_settings_stay_off_in_debug(self):
         self.assertEqual(production_https_settings(True), {})

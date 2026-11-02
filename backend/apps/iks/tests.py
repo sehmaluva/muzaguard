@@ -1,5 +1,6 @@
 import json
 from datetime import timedelta
+from unittest.mock import MagicMock, patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
@@ -131,6 +132,74 @@ class IksReportingTests(APITestCase):
         self.assertTrue(unsub.content.startswith(b"END"))
         recipient.refresh_from_db()
         self.assertFalse(recipient.is_active)
+
+    def test_whatsapp_hi_replies_to_the_stored_number(self):
+        from apps.alerts.models import AlertRecipient
+
+        # Web registration stores E.164. Meta's test allow-list matches that
+        # value. The webhook ``from`` keeps a trunk 0 after 263.
+        raw_from = "2630771234589"
+        stored = "+263771234589"
+        recipient = AlertRecipient.objects.create(
+            name="Ward resident",
+            phone_number="0771234589",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            preferred_channel=AlertRecipient.CHANNEL_WHATSAPP,
+        )
+        self.assertEqual(recipient.phone_number, stored)
+
+        client = MagicMock()
+        client.send_message.return_value = {"messages": [{"id": "wamid.OUT"}]}
+        with patch("apps.iks.views.get_whatsapp_client", return_value=client):
+            response = self._post_whatsapp(
+                self._meta([self._text_message(raw_from, "hi", "wamid.HI1")])
+            )
+            follow_up = self._post_whatsapp(
+                self._meta([self._text_message(raw_from, "not a report", "wamid.HIERR")])
+            )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["replies"][0]["action"], "register")
+        self.assertEqual(AlertRecipient.objects.count(), 1)
+        recipient.refresh_from_db()
+        self.assertEqual(recipient.phone_number, stored)
+        self.assertEqual(client.send_message.call_args_list[0].args[0], stored)
+        self.assertNotEqual(client.send_message.call_args_list[0].args[0], raw_from)
+        self.assertIn("registered", client.send_message.call_args_list[0].args[1].lower())
+
+        self.assertEqual(follow_up.status_code, status.HTTP_200_OK)
+        self.assertEqual(follow_up.data["replies"][0]["action"], "error")
+        self.assertEqual(client.send_message.call_args_list[1].args[0], stored)
+        self.assertNotIn(raw_from, str(response.data))
+        self.assertNotIn(stored, str(response.data))
+
+    def test_whatsapp_reply_send_failure_is_logged_and_returns_200(self):
+        raw_from = "2630771112233"
+        stored = "+263771112233"
+
+        class FailingClient:
+            def send_message(self, phone_number, message):
+                raise RuntimeError(
+                    "Meta WhatsApp API returned HTTP 400 to 2630771112233: "
+                    "(#131030) Recipient phone number not in allowed list"
+                )
+
+        with patch("apps.iks.views.get_whatsapp_client", return_value=FailingClient()):
+            with self.assertLogs("apps.iks.views", level="WARNING") as captured:
+                response = self._post_whatsapp(
+                    self._meta([self._text_message(raw_from, "hi", "wamid.FAILHI")])
+                )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["replies"][0]["action"], "register")
+        self.assertIn("registered", response.data["replies"][0]["reply"].lower())
+        rendered = "\n".join(captured.output)
+        self.assertIn("131030", rendered)
+        self.assertIn("+263 77 *** **33", rendered)
+        self.assertNotIn(raw_from, rendered)
+        self.assertNotIn(stored, rendered)
+        self.assertNotIn("771112233", rendered)
+        self.assertNotIn(raw_from, str(response.data))
 
     def test_whatsapp_registration_and_unsubscription(self):
         from apps.alerts.models import AlertRecipient

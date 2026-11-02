@@ -29,7 +29,8 @@ _E164 = re.compile(r"^\+[1-9]\d{7,14}$")
 _SHA256 = re.compile(r"^[0-9a-fA-F]{64}$")
 _PHONE_PATTERNS = (
     re.compile(r"\+\d{8,15}"),
-    re.compile(r"(?<!\d)263\d{9}(?!\d)"),
+    # 263 + optional trunk 0 + 9-digit national number (26377… or 263077…).
+    re.compile(r"(?<!\d)2630?\d{9}(?!\d)"),
     re.compile(r"(?<!\d)0\d{9}(?!\d)"),
 )
 _GATEWAY_PHONE_KEYS = {
@@ -123,19 +124,26 @@ def warn_if_dev_phone_keys() -> None:
 def normalize_phone(raw_phone: str) -> str:
     """Normalise to E.164, with Zimbabwe domestic numbers mapped to +263.
 
+    Meta's webhook ``from`` / ``wa_id`` is digits with no plus (``2637…``).
+    Some gateways also keep the trunk 0 after the country code
+    (``26307…``). Both become the same ``+2637…`` value the web app stores,
+    so a hash lookup finds the existing recipient.
+
     Returns an empty string when the value is not a plausible phone number.
     """
     if not raw_phone:
         return ""
 
     cleaned = re.sub(r"[\s\-\(\)\.]", "", str(raw_phone).strip())
-    has_plus = cleaned.startswith("+")
     digits = cleaned.lstrip("+")
     if not digits.isdigit():
         return ""
 
     if digits.startswith("0") and len(digits) == 10:
         candidate = f"+263{digits[1:]}"
+    elif digits.startswith("2630") and len(digits) == 13:
+        # Country code plus a domestic trunk 0, then the 9-digit national number.
+        candidate = f"+263{digits[4:]}"
     elif digits.startswith("263") and len(digits) == 12:
         candidate = f"+{digits}"
     elif digits.startswith("7") and len(digits) == 9:
