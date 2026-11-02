@@ -73,6 +73,11 @@ class IksReport(models.Model):
     media_mime_type = models.CharField(max_length=64, blank=True)
     notes = models.TextField(blank=True)
     raw_message = models.TextField(blank=True)
+    # Meta message id (wamid). Null for USSD and focal-person reports.
+    # A retried webhook with the same id must not create a second report.
+    whatsapp_message_id = models.CharField(
+        max_length=255, blank=True, null=True, unique=True
+    )
     recorded_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,

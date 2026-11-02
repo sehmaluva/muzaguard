@@ -5,8 +5,13 @@ Usage:
     python scripts/test_whatsapp.py check
     python scripts/test_whatsapp.py send <phone_number> [optional_message]
     python scripts/test_whatsapp.py webhook <phone_number> <message_text>
+
+The webhook command POSTs a signed Meta Cloud API payload to the local
+webhook. Set WHATSAPP_APP_SECRET so the signature matches the server.
 """
 
+import hashlib
+import hmac
 import json
 import os
 import sys
@@ -36,10 +41,12 @@ def check_meta_account():
     phone_id = getattr(settings, "WHATSAPP_PHONE_NUMBER_ID", "")
     api_version = getattr(settings, "WHATSAPP_API_VERSION", "v21.0")
     verify_token = getattr(settings, "WHATSAPP_VERIFY_TOKEN", "")
+    app_secret = getattr(settings, "WHATSAPP_APP_SECRET", "")
 
     print(f"• Phone Number ID:      {phone_id or '(NOT CONFIGURED)'}")
     print(f"• API Version:          {api_version}")
-    print(f"• Webhook Verify Token: {verify_token or '(NOT CONFIGURED)'}")
+    print(f"• Webhook Verify Token: {'SET' if verify_token else '(NOT CONFIGURED)'}")
+    print(f"• App Secret Present:   {'YES' if app_secret else 'NO'}")
     print(f"• Token Present:        {'YES (' + token[:12] + '...)' if token else 'NO'}")
     print("-" * 65)
 
@@ -87,11 +94,13 @@ def check_meta_account():
 
 
 def send_test_message(phone_number: str, message: str = ""):
+    from apps.core.phone_crypto import mask_phone
+
     text = message or (
         "🚨 Muzaguard Early Warning Test:\n"
         "River level test alert from Chadereka EOC. System operational."
     )
-    print(f"\nAttempting outbound WhatsApp to {phone_number} ...")
+    print(f"\nAttempting outbound WhatsApp to {mask_phone(phone_number) or '[redacted-phone]'} ...")
     client = MetaWhatsAppClient()
     print(f"Using mock mode: {client.using_mock}")
 
@@ -111,36 +120,57 @@ def send_test_message(phone_number: str, message: str = ""):
 
 
 def simulate_incoming_webhook(phone: str, text: str):
-    from apps.iks.services import ingest_whatsapp_message, whatsapp_messages_from_payload
-    from apps.alerts.models import AlertRecipient
-    from apps.alerts.services import register_or_update_recipient, deactivate_recipient
+    """POST a signed Meta-format text message to the webhook."""
 
-    print(f"\nSimulating incoming WhatsApp webhook from {phone}: '{text}'")
-    clean_cmd = text.strip().lower()
+    from apps.core.phone_crypto import mask_phone
 
+    digits = "".join(character for character in phone if character.isdigit())
+    payload = {
+        "object": "whatsapp_business_account",
+        "entry": [
+            {
+                "changes": [
+                    {
+                        "value": {
+                            "messaging_product": "whatsapp",
+                            "messages": [
+                                {
+                                    "from": digits,
+                                    "id": "wamid.LOCALTEST",
+                                    "timestamp": "1710000000",
+                                    "type": "text",
+                                    "text": {"body": text},
+                                }
+                            ],
+                        }
+                    }
+                ]
+            }
+        ],
+    }
+    raw = json.dumps(payload).encode("utf-8")
+    secret = (getattr(settings, "WHATSAPP_APP_SECRET", "") or "").strip()
+    headers = {"Content-Type": "application/json"}
+    if secret:
+        digest = hmac.new(secret.encode("utf-8"), raw, hashlib.sha256).hexdigest()
+        headers["X-Hub-Signature-256"] = f"sha256={digest}"
+    else:
+        print("WHATSAPP_APP_SECRET is unset. The webhook accepts this only when DEBUG is true.")
+    url = os.environ.get("WHATSAPP_WEBHOOK_URL", "http://127.0.0.1:8000/api/iks/whatsapp/")
+    masked = mask_phone(phone) or "[redacted-phone]"
+    print(f"\nPOST signed Meta payload to {url} as {masked}")
+    request = urllib.request.Request(url, data=raw, headers=headers, method="POST")
     try:
-        if clean_cmd in ("register", "join", "nyoresa", "hi", "hello", "start", "menu"):
-            is_shona = (clean_cmd == "nyoresa")
-            chosen_lang = AlertRecipient.LANG_SHONA if is_shona else AlertRecipient.LANG_ENGLISH
-            rec, created = register_or_update_recipient(
-                phone=phone,
-                source=AlertRecipient.REG_WHATSAPP,
-                channel=AlertRecipient.CHANNEL_WHATSAPP,
-                language=chosen_lang,
-            )
-            print(f"✅ Handled Registration: Recipient {'created' if created else 'updated'} ({rec.phone_masked}, {chosen_lang})")
-        elif clean_cmd in ("stop", "unregister", "kanzura", "quit"):
-            deactivate_recipient(phone)
-            print(f"✅ Handled Unsubscribe: Recipient {phone} marked inactive.")
-        else:
-            report, reply = ingest_whatsapp_message(phone=phone, text=text)
-            print(f"✅ Handled IKS Report: Indicator={report.indicator_id}, Confidence={report.confidence}")
-            print(f"   Auto-reply: {reply}")
+        with urllib.request.urlopen(request, timeout=15) as response:
+            body = response.read().decode("utf-8", errors="replace")
+            print(f"HTTP {response.status}")
+            print(body)
+    except urllib.error.HTTPError as exc:
+        detail = exc.read().decode("utf-8", errors="replace")
+        print(f"HTTP {exc.code}")
+        print(detail)
     except Exception as exc:
-        if "connection to server at" in str(exc) or "Connection refused" in str(exc):
-            print(f"⚠️  Database offline. In full environment with Postgres active, this would execute action: '{clean_cmd}'")
-        else:
-            print(f"❌ Failed to process webhook: {exc}")
+        print(f"Could not reach the webhook: {exc}")
 
 
 def main():

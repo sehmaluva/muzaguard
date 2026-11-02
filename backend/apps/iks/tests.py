@@ -1,7 +1,9 @@
+import json
 from datetime import timedelta
 
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
@@ -11,14 +13,60 @@ from apps.core.models import Profile
 
 from .models import IksReport
 from .phones import hash_phone
-from .services import corroboration, seed_indicators
+from .services import corroboration, seed_indicators, sign_whatsapp_body
+
+WHATSAPP_TEST_SECRET = "test-whatsapp-app-secret"
 
 
+@override_settings(
+    WHATSAPP_APP_SECRET=WHATSAPP_TEST_SECRET,
+    WHATSAPP_VERIFY_TOKEN="muzaguard-dev",
+)
 class IksReportingTests(APITestCase):
     def setUp(self):
         seed_indicators()
         self.coordinator = self._user("focal", Profile.ROLE_RESCUE_COORDINATOR)
         self.viewer = self._user("reader", Profile.ROLE_VIEWER)
+
+    def _post_whatsapp(self, payload, *, secret=WHATSAPP_TEST_SECRET, signature="auto"):
+        raw = json.dumps(payload).encode("utf-8")
+        extra = {}
+        if signature == "auto":
+            extra["HTTP_X_HUB_SIGNATURE_256"] = sign_whatsapp_body(raw, secret)
+        elif signature:
+            extra["HTTP_X_HUB_SIGNATURE_256"] = signature
+        return self.client.post(
+            "/api/iks/whatsapp/",
+            data=raw,
+            content_type="application/json",
+            **extra,
+        )
+
+    def _meta(self, messages):
+        return {
+            "object": "whatsapp_business_account",
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "value": {
+                                "messaging_product": "whatsapp",
+                                "messages": messages,
+                            }
+                        }
+                    ]
+                }
+            ],
+        }
+
+    def _text_message(self, phone, body, message_id):
+        return {
+            "from": phone,
+            "id": message_id,
+            "timestamp": "1710000000",
+            "type": "text",
+            "text": {"body": body},
+        }
 
     def _user(self, username, role):
         user = get_user_model().objects.create_user(username=username, password="Pass12345!")
@@ -34,20 +82,22 @@ class IksReportingTests(APITestCase):
         welcome = self.client.post("/api/iks/ussd/", {"text": "", "phoneNumber": phone})
         self.assertEqual(welcome.status_code, status.HTTP_200_OK)
         self.assertTrue(welcome.content.startswith(b"CON"))
-        self.assertIn(b"muzaguard flood warning", welcome.content.lower())
+        self.assertIn(b"yambiro", welcome.content.lower())
 
-        indicators_screen = self.client.post("/api/iks/ussd/", {"text": "2", "phoneNumber": phone})
-        self.assertIn(b"river", indicators_screen.content.lower())
+        shona_menu = self.client.post("/api/iks/ussd/", {"text": "2", "phoneNumber": phone})
+        self.assertIn(b"Chirevo", shona_menu.content)
 
-        confidence = self.client.post("/api/iks/ussd/", {"text": "2*1", "phoneNumber": phone})
+        indicators_screen = self.client.post("/api/iks/ussd/", {"text": "2*2", "phoneNumber": phone})
+        self.assertIn(b"rwizi", indicators_screen.content.lower())
+
+        # Codes are ordered by code. river_muddy is the sixth indicator.
+        confidence = self.client.post("/api/iks/ussd/", {"text": "2*2*6", "phoneNumber": phone})
         self.assertIn(b"1-5", confidence.content)
 
-        confirm = self.client.post("/api/iks/ussd/", {"text": "2*1*4", "phoneNumber": phone})
-        self.assertIn(b"Hongu", confirm.content)
-
-        done = self.client.post("/api/iks/ussd/", {"text": "2*1*4*1", "phoneNumber": phone})
+        done = self.client.post("/api/iks/ussd/", {"text": "2*2*6*4", "phoneNumber": phone})
         self.assertTrue(done.content.startswith(b"END"))
-        report = IksReport.objects.get()
+        report = IksReport.objects.select_related("indicator").get()
+        self.assertEqual(report.indicator.code, "river_muddy")
         self.assertEqual(report.source, IksReport.SOURCE_USSD)
         self.assertEqual(report.confidence, 4)
         self.assertEqual(report.reporter_phone_hash, hash_phone(phone))
@@ -58,13 +108,11 @@ class IksReportingTests(APITestCase):
         from apps.alerts.models import AlertRecipient
 
         phone = "+263773445566"
-        # 1. Dial USSD -> Select 1 (Register)
-        reg_menu = self.client.post("/api/iks/ussd/", {"text": "1", "phoneNumber": phone})
+        reg_menu = self.client.post("/api/iks/ussd/", {"text": "2", "phoneNumber": phone})
         self.assertTrue(reg_menu.content.startswith(b"CON"))
-        self.assertIn(b"Shona", reg_menu.content)
+        self.assertIn(b"Nyoresa", reg_menu.content)
 
-        # 2. Select 1 (Shona language preference)
-        registered = self.client.post("/api/iks/ussd/", {"text": "1*1", "phoneNumber": phone})
+        registered = self.client.post("/api/iks/ussd/", {"text": "2*1", "phoneNumber": phone})
         self.assertTrue(registered.content.startswith(b"END"))
         self.assertIn(b"Chadereka Ward 1", registered.content)
 
@@ -74,17 +122,12 @@ class IksReportingTests(APITestCase):
         self.assertEqual(recipient.preferred_language, AlertRecipient.LANG_SHONA)
         self.assertEqual(recipient.registered_via, AlertRecipient.REG_USSD)
 
-        # 3. Check status via menu option 3
-        status_check = self.client.post("/api/iks/ussd/", {"text": "3", "phoneNumber": phone})
-        self.assertTrue(status_check.content.startswith(b"END"))
-        self.assertIn(b"yakanyoreswa", status_check.content)
+        status_check = self.client.post("/api/iks/ussd/", {"text": "2*3", "phoneNumber": phone})
+        self.assertTrue(status_check.content.startswith(b"CON"))
+        self.assertIn(b"Makanyoreswa", status_check.content)
+        self.assertIn(b"Dzima kunyoresa", status_check.content)
 
-        # 4. Dial 1 while registered -> options to update or unsubscribe
-        manage_menu = self.client.post("/api/iks/ussd/", {"text": "1", "phoneNumber": phone})
-        self.assertIn(b"Dzima kunyoresa", manage_menu.content)
-
-        # 5. Unsubscribe (option 2)
-        unsub = self.client.post("/api/iks/ussd/", {"text": "1*2", "phoneNumber": phone})
+        unsub = self.client.post("/api/iks/ussd/", {"text": "2*3*1", "phoneNumber": phone})
         self.assertTrue(unsub.content.startswith(b"END"))
         recipient.refresh_from_db()
         self.assertFalse(recipient.is_active)
@@ -93,13 +136,10 @@ class IksReportingTests(APITestCase):
         from apps.alerts.models import AlertRecipient
 
         wa_phone = "263778889900"
-        # 1. User sends "register" via WhatsApp
-        response = self.client.post(
-            "/api/iks/whatsapp/",
-            {"from": wa_phone, "text": "register"},
-            format="json",
+        response = self._post_whatsapp(
+            self._meta([self._text_message(wa_phone, "register", "wamid.REG1")])
         )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertTrue(response.data["replies"][0]["saved"])
         self.assertIn("registered", response.data["replies"][0]["reply"].lower())
 
@@ -109,50 +149,43 @@ class IksReportingTests(APITestCase):
         self.assertEqual(recipient.preferred_channel, AlertRecipient.CHANNEL_WHATSAPP)
         self.assertEqual(recipient.registered_via, AlertRecipient.REG_WHATSAPP)
 
-        # 2. User sends "stop" via WhatsApp
-        stop_response = self.client.post(
-            "/api/iks/whatsapp/",
-            {"from": wa_phone, "text": "stop"},
-            format="json",
+        stop_response = self._post_whatsapp(
+            self._meta([self._text_message(wa_phone, "stop", "wamid.STOP1")])
         )
-        self.assertEqual(stop_response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(stop_response.status_code, status.HTTP_200_OK)
         recipient.refresh_from_db()
         self.assertFalse(recipient.is_active)
 
     def test_whatsapp_webhook_saves_a_report_and_replies_in_both_languages(self):
-        response = self.client.post(
-            "/api/iks/whatsapp/",
-            {"from": "263770009999", "text": "ants_moving 5 -16.41 31.02"},
-            format="json",
+        response = self._post_whatsapp(
+            self._meta(
+                [
+                    self._text_message(
+                        "263770009999",
+                        "ants_moving 5 -16.41 31.02",
+                        "wamid.ANTS1",
+                    )
+                ]
+            )
         )
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         reply = response.data["replies"][0]["reply"]
         self.assertIn("Masvosve", reply)
         self.assertIn("Ants moving", reply)
         report = IksReport.objects.get()
         self.assertEqual(report.source, IksReport.SOURCE_WHATSAPP)
+        self.assertEqual(report.confidence, 5)
         self.assertEqual(report.location, Point(31.02, -16.41, srid=4326))
         self.assertEqual(report.reporter_phone_hash, hash_phone("263770009999"))
+        self.assertEqual(report.whatsapp_message_id, "wamid.ANTS1")
         self.assertNotIn("263770009999", str(response.data))
 
     def test_whatsapp_cloud_api_payload_is_accepted(self):
-        payload = {
-            "entry": [
-                {
-                    "changes": [
-                        {
-                            "value": {
-                                "messages": [
-                                    {"from": "263771000000", "text": {"body": "frogs_calling 3"}}
-                                ]
-                            }
-                        }
-                    ]
-                }
-            ]
-        }
-        response = self.client.post("/api/iks/whatsapp/", payload, format="json")
-        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        payload = self._meta(
+            [self._text_message("263771000000", "frogs_calling 3", "wamid.FROGS1")]
+        )
+        response = self._post_whatsapp(payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(IksReport.objects.get().source, IksReport.SOURCE_WHATSAPP)
 
     def test_focal_person_page_requires_a_coordinator(self):
@@ -246,7 +279,7 @@ class IksReportingTests(APITestCase):
                 }
             ]
         }
-        res = self.client.post("/api/iks/whatsapp/", payload, format="json")
+        res = self._post_whatsapp(payload)
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         delivery.refresh_from_db()
         alert.refresh_from_db()
@@ -281,6 +314,161 @@ class IksReportingTests(APITestCase):
         )
         self.assertEqual(res.status_code, status.HTTP_200_OK)
         self.assertEqual(res.content, b"OK")
+
+    def test_valid_signature_is_accepted(self):
+        response = self._post_whatsapp(
+            self._meta([self._text_message("263771234567", "river_muddy 4", "wamid.SIGOK")])
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["replies"][0]["action"], "report")
+        self.assertTrue(response.data["replies"][0]["saved"])
+
+    def test_bad_or_missing_signature_returns_403(self):
+        payload = self._meta(
+            [self._text_message("263771234567", "river_muddy 4", "wamid.SIGBAD")]
+        )
+        missing = self._post_whatsapp(payload, signature=None)
+        self.assertEqual(missing.status_code, status.HTTP_403_FORBIDDEN)
+        bad = self._post_whatsapp(payload, signature="sha256=" + ("ab" * 32))
+        self.assertEqual(bad.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(IksReport.objects.count(), 0)
+
+    @override_settings(WHATSAPP_APP_SECRET="", DEBUG=False)
+    def test_unset_secret_rejects_posts_when_debug_is_false(self):
+        response = self._post_whatsapp(
+            self._meta([self._text_message("263771234567", "river_muddy 4", "wamid.NOSECRET")]),
+            signature="sha256=" + ("cd" * 32),
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(IksReport.objects.count(), 0)
+
+    @override_settings(WHATSAPP_APP_SECRET="", DEBUG=True)
+    def test_unset_secret_allows_posts_when_debug_is_true(self):
+        with self.assertLogs("apps.iks.services", level="WARNING") as captured:
+            response = self._post_whatsapp(
+                self._meta([self._text_message("263771234567", "river_muddy 4", "wamid.DEBUGOK")]),
+                signature=None,
+            )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(IksReport.objects.count(), 1)
+        self.assertTrue(any("WHATSAPP_APP_SECRET is unset" in line for line in captured.output))
+
+    def test_valid_text_report_is_saved(self):
+        response = self._post_whatsapp(
+            self._meta([self._text_message("263770001111", "river_muddy 4", "wamid.TEXT1")])
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        report = IksReport.objects.select_related("indicator").get()
+        self.assertEqual(report.indicator.code, "river_muddy")
+        self.assertEqual(report.confidence, 4)
+        self.assertEqual(report.whatsapp_message_id, "wamid.TEXT1")
+        self.assertEqual(report.reporter_phone_hash, hash_phone("263770001111"))
+        self.assertNotIn("263770001111", report.raw_message)
+        self.assertNotIn("770001111", str(response.data))
+
+    def test_media_only_returns_help_and_no_report(self):
+        payload = self._meta(
+            [
+                {
+                    "from": "263770002222",
+                    "id": "wamid.PHOTO1",
+                    "timestamp": "1710000000",
+                    "type": "image",
+                    "image": {"id": "media-1", "mime_type": "image/jpeg"},
+                }
+            ]
+        )
+        response = self._post_whatsapp(payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(IksReport.objects.count(), 0)
+        reply = response.data["replies"][0]["reply"]
+        self.assertFalse(response.data["replies"][0]["saved"])
+        self.assertIn("river_muddy 4", reply)
+        self.assertIn("Tumirai", reply)
+        self.assertIn("ants_moving", reply)
+
+    def test_shared_location_without_a_code_returns_help(self):
+        payload = self._meta(
+            [
+                {
+                    "from": "263770003333",
+                    "id": "wamid.PIN1",
+                    "timestamp": "1710000000",
+                    "type": "location",
+                    "location": {"latitude": -16.41, "longitude": 31.02},
+                }
+            ]
+        )
+        response = self._post_whatsapp(payload)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(IksReport.objects.count(), 0)
+        reply = response.data["replies"][0]["reply"]
+        self.assertIn("river_muddy 4", reply)
+        self.assertIn("Tumirai", reply)
+
+    def test_junk_message_returns_200_without_a_report(self):
+        response = self._post_whatsapp(
+            self._meta([self._text_message("263770004444", "this is not a report", "wamid.JUNK1")])
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(IksReport.objects.count(), 0)
+        self.assertEqual(response.data["replies"][0]["action"], "error")
+        self.assertIn("river_muddy 4", response.data["replies"][0]["reply"])
+
+    def test_sandbox_body_is_ignored_when_debug_is_false(self):
+        response = self._post_whatsapp(
+            {"from": "263770005555", "text": "river_muddy 4", "phone": "263770005555"}
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["replies"], [])
+        self.assertEqual(IksReport.objects.count(), 0)
+
+    def test_same_wamid_sent_twice_creates_one_report(self):
+        payload = self._meta(
+            [self._text_message("263770006666", "frogs_calling 5", "wamid.ONCE")]
+        )
+        first = self._post_whatsapp(payload)
+        second = self._post_whatsapp(payload)
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        self.assertEqual(first.data["replies"][0]["action"], "report")
+        self.assertEqual(second.data["replies"][0]["action"], "duplicate")
+        self.assertEqual(IksReport.objects.count(), 1)
+        self.assertEqual(IksReport.objects.get().whatsapp_message_id, "wamid.ONCE")
+
+    def test_two_confident_reports_within_12_hours_raise_corroboration(self):
+        from apps.alerts.models import Alert
+
+        first = self._post_whatsapp(
+            self._meta([self._text_message("263770007777", "river_muddy 3", "wamid.CORRO1")])
+        )
+        second = self._post_whatsapp(
+            self._meta([self._text_message("263770008888", "ants_moving 4", "wamid.CORRO2")])
+        )
+        self.assertEqual(first.status_code, status.HTTP_200_OK)
+        self.assertEqual(second.status_code, status.HTTP_200_OK)
+        summary = corroboration()
+        self.assertEqual(summary["priority"], "raised")
+        self.assertGreaterEqual(summary["qualifying_report_count"], 2)
+        self.assertEqual(summary["min_confidence"], 3)
+        self.assertEqual(Alert.objects.count(), 0)
+
+    @override_settings(WHATSAPP_VERIFY_TOKEN="", DEBUG=False)
+    def test_verify_token_does_not_fall_back_when_debug_is_false(self):
+        response = self.client.get(
+            "/api/iks/whatsapp/",
+            {"hub.mode": "subscribe", "hub.verify_token": "muzaguard-dev", "hub.challenge": "abc123"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    @override_settings(WHATSAPP_VERIFY_TOKEN="", DEBUG=True)
+    def test_verify_token_uses_dev_fallback_only_when_debug_is_true(self):
+        response = self.client.get(
+            "/api/iks/whatsapp/",
+            {"hub.mode": "subscribe", "hub.verify_token": "muzaguard-dev", "hub.challenge": "abc123"},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.content, b"abc123")
 
 
 

@@ -1,11 +1,17 @@
 """IKS report intake for USSD, WhatsApp, and focal persons."""
 
+import hashlib
+import hmac
+import logging
 from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.gis.geos import Point
+from django.db import IntegrityError
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
+
+logger = logging.getLogger(__name__)
 
 from .models import IksReport, Indicator
 from .registry import INDICATORS
@@ -15,6 +21,14 @@ class ReportError(Exception):
     def __init__(self, message):
         super().__init__(message)
         self.message = message
+
+
+class DuplicateWhatsAppMessage(Exception):
+    """A Meta webhook retry for a wamid that already created a report."""
+
+    def __init__(self, report):
+        super().__init__("duplicate whatsapp message")
+        self.report = report
 
 
 def seed_indicators():
@@ -75,6 +89,7 @@ def create_report(
     media_url="",
     media_caption="",
     media_mime_type="",
+    whatsapp_message_id=None,
 ):
     if not 1 <= int(confidence) <= 5:
         raise ReportError("Confidence must be a whole number from 1 to 5.")
@@ -105,6 +120,7 @@ def create_report(
             notes=notes,
             raw_message=raw_message,
             recorded_by=recorded_by,
+            whatsapp_message_id=whatsapp_message_id or None,
         )
         if phone:
             from apps.core.phone_crypto import InvalidPhone
@@ -115,6 +131,8 @@ def create_report(
                 pass
         report.save()
         return report
+    except IntegrityError:
+        raise
     except Exception:
         return None
 
@@ -436,6 +454,49 @@ def confirmation(indicator, confidence):
     )
 
 
+def whatsapp_help_message():
+    """Bilingual reply when a message is not an indicator code plus confidence."""
+
+    codes = [indicator.code for indicator in active_indicators()[:4]]
+    listed = ", ".join(codes) if codes else "river_muddy"
+    return (
+        "Muzaguard: Send an indicator code and a confidence from 1 to 5, "
+        "for example river_muddy 4. "
+        "Tumirai chiratidzo nechivimbo kubva pa 1 kusvika pa 5, semuenzaniso river_muddy 4. "
+        f"Codes / zviratidzo: {listed}."
+    )
+
+
+def sign_whatsapp_body(raw_body: bytes, secret: str) -> str:
+    digest = hmac.new(secret.encode("utf-8"), raw_body, hashlib.sha256).hexdigest()
+    return "sha256=" + digest
+
+
+def whatsapp_signature_is_valid(raw_body: bytes, header: str | None) -> bool:
+    """Check Meta's X-Hub-Signature-256 header.
+
+    DEBUG with no WHATSAPP_APP_SECRET accepts the post and logs a warning.
+    Any other missing secret fails closed. A missing or wrong signature is
+    rejected with a constant-time compare.
+    """
+
+    secret = (getattr(settings, "WHATSAPP_APP_SECRET", "") or "").strip()
+    if not secret:
+        if getattr(settings, "DEBUG", False):
+            logger.warning(
+                "WHATSAPP_APP_SECRET is unset; accepting the WhatsApp webhook because DEBUG is true."
+            )
+            return True
+        logger.error("WHATSAPP_APP_SECRET is unset; rejecting the WhatsApp webhook.")
+        return False
+    provided = (header or "").strip().lower()
+    expected = sign_whatsapp_body(raw_body or b"", secret)
+    if hmac.compare_digest(provided, expected):
+        return True
+    logger.warning("WhatsApp webhook rejected: signature missing or invalid.")
+    return False
+
+
 def ingest_whatsapp_message(
     *,
     phone: str,
@@ -446,77 +507,100 @@ def ingest_whatsapp_message(
     media_caption="",
     media_mime_type="",
     location=None,
+    message_id="",
 ):
-    parsed_indicator = None
-    parsed_confidence = 3
-    parsed_location = location
+    """Save a text report of ``indicator confidence``.
+
+    Media with no code, a shared pin with no code, and text that does not
+    parse are refused. Nothing is defaulted to the first indicator.
+    """
+
+    wamid = (message_id or "").strip()
+    if wamid:
+        existing = IksReport.objects.filter(whatsapp_message_id=wamid).first()
+        if existing is not None:
+            raise DuplicateWhatsAppMessage(existing)
 
     clean_text = (text or "").strip()
-    if clean_text:
-        try:
-            parsed_indicator, parsed_confidence, loc = parse_whatsapp_text(clean_text)
-            if loc:
-                parsed_location = loc
-        except ReportError:
-            if media_type != "none":
-                indicators = active_indicators()
-                parsed_indicator = indicators.first() if hasattr(indicators, "first") else (indicators[0] if indicators else None)
-            else:
-                raise
-    elif media_type != "none":
-        indicators = active_indicators()
-        parsed_indicator = indicators.first() if hasattr(indicators, "first") else (indicators[0] if indicators else None)
-        if not parsed_indicator:
-            raise ReportError("No active indicators in the register.")
-    else:
-        raise ReportError("Please provide an indicator code and confidence, or attach media.")
-
-    if not parsed_indicator:
-        raise ReportError("Could not identify flood indicator.")
+    parsed_location = location
+    if not clean_text:
+        raise ReportError(whatsapp_help_message())
+    try:
+        parsed_indicator, parsed_confidence, loc = parse_whatsapp_text(clean_text)
+        if not 1 <= int(parsed_confidence) <= 5:
+            raise ReportError(whatsapp_help_message())
+    except ReportError:
+        raise ReportError(whatsapp_help_message()) from None
+    if loc is not None:
+        parsed_location = loc
 
     when = reported_at
     if isinstance(when, str):
         when = parse_datetime(when)
 
-    report = create_report(
-        indicator=parsed_indicator,
-        source=IksReport.SOURCE_WHATSAPP,
-        confidence=parsed_confidence,
-        location=parsed_location,
-        reported_at=when,
-        phone=phone,
-        raw_message=clean_text or media_caption or f"[{media_type}]",
-        media_type=media_type,
-        media_url=media_url,
-        media_caption=media_caption or clean_text,
-        media_mime_type=media_mime_type,
-    )
+    try:
+        report = create_report(
+            indicator=parsed_indicator,
+            source=IksReport.SOURCE_WHATSAPP,
+            confidence=parsed_confidence,
+            location=parsed_location,
+            reported_at=when,
+            phone=phone,
+            raw_message=clean_text,
+            media_type=media_type,
+            media_url=media_url,
+            media_caption=media_caption or clean_text,
+            media_mime_type=media_mime_type,
+            whatsapp_message_id=wamid or None,
+        )
+    except IntegrityError:
+        existing = IksReport.objects.filter(whatsapp_message_id=wamid).first() if wamid else None
+        if existing is not None:
+            raise DuplicateWhatsAppMessage(existing)
+        raise
+    if report is None:
+        raise ReportError(
+            "Muzaguard could not save that report. Please send it again. "
+            "Hatina kukwanisa kuchengeta chirevo. Tumirai zvakare."
+        )
     return report, confirmation(parsed_indicator, parsed_confidence)
 
 
+def _debug_sandbox_message(payload):
+    """Local-only body ``{text, phone}``. Production webhooks ignore it."""
+
+    text = payload.get("text") or f"{payload.get('indicator_code', '')} {payload.get('confidence', '')}".strip()
+    loc = None
+    location = payload.get("location")
+    if isinstance(location, dict) and "lng" in location and "lat" in location:
+        loc = Point(float(location["lng"]), float(location["lat"]), srid=4326)
+    return {
+        "phone": str(payload.get("from") or payload.get("phone") or ""),
+        "text": text,
+        "reported_at": payload.get("reported_at"),
+        "media_type": payload.get("media_type", "none"),
+        "media_url": payload.get("media_url", ""),
+        "media_caption": payload.get("media_caption", ""),
+        "media_mime_type": payload.get("media_mime_type", ""),
+        "location": loc,
+        "message_id": str(payload.get("id") or payload.get("message_id") or ""),
+    }
+
+
 def whatsapp_messages_from_payload(payload):
-    """Accept a sandbox body or a Meta WhatsApp Cloud API webhook."""
+    """Read messages from a Meta WhatsApp Cloud API webhook.
+
+    A top-level ``text`` / ``indicator_code`` / ``media_type`` body is
+    accepted only when DEBUG is true, for local testing. Production posts
+    must use the Meta ``entry`` envelope.
+    """
 
     if not isinstance(payload, dict):
         return []
     messages = []
-    if payload.get("text") or payload.get("indicator_code") or payload.get("media_type"):
-        text = payload.get("text") or f"{payload.get('indicator_code', '')} {payload.get('confidence', '')}".strip()
-        loc = None
-        if payload.get("location") and isinstance(payload.get("location"), dict):
-            loc = Point(float(payload["location"]["lng"]), float(payload["location"]["lat"]), srid=4326)
-        messages.append(
-            {
-                "phone": str(payload.get("from") or payload.get("phone") or ""),
-                "text": text,
-                "reported_at": payload.get("reported_at"),
-                "media_type": payload.get("media_type", "none"),
-                "media_url": payload.get("media_url", ""),
-                "media_caption": payload.get("media_caption", ""),
-                "media_mime_type": payload.get("media_mime_type", ""),
-                "location": loc,
-            }
-        )
+    sandbox = payload.get("text") or payload.get("indicator_code") or payload.get("media_type")
+    if settings.DEBUG and not payload.get("entry") and sandbox:
+        return [_debug_sandbox_message(payload)]
     for entry in payload.get("entry") or []:
         for change in entry.get("changes") or []:
             value = change.get("value") or {}
@@ -545,10 +629,12 @@ def whatsapp_messages_from_payload(payload):
                     media_mime_type = aud.get("mime_type") or "audio/ogg"
                     media_url = aud.get("id") or aud.get("link") or ""
                 elif msg_type == "location":
+                    # A pin is not an indicator code. Coordinates typed after the
+                    # code stay on text messages, which parse_whatsapp_text reads.
                     location_obj = message.get("location") or {}
                     if "latitude" in location_obj and "longitude" in location_obj:
                         loc = Point(float(location_obj["longitude"]), float(location_obj["latitude"]), srid=4326)
-                    text = location_obj.get("name") or "Shared location"
+                    text = ""
 
                 messages.append(
                     {
@@ -560,9 +646,32 @@ def whatsapp_messages_from_payload(payload):
                         "media_caption": media_caption,
                         "media_mime_type": media_mime_type,
                         "location": loc,
+                        "message_id": str(message.get("id") or ""),
                     }
                 )
     return messages
+
+
+def _meta_status_error(error) -> str:
+    """Keep Meta's title and the longer reason, then let the sanitizer mask phones."""
+
+    if not isinstance(error, dict):
+        return "Meta WhatsApp delivery failed"
+    parts = []
+    candidates = [error.get("title"), error.get("message")]
+    error_data = error.get("error_data")
+    if isinstance(error_data, dict):
+        candidates.append(error_data.get("details"))
+    for value in candidates:
+        text = str(value or "").strip()
+        if text and text not in parts:
+            parts.append(text)
+    if parts:
+        return ": ".join(parts)
+    code = error.get("code")
+    if code:
+        return f"Error {code}"
+    return "Meta WhatsApp delivery failed"
 
 
 def handle_whatsapp_statuses(payload: dict) -> int:
@@ -593,13 +702,7 @@ def handle_whatsapp_statuses(payload: dict) -> int:
 
                 if st == "failed":
                     errors = item.get("errors") or []
-                    err_msgs = []
-                    for e in errors:
-                        msg = e.get("title") or e.get("message") or f"Error {e.get('code')}"
-                        details = (e.get("error_data") or {}).get("details")
-                        if details:
-                            msg += f": {details}"
-                        err_msgs.append(msg)
+                    err_msgs = [_meta_status_error(e) for e in errors]
                     full_err = sanitize_error("; ".join(err_msgs) or "Meta WhatsApp delivery failed")
                     for d in deliveries:
                         if d.status != AlertDelivery.STATUS_FAILED:
