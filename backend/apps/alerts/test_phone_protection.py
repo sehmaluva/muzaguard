@@ -1,4 +1,5 @@
 import hashlib
+import json
 
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
@@ -14,9 +15,14 @@ from apps.alerts.models import Alert, AlertDelivery, AlertRecipient
 from apps.core.models import AuditLog, Profile
 from apps.core.phone_crypto import hash_phone
 from apps.iks.models import IksReport
+from apps.iks.services import sign_whatsapp_body
 
 
-@override_settings(PHONE_ENCRYPTION_KEY="test-encryption-secret", PHONE_HASH_KEY="test-hash-secret")
+@override_settings(
+    PHONE_ENCRYPTION_KEY="test-encryption-secret",
+    PHONE_HASH_KEY="test-hash-secret",
+    WHATSAPP_APP_SECRET="test-whatsapp-app-secret",
+)
 class PhoneProtectionAPITests(APITestCase):
     def setUp(self):
         self.admin = self._user("phone_admin", Profile.ROLE_ADMIN)
@@ -36,6 +42,36 @@ class PhoneProtectionAPITests(APITestCase):
     def _auth(self, user):
         token = RefreshToken.for_user(user).access_token
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def _post_signed_whatsapp(self, phone, text, message_id):
+        payload = {
+            "entry": [
+                {
+                    "changes": [
+                        {
+                            "value": {
+                                "messages": [
+                                    {
+                                        "from": phone,
+                                        "id": message_id,
+                                        "type": "text",
+                                        "text": {"body": text},
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ]
+        }
+        raw = json.dumps(payload).encode("utf-8")
+        signature = sign_whatsapp_body(raw, "test-whatsapp-app-secret")
+        return self.client.post(
+            "/api/iks/whatsapp/",
+            data=raw,
+            content_type="application/json",
+            HTTP_X_HUB_SIGNATURE_256=signature,
+        )
 
     def test_stored_number_is_ciphertext_and_hash_lookup_matches_formats(self):
         self.recipient.refresh_from_db()
@@ -169,11 +205,11 @@ class PhoneProtectionAPITests(APITestCase):
         self.assertFalse(recipient.is_active)
 
         wa_phone = "263776667788"
-        created = self.client.post("/api/iks/whatsapp/", {"from": wa_phone, "text": "register"}, format="json")
-        self.assertEqual(created.status_code, status.HTTP_201_CREATED)
+        created = self._post_signed_whatsapp(wa_phone, "register", "wamid.PHONE.REG")
+        self.assertEqual(created.status_code, status.HTTP_200_OK)
         wa_recipient = AlertRecipient.objects.get(phone_number="+263776667788")
         self.assertEqual(wa_recipient.phone_hash, hash_phone(wa_phone))
-        self.client.post("/api/iks/whatsapp/", {"from": "+263776667788", "text": "stop"}, format="json")
+        self._post_signed_whatsapp("+263776667788", "stop", "wamid.PHONE.STOP")
         wa_recipient.refresh_from_db()
         self.assertFalse(wa_recipient.is_active)
 

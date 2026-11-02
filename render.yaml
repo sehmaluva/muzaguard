@@ -78,6 +78,8 @@ services:
         value: "v21.0"
       - key: WHATSAPP_VERIFY_TOKEN
         value: "muzaguard-dev"
+      - key: WHATSAPP_APP_SECRET
+        sync: false
 
   # ---- 3. Asynchronous Celery Broadcast Worker ----
   - type: worker

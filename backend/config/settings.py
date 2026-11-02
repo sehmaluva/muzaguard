@@ -367,7 +367,12 @@ IKS_CORROBORATION_MIN_REPORTS = int(os.environ.get("IKS_CORROBORATION_MIN_REPORT
 IKS_CORROBORATION_MIN_CONFIDENCE = int(
     os.environ.get("IKS_CORROBORATION_MIN_CONFIDENCE", "3")
 )
-WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "muzaguard-dev").strip()
+# Handshake token for the webhook GET. The view falls back to "muzaguard-dev"
+# only when this is empty and DEBUG is true. Production must set it.
+WHATSAPP_VERIFY_TOKEN = os.environ.get("WHATSAPP_VERIFY_TOKEN", "").strip()
+# Meta app secret. The webhook checks X-Hub-Signature-256 (HMAC-SHA256 of the
+# raw body) against this. Empty and DEBUG is false rejects every post.
+WHATSAPP_APP_SECRET = os.environ.get("WHATSAPP_APP_SECRET", "").strip()
 WHATSAPP_PHONE_NUMBER_ID = os.environ.get("WHATSAPP_PHONE_NUMBER_ID", "").strip()
 WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
 WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get(

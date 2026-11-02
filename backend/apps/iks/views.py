@@ -1,3 +1,4 @@
+import hmac
 import logging
 
 from django.conf import settings
@@ -19,6 +20,7 @@ from apps.core.permissions import IsRescueCoordinator, IsViewerOrAbove
 from .models import IksReport
 from .serializers import IksReportSerializer, IndicatorSerializer
 from .services import (
+    DuplicateWhatsAppMessage,
     ReportError,
     active_indicators,
     corroboration,
@@ -26,6 +28,7 @@ from .services import (
     handle_whatsapp_statuses,
     ingest_whatsapp_message,
     whatsapp_messages_from_payload,
+    whatsapp_signature_is_valid,
 )
 
 
@@ -135,15 +138,29 @@ class WhatsAppWebhookView(APIView):
     permission_classes = []
 
     def get(self, request):
-        mode = request.query_params.get("hub.mode")
-        token = request.query_params.get("hub.verify_token")
+        mode = request.query_params.get("hub.mode") or ""
+        token = str(request.query_params.get("hub.verify_token") or "")
         challenge = request.query_params.get("hub.challenge", "")
-        expected = getattr(settings, "WHATSAPP_VERIFY_TOKEN", "muzaguard-dev")
-        if mode == "subscribe" and token == expected:
+        expected = self._expected_verify_token()
+        if mode == "subscribe" and expected and hmac.compare_digest(token, expected):
             return HttpResponse(challenge, content_type="text/plain")
         return Response({"detail": "Verification failed."}, status=status.HTTP_403_FORBIDDEN)
 
+    def _expected_verify_token(self):
+        configured = (getattr(settings, "WHATSAPP_VERIFY_TOKEN", "") or "").strip()
+        if configured:
+            return configured
+        if settings.DEBUG:
+            return "muzaguard-dev"
+        return ""
+
     def post(self, request):
+        # Signature is over the raw bytes. Read them before request.data parses the body.
+        raw_body = request.body or b""
+        signature = request.META.get("HTTP_X_HUB_SIGNATURE_256", "")
+        if not whatsapp_signature_is_valid(raw_body, signature):
+            return Response({"detail": "Invalid signature."}, status=status.HTTP_403_FORBIDDEN)
+
         payload = request.data if isinstance(request.data, dict) else {}
         # Reconcile asynchronous delivery statuses (delivered / read / failed) from Meta
         handle_whatsapp_statuses(payload)
@@ -173,14 +190,14 @@ class WhatsAppWebhookView(APIView):
                     reply = (
                         "Muzaguard Chadereka Ward 1:\n"
                         "Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo paWhatsApp.\n\n"
-                        "Tumirai chiratidzo nechivimbo (semuenzaniso: river_muddy 4) kana pikicha kupa chirevo.\n"
+                        "Tumirai chiratidzo nechivimbo (semuenzaniso: river_muddy 4).\n"
                         "Tumirai STOP kurega kunyoresa."
                     )
                 else:
                     reply = (
                         "Muzaguard Chadereka Ward 1:\n"
                         "You are registered to receive flood warnings on WhatsApp.\n\n"
-                        "Send an indicator code and confidence (e.g., river_muddy 4) or photo/voice note to report.\n"
+                        "Send an indicator code and confidence (for example river_muddy 4).\n"
                         "Reply STOP to unsubscribe."
                     )
                 try:
@@ -202,7 +219,7 @@ class WhatsAppWebhookView(APIView):
                     pass
                 replies.append({"reply": reply, "saved": True, "action": "unregister"})
 
-            # 3. Indicator reports or media
+            # 3. Text reports: indicator code plus confidence 1-5
             else:
                 try:
                     report, reply = ingest_whatsapp_message(
@@ -214,6 +231,7 @@ class WhatsAppWebhookView(APIView):
                         media_caption=message.get("media_caption", ""),
                         media_mime_type=message.get("media_mime_type", ""),
                         location=message.get("location"),
+                        message_id=message.get("message_id") or "",
                     )
                     try:
                         wa_client.send_message(phone, reply)
@@ -227,6 +245,8 @@ class WhatsAppWebhookView(APIView):
                             "report": IksReportSerializer(report, context={"request": request}).data,
                         }
                     )
+                except DuplicateWhatsAppMessage:
+                    replies.append({"reply": "", "saved": False, "action": "duplicate"})
                 except ReportError as exc:
                     try:
                         wa_client.send_message(phone, exc.message)
@@ -234,8 +254,6 @@ class WhatsAppWebhookView(APIView):
                         pass
                     replies.append({"reply": exc.message, "saved": False, "action": "error"})
 
-        saved = any(item["saved"] for item in replies)
-        return Response(
-            {"replies": replies},
-            status=status.HTTP_201_CREATED if saved else status.HTTP_400_BAD_REQUEST,
-        )
+        # Meta retries any non-200 and would send the reply again. Describe the
+        # outcome in JSON, but always acknowledge a signed post.
+        return Response({"replies": replies}, status=status.HTTP_200_OK)
