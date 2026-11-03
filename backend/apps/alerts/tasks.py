@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .models import Alert, AlertDelivery, AlertRecipient
-from .services import _message_id, get_sms_client, get_whatsapp_client
+from .services import _message_id, get_sms_client, get_whatsapp_client, recipients_for_broadcast
 
 logger = logging.getLogger(__name__)
 
@@ -35,9 +35,9 @@ def execute_alert_broadcast_task(
     wa_client = None
 
     if broadcast:
-        recipients = list(AlertRecipient.objects.filter(is_active=True).order_by("role", "name"))
+        recipients = list(recipients_for_broadcast().order_by("role", "name"))
     else:
-        recipients = list(AlertRecipient.objects.filter(role=AlertRecipient.ROLE_PRIMARY, is_active=True))
+        recipients = list(recipients_for_broadcast(role=AlertRecipient.ROLE_PRIMARY).order_by("role", "name"))
 
     succeeded_count = 0
     failed_count = 0

@@ -22,6 +22,7 @@ from .services import (
     approve_alert,
     check_and_escalate_unacknowledged_alerts,
     get_whatsapp_client,
+    recipients_for_broadcast,
     reject_alert,
     retry_failed_deliveries,
     trigger_alert_for_device,
@@ -262,7 +263,7 @@ class AlertBroadcastView(APIView):
         if message_shona is not None and str(message_shona).strip():
             alert.message_shona = str(message_shona).strip()
 
-        recipients_count = AlertRecipient.objects.filter(is_active=True).count()
+        recipients_count = recipients_for_broadcast().count()
         alert.total_recipients = recipients_count
         alert.save()
 
@@ -360,6 +361,12 @@ class AlertRecipientListCreateView(APIView):
             queryset = queryset.filter(preferred_channel=request.query_params["channel"])
         if request.query_params.get("registered_via"):
             queryset = queryset.filter(registered_via=request.query_params["registered_via"])
+        if request.query_params.get("ward"):
+            queryset = queryset.filter(ward=request.query_params["ward"])
+        if request.query_params.get("registration_status"):
+            queryset = queryset.filter(registration_status=request.query_params["registration_status"])
+        if request.query_params.get("community_role"):
+            queryset = queryset.filter(community_role=request.query_params["community_role"])
         q = (request.query_params.get("q") or request.query_params.get("search") or "").strip()
         if q:
             matched = Q(name__icontains=q) | Q(village__icontains=q)
