@@ -156,7 +156,7 @@ class AlertsTests(APITestCase):
 
     def test_inbound_sms_africastalking_format(self):
         # 1. Incoming SMS with Africa's Talking payload
-        payload = {"from": "0779998888", "text": "REGISTER"}
+        payload = {"from": "0779998888", "text": "REG Tendai Moyo, Ward 1, Mapurazi village"}
         response = self.client.post("/api/alerts/sms/incoming/", payload, format="json")
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["action"], "register")
@@ -165,6 +165,9 @@ class AlertsTests(APITestCase):
         self.assertTrue(recipient.is_active)
         self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
         self.assertEqual(recipient.registered_via, AlertRecipient.REG_SMS)
+        self.assertEqual(recipient.registration_status, AlertRecipient.STATUS_COMPLETE)
+        self.assertEqual(recipient.name, "Tendai Moyo")
+        self.assertEqual(recipient.village, "Mapurazi")
 
         # 2. Incoming STOP SMS opts out
         stop_resp = self.client.post("/api/alerts/sms/incoming/", {"from": "0779998888", "text": "STOP"})
@@ -174,7 +177,7 @@ class AlertsTests(APITestCase):
 
     def test_inbound_sms_twilio_format(self):
         # Incoming SMS with Twilio payload (From, Body)
-        payload = {"From": "+263775554433", "Body": "REGISTER SHONA"}
+        payload = {"From": "+263775554433", "Body": "NYORESA Rudo Dube, Ward 1, Mapurazi village"}
         response = self.client.post("/api/alerts/sms/incoming/", payload)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["action"], "register")

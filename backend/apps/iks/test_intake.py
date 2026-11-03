@@ -13,7 +13,10 @@ from apps.core.models import Profile
 from apps.core.onboarding import (
     SMS_PART_LIMIT,
     USSD_SCREEN_LIMIT,
+    iks_instruction_sentence,
+    privacy_notice_sentence,
     sms_registration_parts,
+    ussd_privacy_screen,
     ussd_registration_screens,
     whatsapp_registration_notice,
 )
@@ -427,18 +430,45 @@ class IntakeApiTests(APITestCase):
             "KANZURA",
         )
 
-        wa_en = self._post_whatsapp(self._meta([self._text("263771110014", "register", "wamid.ONB1")]))
-        wa_sn = self._post_whatsapp(self._meta([self._text("263771110015", "nyoresa", "wamid.ONB2")]))
-        self.assertEqual(wa_en.data["replies"][0]["action"], "register")
-        self.assertEqual(wa_sn.data["replies"][0]["action"], "register")
-        english_notice = wa_en.data["replies"][0]["reply"]
-        shona_notice = wa_sn.data["replies"][0]["reply"]
-        for phrase in english_required:
-            self.assertIn(phrase, english_notice)
-        for phrase in shona_required:
-            self.assertIn(phrase, shona_notice)
-        self.assertEqual(english_notice, whatsapp_registration_notice("en"))
-        self.assertEqual(shona_notice, whatsapp_registration_notice("sn"))
+        self.assertEqual(
+            whatsapp_registration_notice("en"),
+            "\n\n".join(sms_registration_parts("en")),
+        )
+        self.assertEqual(
+            whatsapp_registration_notice("sn"),
+            "\n\n".join(sms_registration_parts("sn")),
+        )
+
+        def walk_whatsapp(phone, starter, language_choice, prefix):
+            steps = [starter, language_choice, "Tendai Moyo", "1", "Mapurazi", "1", "1"]
+            replies = []
+            for index, body in enumerate(steps):
+                response = self._post_whatsapp(
+                    self._meta([self._text(phone, body, f"{prefix}.{index}")])
+                )
+                self.assertEqual(response.status_code, status.HTTP_200_OK)
+                replies.append(response.data["replies"][0]["reply"])
+            return replies
+
+        english_replies = walk_whatsapp("263771110014", "register", "1", "wamid.ONB1")
+        shona_replies = walk_whatsapp("263771110015", "nyoresa", "2", "wamid.ONB2")
+        english_notice = "\n".join(english_replies)
+        shona_notice = "\n".join(shona_replies)
+        live_english = tuple(
+            "Ward 1 Chadereka" if phrase == "Chadereka Ward 1" else phrase for phrase in english_required
+        )
+        live_shona = tuple(
+            "Ward 1 Chadereka" if phrase == "Chadereka Ward 1" else phrase for phrase in shona_required
+        )
+        for phrase in live_english:
+            self.assertIn(phrase.casefold(), english_notice.casefold())
+        for phrase in live_shona:
+            self.assertIn(phrase.casefold(), shona_notice.casefold())
+        self.assertIn(privacy_notice_sentence("en"), english_replies[5])
+        self.assertIn(iks_instruction_sentence("en"), english_replies[6])
+        self.assertIn("Tendai Moyo", english_replies[6])
+        self.assertIn(privacy_notice_sentence("sn"), shona_replies[5])
+        self.assertIn(iks_instruction_sentence("sn"), shona_replies[6])
         self.assertEqual(
             AlertRecipient.objects.get(phone_number="+263771110014").preferred_language,
             AlertRecipient.LANG_ENGLISH,
@@ -446,6 +476,10 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(
             AlertRecipient.objects.get(phone_number="+263771110015").preferred_language,
             AlertRecipient.LANG_SHONA,
+        )
+        self.assertEqual(
+            AlertRecipient.objects.get(phone_number="+263771110014").registration_status,
+            AlertRecipient.STATUS_COMPLETE,
         )
 
         for language, required in ((AlertRecipient.LANG_ENGLISH, english_required), (AlertRecipient.LANG_SHONA, shona_required)):
@@ -463,50 +497,75 @@ class IntakeApiTests(APITestCase):
                     self.assertIn(phrase.casefold(), joined)
             self.assertTrue(screens[-1].startswith("END"))
 
-        sms_en = self.client.post(
+        for part in sms_registration_parts("en"):
+            self.assertLessEqual(len(part), SMS_PART_LIMIT)
+        for part in sms_registration_parts("sn"):
+            self.assertLessEqual(len(part), SMS_PART_LIMIT)
+
+        sms_bad = self.client.post(
             "/api/alerts/sms/incoming/",
             {"from": "0771110001", "text": "REGISTER"},
             format="json",
         )
+        self.assertEqual(sms_bad.status_code, status.HTTP_200_OK)
+        self.assertEqual(sms_bad.data["action"], "register_invalid")
+        self.assertIn("REG Tendai Moyo, Ward 1, Mapurazi village", sms_bad.data["reply"])
+        self.assertIn(privacy_notice_sentence("en"), sms_bad.data["reply"])
+        self.assertFalse(AlertRecipient.objects.filter(phone_number="+263771110001").exists())
+
+        sms_en = self.client.post(
+            "/api/alerts/sms/incoming/",
+            {"from": "0771110001", "text": "REG Tendai Moyo, Ward 1, Mapurazi village"},
+            format="json",
+        )
         sms_sn = self.client.post(
             "/api/alerts/sms/incoming/",
-            {"from": "0771110002", "text": "NYORESA"},
+            {"from": "0771110002", "text": "NYORESA Rudo Dube, Ward 1, Mapurazi village, sabhuku"},
             format="json",
         )
         self.assertEqual(sms_en.status_code, status.HTTP_200_OK)
         self.assertEqual(sms_sn.status_code, status.HTTP_200_OK)
-        for phrase in english_required:
-            self.assertIn(phrase, sms_en.data["reply"])
-        for phrase in shona_required:
-            self.assertIn(phrase, sms_sn.data["reply"])
-        for part in sms_registration_parts("en"):
-            self.assertLessEqual(len(part), SMS_PART_LIMIT)
-            self.assertIn(part, sms_en.data["reply"])
-        for part in sms_registration_parts("sn"):
-            self.assertLessEqual(len(part), SMS_PART_LIMIT)
-            self.assertIn(part, sms_sn.data["reply"])
+        self.assertIn("Tendai Moyo", sms_en.data["reply"])
+        self.assertIn("Mapurazi", sms_en.data["reply"])
+        self.assertIn("means you accept", sms_en.data["reply"].lower())
+        self.assertIn(privacy_notice_sentence("en"), sms_en.data["reply"])
+        self.assertIn(privacy_notice_sentence("sn"), sms_sn.data["reply"])
+        self.assertEqual(
+            AlertRecipient.objects.get(phone_number="+263771110002").community_role,
+            "village_head",
+        )
+        self.assertEqual(
+            AlertRecipient.objects.get(phone_number="+263771110002").preferred_language,
+            AlertRecipient.LANG_SHONA,
+        )
 
-        welcome = self.client.post(
+        name_prompt = self.client.post(
             "/api/iks/ussd/",
             {"text": "1*1", "phoneNumber": "+263771110016"},
         )
         privacy = self.client.post(
             "/api/iks/ussd/",
-            {"text": "1*1*1", "phoneNumber": "+263771110016"},
+            {"text": "1*1*Tendai Moyo*1*Mapurazi*1", "phoneNumber": "+263771110016"},
         )
         done = self.client.post(
             "/api/iks/ussd/",
-            {"text": "1*1*1*1", "phoneNumber": "+263771110016"},
+            {"text": "1*1*Tendai Moyo*1*Mapurazi*1*1", "phoneNumber": "+263771110016"},
         )
-        self.assertTrue(welcome.content.startswith(b"CON"))
+        self.assertTrue(name_prompt.content.startswith(b"CON"))
         self.assertTrue(privacy.content.startswith(b"CON"))
+        self.assertEqual(privacy.content.decode(), ussd_privacy_screen("en"))
         self.assertTrue(done.content.startswith(b"END"))
-        ussd_text = b"\n".join([welcome.content, privacy.content, done.content]).decode().casefold()
-        for phrase in english_required:
-            self.assertIn(phrase.casefold(), ussd_text)
-        self.assertTrue(
-            AlertRecipient.objects.get(phone_number="+263771110016").is_active
-        )
+        self.assertLessEqual(len(name_prompt.content), USSD_SCREEN_LIMIT)
+        self.assertLessEqual(len(privacy.content), USSD_SCREEN_LIMIT)
+        self.assertLessEqual(len(done.content), USSD_SCREEN_LIMIT)
+        self.assertIn(b"Tendai Moyo", done.content)
+        self.assertIn(b"STOP", done.content)
+        self.assertIn(b"KANZURA", done.content)
+        finished = AlertRecipient.objects.get(phone_number="+263771110016")
+        self.assertTrue(finished.is_active)
+        self.assertEqual(finished.registration_status, AlertRecipient.STATUS_COMPLETE)
+        self.assertEqual(finished.ward, "ward_1")
+        self.assertEqual(finished.village, "Mapurazi")
 
     def test_sms_free_text_uses_the_same_matcher(self):
         response = self.client.post(
