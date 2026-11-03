@@ -566,6 +566,20 @@ def ingest_whatsapp_message(
     return report, confirmation(parsed_indicator, parsed_confidence)
 
 
+def _inbound_whatsapp_phone(raw) -> str:
+    """Map Meta ``from`` / ``wa_id`` onto the E.164 form stored for recipients.
+
+    The webhook value is digits with no leading plus. ``normalize_phone``
+    also drops a trunk 0 written after 263 so the HMAC matches a number
+    added on the web as ``077…`` or ``+263…``.
+    """
+
+    from apps.alerts.phones import normalize_phone
+
+    raw_phone = str(raw or "").strip()
+    return normalize_phone(raw_phone) or raw_phone
+
+
 def _debug_sandbox_message(payload):
     """Local-only body ``{text, phone}``. Production webhooks ignore it."""
 
@@ -575,7 +589,7 @@ def _debug_sandbox_message(payload):
     if isinstance(location, dict) and "lng" in location and "lat" in location:
         loc = Point(float(location["lng"]), float(location["lat"]), srid=4326)
     return {
-        "phone": str(payload.get("from") or payload.get("phone") or ""),
+        "phone": _inbound_whatsapp_phone(payload.get("from") or payload.get("phone") or ""),
         "text": text,
         "reported_at": payload.get("reported_at"),
         "media_type": payload.get("media_type", "none"),
@@ -606,7 +620,7 @@ def whatsapp_messages_from_payload(payload):
             value = change.get("value") or {}
             for message in value.get("messages") or []:
                 msg_type = message.get("type", "text")
-                phone = str(message.get("from") or "")
+                phone = _inbound_whatsapp_phone(message.get("from") or "")
                 text = ""
                 media_type = "none"
                 media_url = ""
