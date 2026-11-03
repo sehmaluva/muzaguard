@@ -26,9 +26,20 @@ export interface Indicator {
 export type IksSource = "ussd" | "focal_person" | "whatsapp";
 export type MediaType = "none" | "image" | "audio";
 
+export interface IksMediaFile {
+  id: number;
+  kind: "image" | "audio" | string;
+  content_type: string;
+  size: number;
+  filename?: string;
+  url: string;
+}
+
 export interface IksReport {
   id: number;
-  indicator: Indicator;
+  indicator: Indicator | null;
+  matched_indicators?: Indicator[];
+  classification?: "classified" | "unclassified" | string;
   source: IksSource;
   location: { lat: number; lng: number };
   reported_at: string;
@@ -37,11 +48,14 @@ export interface IksReport {
   media_url?: string;
   media_caption?: string;
   media_mime_type?: string;
+  media_files?: IksMediaFile[];
   notes: string;
   raw_message?: string;
   reporter_phone_masked?: string;
   reporter_phone_protected?: boolean;
   recorded_by?: number | null;
+  read_at?: string | null;
+  read_by?: number | null;
   created_at?: string;
 }
 

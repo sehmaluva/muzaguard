@@ -2,7 +2,10 @@ import hmac
 import logging
 
 from django.conf import settings
+from django.db.models import Prefetch
 from django.http import HttpResponse
+from django.shortcuts import get_object_or_404
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -17,10 +20,11 @@ from apps.alerts.services import (
     get_whatsapp_client,
     register_or_update_recipient,
 )
+from apps.core.onboarding import whatsapp_registration_notice
 from apps.core.permissions import IsRescueCoordinator, IsViewerOrAbove
 from apps.core.phone_crypto import mask_phone
 
-from .models import IksReport
+from .models import IksMedia, IksReport
 from .serializers import IksReportSerializer, IndicatorSerializer
 from .services import (
     DuplicateWhatsAppMessage,
@@ -30,6 +34,7 @@ from .services import (
     handle_ussd,
     handle_whatsapp_statuses,
     ingest_whatsapp_message,
+    whatsapp_help_message,
     whatsapp_messages_from_payload,
     whatsapp_signature_is_valid,
 )
@@ -83,7 +88,13 @@ class IksReportListCreateView(APIView):
         return [IsViewerOrAbove()]
 
     def get(self, request):
-        reports = IksReport.objects.select_related("indicator", "recorded_by")
+        reports = (
+            IksReport.objects.select_related("indicator", "recorded_by", "read_by")
+            .prefetch_related(
+                "matched_indicators",
+                Prefetch("media_files", queryset=IksMedia.objects.defer("data")),
+            )
+        )
         return Response(IksReportSerializer(reports[:100], many=True, context={"request": request}).data)
 
     def post(self, request):
@@ -97,6 +108,50 @@ class IksReportListCreateView(APIView):
             IksReportSerializer(report, context={"request": request}).data,
             status=status.HTTP_201_CREATED,
         )
+
+
+class IksUnreadCountView(APIView):
+    permission_classes = [IsViewerOrAbove]
+
+    def get(self, request):
+        unread = IksReport.objects.filter(read_at__isnull=True).count()
+        return Response({"unread_count": unread})
+
+
+class IksReportMarkReadView(APIView):
+    """Mark a report read when a dashboard user opens it."""
+
+    permission_classes = [IsViewerOrAbove]
+
+    def post(self, request, pk):
+        report = get_object_or_404(
+            IksReport.objects.select_related("indicator", "recorded_by", "read_by"),
+            pk=pk,
+        )
+        if report.read_at is None:
+            report.read_at = timezone.now()
+            report.read_by = request.user
+            report.save(update_fields=["read_at", "read_by"])
+        return Response(IksReportSerializer(report, context={"request": request}).data)
+
+
+class IksMediaDownloadView(APIView):
+    """Serve a stored photo or voice note to a signed-in dashboard user."""
+
+    permission_classes = [IsViewerOrAbove]
+
+    def get(self, request, report_id, media_id):
+        media = get_object_or_404(IksMedia.objects.only(
+            "id", "report_id", "content_type", "filename", "data", "kind"
+        ), pk=media_id, report_id=report_id)
+        payload = bytes(media.data) if not isinstance(media.data, (bytes, bytearray)) else bytes(media.data)
+        response = HttpResponse(payload, content_type=media.content_type or "application/octet-stream")
+        filename = media.filename or f"iks-{media.kind}"
+        response["Content-Disposition"] = f'inline; filename="{filename}"'
+        response["Content-Length"] = str(len(payload))
+        response["Cache-Control"] = "private, no-store"
+        response["X-Content-Type-Options"] = "nosniff"
+        return response
 
 
 class CorroborationView(APIView):
@@ -212,9 +267,19 @@ class WhatsAppWebhookView(APIView):
             phone = message.get("phone", "")
             text = (message.get("text") or "").strip()
             clean_cmd = text.lower()
+            message_type = (message.get("message_type") or "text").lower()
 
-            # 1. Registration keywords
-            if clean_cmd in ("register", "join", "nyoresa", "hi", "hello", "start", "menu"):
+            # Documents and video are not observations. Photos and voice notes are.
+            if message_type in ("document", "video", "sticker"):
+                reply = whatsapp_help_message()
+                _send_whatsapp_reply(wa_client, _reply_target(phone), reply)
+                replies.append({"reply": reply, "saved": False, "action": "error"})
+                continue
+
+            # 1. Registration keywords. Only a text message, so a photo caption
+            #    is kept with the photo instead of being treated as a command.
+            text_command = message_type in ("text", "")
+            if text_command and clean_cmd in ("register", "join", "nyoresa", "hi", "hello", "start", "menu"):
                 is_shona = (clean_cmd == "nyoresa")
                 chosen_lang = AlertRecipient.LANG_SHONA if is_shona else AlertRecipient.LANG_ENGLISH
                 recipient, _created = register_or_update_recipient(
@@ -223,25 +288,12 @@ class WhatsAppWebhookView(APIView):
                     channel=AlertRecipient.CHANNEL_WHATSAPP,
                     language=chosen_lang,
                 )
-                if is_shona:
-                    reply = (
-                        "Muzaguard Chadereka Ward 1:\n"
-                        "Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo paWhatsApp.\n\n"
-                        "Tumirai chiratidzo nechivimbo (semuenzaniso: river_muddy 4).\n"
-                        "Tumirai STOP kurega kunyoresa."
-                    )
-                else:
-                    reply = (
-                        "Muzaguard Chadereka Ward 1:\n"
-                        "You are registered to receive flood warnings on WhatsApp.\n\n"
-                        "Send an indicator code and confidence (for example river_muddy 4).\n"
-                        "Reply STOP to unsubscribe."
-                    )
+                reply = whatsapp_registration_notice(chosen_lang)
                 _send_whatsapp_reply(wa_client, _reply_target(phone, recipient), reply)
                 replies.append({"reply": reply, "saved": True, "action": "register"})
 
             # 2. Opt-out keywords
-            elif clean_cmd in ("stop", "unregister", "kanzura", "quit"):
+            elif text_command and clean_cmd in ("stop", "unregister", "kanzura", "quit"):
                 deactivate_recipient(phone)
                 reply = (
                     "Muzaguard: Unsubscribed from WhatsApp flood warnings. "

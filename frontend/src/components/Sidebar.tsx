@@ -18,7 +18,7 @@ interface SidebarProps {
   onNavigate: (screen: NavScreen) => void;
   user: SessionUser;
   pendingAlertsCount: number;
-  iksReportsCount: number;
+  unreadIksCount: number;
   onLogout: () => void;
   open?: boolean;
   onClose?: () => void;
@@ -30,7 +30,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   onNavigate,
   user,
   pendingAlertsCount,
-  iksReportsCount,
+  unreadIksCount,
   onLogout,
   open = false,
   onClose,
@@ -103,9 +103,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <BookOpen size={18} className="nav-icon" />
           <span className="nav-label">Indigenous Knowledge (IKS)</span>
-          {iksReportsCount > 0 ? (
-            <span className="nav-counter" title={`${iksReportsCount} reports on file`}>
-              {iksReportsCount}
+          {unreadIksCount > 0 ? (
+            <span className="nav-counter alert-counter" title={`${unreadIksCount} unread community reports`}>
+              {unreadIksCount}
             </span>
           ) : null}
         </button>

@@ -113,9 +113,19 @@ class IksReportingTests(APITestCase):
         self.assertTrue(reg_menu.content.startswith(b"CON"))
         self.assertIn(b"Nyoresa", reg_menu.content)
 
-        registered = self.client.post("/api/iks/ussd/", {"text": "2*1", "phoneNumber": phone})
+        notice = self.client.post("/api/iks/ussd/", {"text": "2*1", "phoneNumber": phone})
+        self.assertTrue(notice.content.startswith(b"CON"))
+        self.assertIn(b"Chadereka Ward 1", notice.content)
+        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
+
+        privacy = self.client.post("/api/iks/ussd/", {"text": "2*1*1", "phoneNumber": phone})
+        self.assertTrue(privacy.content.startswith(b"CON"))
+        self.assertLessEqual(len(privacy.content), 182)
+
+        registered = self.client.post("/api/iks/ussd/", {"text": "2*1*1*1", "phoneNumber": phone})
         self.assertTrue(registered.content.startswith(b"END"))
         self.assertIn(b"Chadereka Ward 1", registered.content)
+        self.assertLessEqual(len(registered.content), 182)
 
         recipient = AlertRecipient.objects.get(phone_number=phone)
         self.assertTrue(recipient.is_active)
@@ -168,7 +178,9 @@ class IksReportingTests(APITestCase):
         self.assertIn("registered", client.send_message.call_args_list[0].args[1].lower())
 
         self.assertEqual(follow_up.status_code, status.HTTP_200_OK)
-        self.assertEqual(follow_up.data["replies"][0]["action"], "error")
+        self.assertEqual(follow_up.data["replies"][0]["action"], "report")
+        self.assertTrue(follow_up.data["replies"][0]["saved"])
+        self.assertIsNone(IksReport.objects.get().indicator_id)
         self.assertEqual(client.send_message.call_args_list[1].args[0], stored)
         self.assertNotIn(raw_from, str(response.data))
         self.assertNotIn(stored, str(response.data))
@@ -435,7 +447,13 @@ class IksReportingTests(APITestCase):
         self.assertNotIn("263770001111", report.raw_message)
         self.assertNotIn("770001111", str(response.data))
 
-    def test_media_only_returns_help_and_no_report(self):
+    def test_media_only_without_a_download_is_still_saved_for_review(self):
+        """A photo with no caption is an unclassified report, not a help reply.
+
+        Downloading the file needs Meta. This test leaves the token blank so
+        the bytes are skipped, and the report is still kept.
+        """
+
         payload = self._meta(
             [
                 {
@@ -449,12 +467,14 @@ class IksReportingTests(APITestCase):
         )
         response = self._post_whatsapp(payload)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(IksReport.objects.count(), 0)
+        self.assertTrue(response.data["replies"][0]["saved"])
+        report = IksReport.objects.get()
+        self.assertIsNone(report.indicator_id)
+        self.assertEqual(report.media_type, IksReport.MEDIA_IMAGE)
+        self.assertEqual(report.whatsapp_message_id, "wamid.PHOTO1")
         reply = response.data["replies"][0]["reply"]
-        self.assertFalse(response.data["replies"][0]["saved"])
-        self.assertIn("river_muddy 4", reply)
-        self.assertIn("Tumirai", reply)
-        self.assertIn("ants_moving", reply)
+        self.assertIn("photo", reply.lower())
+        self.assertIn("mufananidzo", reply.lower())
 
     def test_shared_location_without_a_code_returns_help(self):
         payload = self._meta(
@@ -475,14 +495,17 @@ class IksReportingTests(APITestCase):
         self.assertIn("river_muddy 4", reply)
         self.assertIn("Tumirai", reply)
 
-    def test_junk_message_returns_200_without_a_report(self):
+    def test_unrecognised_text_is_saved_for_review(self):
         response = self._post_whatsapp(
             self._meta([self._text_message("263770004444", "this is not a report", "wamid.JUNK1")])
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(IksReport.objects.count(), 0)
-        self.assertEqual(response.data["replies"][0]["action"], "error")
-        self.assertIn("river_muddy 4", response.data["replies"][0]["reply"])
+        self.assertEqual(response.data["replies"][0]["action"], "report")
+        report = IksReport.objects.get()
+        self.assertIsNone(report.indicator_id)
+        self.assertEqual(report.raw_message, "this is not a report")
+        self.assertIn("coordinator", response.data["replies"][0]["reply"].lower())
+        self.assertEqual(corroboration()["report_count"], 0)
 
     def test_sandbox_body_is_ignored_when_debug_is_false(self):
         response = self._post_whatsapp(

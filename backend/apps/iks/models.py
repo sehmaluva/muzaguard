@@ -59,7 +59,20 @@ class IksReport(models.Model):
         (MEDIA_AUDIO, "Audio / Voice note"),
     )
 
-    indicator = models.ForeignKey(Indicator, on_delete=models.PROTECT, related_name="reports")
+    # Null when the words did not match a known sign. The raw text is kept
+    # for a coordinator to read. Corroboration ignores these reports.
+    indicator = models.ForeignKey(
+        Indicator,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="reports",
+    )
+    matched_indicators = models.ManyToManyField(
+        Indicator,
+        blank=True,
+        related_name="matched_reports",
+    )
     source = models.CharField(max_length=32, choices=SOURCE_CHOICES)
     location = models.PointField(srid=4326)
     reported_at = models.DateTimeField()
@@ -85,6 +98,15 @@ class IksReport(models.Model):
         on_delete=models.SET_NULL,
         related_name="iks_reports",
     )
+    # Shared read state: the first dashboard user to open the report marks it.
+    read_at = models.DateTimeField(null=True, blank=True)
+    read_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="iks_reports_marked_read",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -92,6 +114,7 @@ class IksReport(models.Model):
         indexes = [
             models.Index(fields=["reported_at"]),
             models.Index(fields=["source"]),
+            models.Index(fields=["read_at"]),
         ]
 
     def set_reporter_phone(self, raw: str) -> str:
@@ -115,5 +138,39 @@ class IksReport(models.Model):
     def phone_masked(self) -> str:
         return mask_stored_phone(self.reporter_phone_ciphertext)
 
+    @property
+    def is_classified(self) -> bool:
+        return self.indicator_id is not None
+
     def __str__(self):
-        return f"{self.indicator.code} via {self.source}"
+        code = self.indicator.code if self.indicator_id else "unclassified"
+        return f"{code} via {self.source}"
+
+
+class IksMedia(models.Model):
+    """Photo or voice note stored in the database, not on the app disk.
+
+    Render's filesystem is ephemeral, so ``data`` is a binary column. The
+    dashboard reads it through an authenticated view. There is no public URL.
+    """
+
+    KIND_IMAGE = "image"
+    KIND_AUDIO = "audio"
+    KIND_CHOICES = (
+        (KIND_IMAGE, "Image / Photo"),
+        (KIND_AUDIO, "Audio / Voice note"),
+    )
+
+    report = models.ForeignKey(IksReport, on_delete=models.CASCADE, related_name="media_files")
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    content_type = models.CharField(max_length=128)
+    filename = models.CharField(max_length=255, blank=True)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["pk"]
+
+    def __str__(self):
+        return f"{self.kind} for report {self.report_id}"
