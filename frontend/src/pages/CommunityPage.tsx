@@ -31,6 +31,23 @@ interface CommunityPageProps {
   onRefreshAll?: () => Promise<void>;
 }
 
+function wardLabel(key?: string): string {
+  if (key === "ward_1") return "Ward 1 Chadereka";
+  if (key === "other") return "Other";
+  return "—";
+}
+
+function communityRoleLabel(key?: string): string {
+  if (key === "community_member") return "Community member";
+  if (key === "village_head") return "Village head";
+  if (key === "ward_coordinator") return "Ward coordinator";
+  return "—";
+}
+
+function registrationLabel(status?: string): string {
+  return status === "in_progress" ? "In progress" : "Complete";
+}
+
 export const CommunityPage: React.FC<CommunityPageProps> = ({
   token,
   currentUser,
@@ -51,6 +68,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   const [channelFilter, setChannelFilter] = useState<string>("all");
   const [sourceFilter, setSourceFilter] = useState<string>("all");
   const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [wardFilter, setWardFilter] = useState<string>("all");
+  const [registrationFilter, setRegistrationFilter] = useState<string>("all");
 
   // Pagination State for Subscribers
   const [recipientPage, setRecipientPage] = useState<number>(1);
@@ -66,7 +85,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   const [formRole, setFormRole] = useState<string>("community");
   const [formChannel, setFormChannel] = useState<string>("sms");
   const [formLanguage, setFormLanguage] = useState<string>("en");
-  const [formVillage, setFormVillage] = useState<string>("Chadereka Ward 1");
+  const [formVillage, setFormVillage] = useState<string>("");
+  const [formWard, setFormWard] = useState<string>("ward_1");
+  const [formCommunityRole, setFormCommunityRole] = useState<string>("community_member");
   const [formSubmitting, setFormSubmitting] = useState<boolean>(false);
   const [formFeedback, setFormFeedback] = useState<{ text: string; type: "success" | "error" } | null>(null);
 
@@ -78,6 +99,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   const [editChannel, setEditChannel] = useState<string>("sms");
   const [editLanguage, setEditLanguage] = useState<string>("en");
   const [editVillage, setEditVillage] = useState<string>("");
+  const [editWard, setEditWard] = useState<string>("");
+  const [editCommunityRole, setEditCommunityRole] = useState<string>("");
+  const [editRegistrationStatus, setEditRegistrationStatus] = useState<string>("complete");
   const [editIsActive, setEditIsActive] = useState<boolean>(true);
   const [editSaving, setEditSaving] = useState<boolean>(false);
   const [editError, setEditError] = useState<string | null>(null);
@@ -153,6 +177,14 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       if (!trimmedPhone || trimmedPhone === "+263") {
         throw new Error("Please enter a valid subscriber phone number (e.g., +263771234567).");
       }
+      const typedName = formName.trim();
+      if (typedName && (typedName.length < 2 || typedName.length > 60)) {
+        throw new Error("Name must be 2 to 60 characters.");
+      }
+      const typedVillage = formVillage.trim();
+      if (typedVillage && (typedVillage.length < 2 || typedVillage.length > 60)) {
+        throw new Error("Village must be 2 to 60 characters.");
+      }
 
       await api.createRecipient(token, {
         name: formName.trim() || "Community Resident",
@@ -160,7 +192,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
         role: formRole,
         preferred_channel: formChannel,
         preferred_language: formLanguage,
-        village: formVillage.trim() || "Chadereka Ward 1",
+        ward: formWard,
+        village: formVillage.trim(),
+        community_role: formCommunityRole,
+        registration_status: "complete",
       });
 
       setFormFeedback({
@@ -174,7 +209,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       setFormRole("community");
       setFormChannel("sms");
       setFormLanguage("en");
-      setFormVillage("Chadereka Ward 1");
+      setFormVillage("");
+      setFormWard("ward_1");
+      setFormCommunityRole("community_member");
 
       await fetchData();
     } catch (err) {
@@ -194,7 +231,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
     setEditRole(item.role);
     setEditChannel(item.preferred_channel);
     setEditLanguage(item.preferred_language);
-    setEditVillage(item.village || "Chadereka Ward 1");
+    setEditWard(item.ward || "");
+    setEditVillage(item.village || "");
+    setEditCommunityRole(item.community_role || "");
+    setEditRegistrationStatus(item.registration_status || "complete");
     setEditIsActive(item.is_active);
     setEditError(null);
   };
@@ -211,7 +251,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
         role: editRole,
         preferred_channel: editChannel,
         preferred_language: editLanguage,
+        ward: editWard,
         village: editVillage.trim(),
+        community_role: editCommunityRole,
+        registration_status: editRegistrationStatus,
         is_active: editIsActive,
       });
       if (newPhone.trim()) {
@@ -377,7 +420,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       "Channel",
       "Language",
       "Registered Via",
-      "Village / Ward",
+      "Ward",
+      "Village",
+      "Community role",
+      "Registration",
       "Active Status",
       "Date Registered",
     ];
@@ -390,7 +436,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       r.preferred_channel,
       r.preferred_language,
       r.registered_via,
+      `"${wardLabel(r.ward).replace(/"/g, '""')}"`,
       `"${(r.village || "").replace(/"/g, '""')}"`,
+      `"${communityRoleLabel(r.community_role).replace(/"/g, '""')}"`,
+      registrationLabel(r.registration_status),
       r.is_active ? "Active" : "Unsubscribed",
       r.created_at ? new Date(r.created_at).toISOString().split("T")[0] : "",
     ]);
@@ -417,7 +466,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
           const matchesName = (item.name || "").toLowerCase().includes(q);
           const matchesPhone = item.phone_number.toLowerCase().includes(q);
           const matchesVillage = (item.village || "").toLowerCase().includes(q);
-          if (!matchesName && !matchesPhone && !matchesVillage) return false;
+          const matchesWard = wardLabel(item.ward).toLowerCase().includes(q);
+          const matchesCommunityRole = communityRoleLabel(item.community_role).toLowerCase().includes(q);
+          if (!matchesName && !matchesPhone && !matchesVillage && !matchesWard && !matchesCommunityRole) return false;
         }
       }
       // Role filter
@@ -429,15 +480,17 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       // Status filter
       if (statusFilter === "active" && !item.is_active) return false;
       if (statusFilter === "inactive" && item.is_active) return false;
+      if (wardFilter !== "all" && (item.ward || "") !== wardFilter) return false;
+      if (registrationFilter !== "all" && (item.registration_status || "complete") !== registrationFilter) return false;
 
       return true;
     });
-  }, [recipients, searchQuery, roleFilter, channelFilter, sourceFilter, statusFilter]);
+  }, [recipients, searchQuery, roleFilter, channelFilter, sourceFilter, statusFilter, wardFilter, registrationFilter]);
 
   // Reset pagination to page 1 on filter changes
   useEffect(() => {
     setRecipientPage(1);
-  }, [searchQuery, roleFilter, channelFilter, sourceFilter, statusFilter]);
+  }, [searchQuery, roleFilter, channelFilter, sourceFilter, statusFilter, wardFilter, registrationFilter]);
 
   // Paginated slices
   const paginatedRecipients = useMemo(() => {
@@ -452,7 +505,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
 
   // Aggregate stats
   const totalSubscribers = recipients.length;
-  const activeSubscribers = recipients.filter((r) => r.is_active).length;
+  const activeSubscribers = recipients.filter(
+    (r) => r.is_active && (r.registration_status || "complete") === "complete"
+  ).length;
   const smsCount = recipients.filter((r) => r.preferred_channel === "sms" || r.preferred_channel === "both").length;
   const whatsappCount = recipients.filter((r) => r.preferred_channel === "whatsapp" || r.preferred_channel === "both").length;
   const ussdRegistered = recipients.filter((r) => r.registered_via === "ussd").length;
@@ -549,7 +604,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
           </div>
           <div className="metric-hint">
             {totalSubscribers > 0
-              ? `${Math.round((activeSubscribers / totalSubscribers) * 100)}% coverage rate`
+              ? "Complete registrations that can receive a warning"
               : "Ready for broadcast"}
           </div>
         </div>
@@ -672,12 +727,36 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
               >
-                <option value="all">All Statuses</option>
+                <option value="all">All subscriptions</option>
                 <option value="active">Active Only</option>
                 <option value="inactive">Unsubscribed</option>
               </select>
 
-              {(searchQuery || roleFilter !== "all" || channelFilter !== "all" || sourceFilter !== "all" || statusFilter !== "all") && (
+              <select
+                className="form-input"
+                style={{ padding: "6px 10px", fontSize: "0.8rem", width: "auto" }}
+                value={wardFilter}
+                onChange={(e) => setWardFilter(e.target.value)}
+                aria-label="Filter by ward"
+              >
+                <option value="all">All wards</option>
+                <option value="ward_1">Ward 1 Chadereka</option>
+                <option value="other">Other</option>
+              </select>
+
+              <select
+                className="form-input"
+                style={{ padding: "6px 10px", fontSize: "0.8rem", width: "auto" }}
+                value={registrationFilter}
+                onChange={(e) => setRegistrationFilter(e.target.value)}
+                aria-label="Filter by registration status"
+              >
+                <option value="all">All registration statuses</option>
+                <option value="complete">Complete</option>
+                <option value="in_progress">In progress</option>
+              </select>
+
+              {(searchQuery || roleFilter !== "all" || channelFilter !== "all" || sourceFilter !== "all" || statusFilter !== "all" || wardFilter !== "all" || registrationFilter !== "all") && (
                 <button
                   type="button"
                   className="btn btn-dark btn-sm"
@@ -687,6 +766,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                     setChannelFilter("all");
                     setSourceFilter("all");
                     setStatusFilter("all");
+                    setWardFilter("all");
+                    setRegistrationFilter("all");
                   }}
                   title="Reset all filters"
                 >
@@ -720,7 +801,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               <Users size={36} className="text-muted" style={{ marginBottom: "10px" }} />
               <h3 style={{ margin: "0 0 6px 0", fontSize: "1rem" }}>No Community Members Found</h3>
               <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", maxWidth: "420px", margin: "0 auto 16px" }}>
-                {searchQuery || roleFilter !== "all" || channelFilter !== "all" || sourceFilter !== "all" || statusFilter !== "all"
+                {searchQuery || roleFilter !== "all" || channelFilter !== "all" || sourceFilter !== "all" || statusFilter !== "all" || wardFilter !== "all" || registrationFilter !== "all"
                   ? "No contacts match your current filter criteria. Try clearing filters or search query."
                   : "No community members have registered yet. Residents can dial the USSD shortcode (*384#) or you can register them directly."}
               </p>
@@ -740,6 +821,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   <tr>
                     <th>RESIDENT / CONTACT</th>
                     <th>MOBILE NUMBER (MASKED)</th>
+                    <th>WARD</th>
+                    <th>VILLAGE</th>
+                    <th>COMMUNITY ROLE</th>
+                    <th>REGISTRATION</th>
                     <th>ALERT ROLE</th>
                     <th>CHANNEL</th>
                     <th>LANGUAGE</th>
@@ -775,11 +860,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                             </div>
                             <div>
                               <strong style={{ display: "block", fontSize: "0.88rem" }}>
-                                {item.name || "Community Resident"}
+                                {item.name || (item.registration_status === "in_progress" ? "Registration in progress" : "Community Resident")}
                               </strong>
-                              <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                                {item.village || "Chadereka Ward 1"}
-                              </span>
                             </div>
                           </div>
                         </td>
@@ -787,6 +869,21 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                         {/* Phone */}
                         <td>
                           <code style={{ fontSize: "0.82rem", fontWeight: 600 }}>{item.phone_number}</code>
+                        </td>
+
+                        <td style={{ fontSize: "0.82rem" }}>{wardLabel(item.ward)}</td>
+                        <td style={{ fontSize: "0.82rem" }}>{item.village || "—"}</td>
+                        <td style={{ fontSize: "0.82rem" }}>{communityRoleLabel(item.community_role)}</td>
+                        <td>
+                          <span
+                            className="badge"
+                            style={{
+                              backgroundColor: item.registration_status === "in_progress" ? "#fef3c7" : "#dcfce7",
+                              color: item.registration_status === "in_progress" ? "#92400e" : "#166534",
+                            }}
+                          >
+                            {registrationLabel(item.registration_status)}
+                          </span>
                         </td>
 
                         {/* Role */}
@@ -1003,6 +1100,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   type="text"
                   className="form-input"
                   placeholder="e.g., Tendai Moyo"
+                  minLength={2}
+                  maxLength={60}
                   value={formName}
                   onChange={(e) => setFormName(e.target.value)}
                 />
@@ -1034,7 +1133,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               {/* Alert Role */}
               <div>
                 <label className="form-label" style={{ display: "block", marginBottom: "6px", fontSize: "0.82rem", fontWeight: 600 }}>
-                  Early Warning Role
+                  Routing role
                 </label>
                 <select
                   className="form-input"
@@ -1079,18 +1178,47 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               </div>
             </div>
 
-            {/* Village / Settlement */}
-            <div style={{ marginBottom: "24px" }}>
-              <label className="form-label" style={{ display: "block", marginBottom: "6px", fontSize: "0.82rem", fontWeight: 600 }}>
-                Village / Ward Location
-              </label>
-              <input
-                type="text"
-                className="form-input"
-                placeholder="e.g., Chadereka Ward 1, Chikafa Village"
-                value={formVillage}
-                onChange={(e) => setFormVillage(e.target.value)}
-              />
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: "16px", marginBottom: "16px" }}>
+              <div>
+                <label className="form-label" style={{ display: "block", marginBottom: "6px", fontSize: "0.82rem", fontWeight: 600 }}>
+                  Ward
+                </label>
+                <select className="form-input" value={formWard} onChange={(e) => setFormWard(e.target.value)}>
+                  <option value="ward_1">Ward 1 Chadereka</option>
+                  <option value="other">Other</option>
+                </select>
+              </div>
+              <div>
+                <label className="form-label" style={{ display: "block", marginBottom: "6px", fontSize: "0.82rem", fontWeight: 600 }}>
+                  Village
+                </label>
+                <input
+                  type="text"
+                  className="form-input"
+                  placeholder="e.g. Mapurazi"
+                  minLength={2}
+                  maxLength={60}
+                  value={formVillage}
+                  onChange={(e) => setFormVillage(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="form-label" style={{ display: "block", marginBottom: "6px", fontSize: "0.82rem", fontWeight: 600 }}>
+                  Community role
+                </label>
+                <select
+                  className="form-input"
+                  value={formCommunityRole}
+                  onChange={(e) => setFormCommunityRole(e.target.value)}
+                >
+                  <option value="community_member">Community member</option>
+                  <option value="village_head">Village head</option>
+                  <option value="ward_coordinator">Ward coordinator</option>
+                </select>
+                <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
+                  What the person says they are. This does not give a dashboard login.
+                </span>
+              </div>
             </div>
 
             {/* Submit Action */}
@@ -1382,6 +1510,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   className="form-input"
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
+                  minLength={2}
+                  maxLength={60}
                   required
                 />
               </div>
@@ -1417,7 +1547,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
                 <div>
                   <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
-                    Role
+                    Routing role
                   </label>
                   <select
                     className="form-input"
@@ -1476,16 +1606,63 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                 </div>
               </div>
 
-              <div style={{ marginBottom: "20px" }}>
-                <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
-                  Village / Ward
-                </label>
-                <input
-                  type="text"
-                  className="form-input"
-                  value={editVillage}
-                  onChange={(e) => setEditVillage(e.target.value)}
-                />
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "12px" }}>
+                <div>
+                  <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
+                    Ward
+                  </label>
+                  <select className="form-input" value={editWard} onChange={(e) => setEditWard(e.target.value)}>
+                    <option value="">Not set</option>
+                    <option value="ward_1">Ward 1 Chadereka</option>
+                    <option value="other">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
+                    Village
+                  </label>
+                  <input
+                    type="text"
+                    className="form-input"
+                    value={editVillage}
+                    maxLength={60}
+                    onChange={(e) => setEditVillage(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", marginBottom: "20px" }}>
+                <div>
+                  <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
+                    Community role
+                  </label>
+                  <select
+                    className="form-input"
+                    value={editCommunityRole}
+                    onChange={(e) => setEditCommunityRole(e.target.value)}
+                  >
+                    <option value="">Not set</option>
+                    <option value="community_member">Community member</option>
+                    <option value="village_head">Village head</option>
+                    <option value="ward_coordinator">Ward coordinator</option>
+                  </select>
+                  <span style={{ display: "block", marginTop: "4px", fontSize: "0.75rem", color: "var(--text-muted)" }}>
+                    Self-declared. It does not grant dashboard access.
+                  </span>
+                </div>
+                <div>
+                  <label className="form-label" style={{ display: "block", marginBottom: "4px", fontSize: "0.8rem", fontWeight: 600 }}>
+                    Registration
+                  </label>
+                  <select
+                    className="form-input"
+                    value={editRegistrationStatus}
+                    onChange={(e) => setEditRegistrationStatus(e.target.value)}
+                  >
+                    <option value="complete">Complete</option>
+                    <option value="in_progress">In progress</option>
+                  </select>
+                </div>
               </div>
 
               <div style={{ display: "flex", justifyContent: "flex-end", gap: "10px" }}>

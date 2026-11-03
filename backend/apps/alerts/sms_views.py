@@ -7,12 +7,17 @@ from rest_framework.views import APIView
 
 from apps.alerts.models import AlertRecipient
 from apps.alerts.phones import normalize_phone
+from apps.alerts.registration import (
+    parse_sms_registration,
+    save_completed_registration,
+    sms_format_example,
+    sms_success_reply,
+    split_sms,
+)
 from apps.alerts.services import (
     deactivate_recipient,
     get_sms_client,
-    register_or_update_recipient,
 )
-from apps.core.onboarding import sms_registration_parts
 from apps.iks.models import IksReport
 from apps.iks.services import (
     ReportError,
@@ -60,23 +65,30 @@ class IncomingSmsWebhookView(APIView):
         reply_message = ""
         action = "none"
 
-        # 1. Registration keywords
-        if first_token in ("REGISTER", "JOIN", "NYORESA", "START", "SIGNUP"):
-            action = "register"
-            upper_text = raw_text.upper()
-            if first_token == "NYORESA" or "SHONA" in upper_text or "SN" in upper_text:
-                lang = AlertRecipient.LANG_SHONA
+        # 1. One-message registration: REG Name, Ward, Village
+        parsed = parse_sms_registration(raw_text)
+        if parsed is not None:
+            if not parsed["ok"]:
+                action = "register_invalid"
+                reply_message = sms_format_example(parsed["language"], parsed["keyword"])
             else:
-                lang = AlertRecipient.LANG_ENGLISH
-
-            register_or_update_recipient(
-                phone=phone,
-                source=AlertRecipient.REG_SMS,
-                language=lang,
-                channel=AlertRecipient.CHANNEL_SMS,
-            )
-            reply_parts = list(sms_registration_parts(lang))
-            reply_message = "\n".join(reply_parts)
+                action = "register"
+                recipient = save_completed_registration(
+                    phone=phone,
+                    name=parsed["name"],
+                    ward=parsed["ward"],
+                    village=parsed["village"],
+                    community_role=parsed["community_role"],
+                    language=parsed["language"],
+                    source=AlertRecipient.REG_SMS,
+                    channel=AlertRecipient.CHANNEL_SMS,
+                )
+                if recipient is None:
+                    action = "register_invalid"
+                    reply_message = sms_format_example(parsed["language"], parsed["keyword"])
+                else:
+                    reply_message = sms_success_reply(recipient, parsed["keyword"])
+            reply_parts = split_sms(reply_message)
 
         # 2. Opt-out / Unsubscribe keywords
         elif first_token in ("STOP", "UNREGISTER", "KANZURA", "QUIT", "CANCEL"):
@@ -92,8 +104,8 @@ class IncomingSmsWebhookView(APIView):
         elif first_token in ("HELP", "RUBATSIRO", "INFO"):
             action = "help"
             reply_message = (
-                "Muzaguard: Tumirai REGISTER kunyoresa yambiro, STOP kurega, "
-                "kana REPORT [chiratidzo] [1-5] kupa chirevo chemvura."
+                "Muzaguard: Tumirai REG Zita, Ward, Musha (semuenzaniso REG Tendai Moyo, Ward 1, Mapurazi village). "
+                "STOP kurega. Kana nyorai zvamunoona."
             )
             reply_parts = [reply_message]
 
@@ -105,8 +117,8 @@ class IncomingSmsWebhookView(APIView):
             if not report_text.strip():
                 action = "fallback"
                 reply_message = (
-                    "Muzaguard Chadereka Ward 1: Tumirai REGISTER kunyoresa yambiro, "
-                    "STOP kurega, kana HELP kuona mirayiro. / Send REGISTER to join or HELP for info."
+                    "Muzaguard: Send REG Name, Ward, Village to join, STOP to leave, "
+                    "or describe what you see. Muenzaniso: REG Tendai Moyo, Ward 1, Mapurazi village."
                 )
                 reply_parts = [reply_message]
             else:

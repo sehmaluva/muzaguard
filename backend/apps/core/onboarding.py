@@ -88,10 +88,28 @@ def ussd_registration_screens(language: str) -> tuple[str, str, str]:
     return _USSD_SCREENS[_language(language)]
 
 
+def ussd_privacy_screen(language: str) -> str:
+    """The USSD consent screen. The person presses 1 to accept."""
+
+    return ussd_registration_screens(language)[1]
+
+
 def sms_registration_parts(language: str) -> tuple[str, ...]:
     """SMS notice split into parts of at most 160 characters."""
 
     return _SMS_PARTS[_language(language)]
+
+
+def privacy_notice_sentence(language: str) -> str:
+    """Privacy sentence shared by SMS consent and the WhatsApp consent step."""
+
+    return sms_registration_parts(language)[2]
+
+
+def iks_instruction_sentence(language: str) -> str:
+    """How to send an indigenous-knowledge report, in the chosen language."""
+
+    return sms_registration_parts(language)[1]
 
 
 def whatsapp_registration_notice(language: str) -> str:

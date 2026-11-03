@@ -14,13 +14,9 @@ logger = logging.getLogger(__name__)
 
 from apps.alerts.models import AlertRecipient
 from apps.alerts.phones import normalize_phone
+from apps.alerts.registration import handle_whatsapp_turn
 from apps.alerts.sanitizer import sanitize_error
-from apps.alerts.services import (
-    deactivate_recipient,
-    get_whatsapp_client,
-    register_or_update_recipient,
-)
-from apps.core.onboarding import whatsapp_registration_notice
+from apps.alerts.services import get_whatsapp_client
 from apps.core.permissions import IsRescueCoordinator, IsViewerOrAbove
 from apps.core.phone_crypto import mask_phone
 
@@ -266,8 +262,21 @@ class WhatsAppWebhookView(APIView):
         for message in incoming:
             phone = message.get("phone", "")
             text = (message.get("text") or "").strip()
-            clean_cmd = text.lower()
             message_type = (message.get("message_type") or "text").lower()
+
+            # Registration owns the message until it is finished. A photo caption
+            # is an answer during registration and an observation afterwards.
+            turn = handle_whatsapp_turn(
+                phone=phone,
+                text=text,
+                message_id=message.get("message_id") or "",
+                message_type=message_type,
+            )
+            if turn is not None:
+                reply = turn["reply"]
+                _send_whatsapp_reply(wa_client, _reply_target(phone, turn.get("recipient")), reply)
+                replies.append({"reply": reply, "saved": turn["saved"], "action": turn["action"]})
+                continue
 
             # Documents and video are not observations. Photos and voice notes are.
             if message_type in ("document", "video", "sticker"):
@@ -276,60 +285,32 @@ class WhatsAppWebhookView(APIView):
                 replies.append({"reply": reply, "saved": False, "action": "error"})
                 continue
 
-            # 1. Registration keywords. Only a text message, so a photo caption
-            #    is kept with the photo instead of being treated as a command.
-            text_command = message_type in ("text", "")
-            if text_command and clean_cmd in ("register", "join", "nyoresa", "hi", "hello", "start", "menu"):
-                is_shona = (clean_cmd == "nyoresa")
-                chosen_lang = AlertRecipient.LANG_SHONA if is_shona else AlertRecipient.LANG_ENGLISH
-                recipient, _created = register_or_update_recipient(
+            try:
+                report, reply = ingest_whatsapp_message(
                     phone=phone,
-                    source=AlertRecipient.REG_WHATSAPP,
-                    channel=AlertRecipient.CHANNEL_WHATSAPP,
-                    language=chosen_lang,
-                )
-                reply = whatsapp_registration_notice(chosen_lang)
-                _send_whatsapp_reply(wa_client, _reply_target(phone, recipient), reply)
-                replies.append({"reply": reply, "saved": True, "action": "register"})
-
-            # 2. Opt-out keywords
-            elif text_command and clean_cmd in ("stop", "unregister", "kanzura", "quit"):
-                deactivate_recipient(phone)
-                reply = (
-                    "Muzaguard: Unsubscribed from WhatsApp flood warnings. "
-                    "Reply REGISTER to rejoin (kana NYORESA muChiShona)."
+                    text=text,
+                    reported_at=message.get("reported_at"),
+                    media_type=message.get("media_type", "none"),
+                    media_url=message.get("media_url", ""),
+                    media_caption=message.get("media_caption", ""),
+                    media_mime_type=message.get("media_mime_type", ""),
+                    location=message.get("location"),
+                    message_id=message.get("message_id") or "",
                 )
                 _send_whatsapp_reply(wa_client, _reply_target(phone), reply)
-                replies.append({"reply": reply, "saved": True, "action": "unregister"})
-
-            # 3. Text reports: indicator code plus confidence 1-5
-            else:
-                try:
-                    report, reply = ingest_whatsapp_message(
-                        phone=phone,
-                        text=text,
-                        reported_at=message.get("reported_at"),
-                        media_type=message.get("media_type", "none"),
-                        media_url=message.get("media_url", ""),
-                        media_caption=message.get("media_caption", ""),
-                        media_mime_type=message.get("media_mime_type", ""),
-                        location=message.get("location"),
-                        message_id=message.get("message_id") or "",
-                    )
-                    _send_whatsapp_reply(wa_client, _reply_target(phone), reply)
-                    replies.append(
-                        {
-                            "reply": reply,
-                            "saved": True,
-                            "action": "report",
-                            "report": IksReportSerializer(report, context={"request": request}).data,
-                        }
-                    )
-                except DuplicateWhatsAppMessage:
-                    replies.append({"reply": "", "saved": False, "action": "duplicate"})
-                except ReportError as exc:
-                    _send_whatsapp_reply(wa_client, _reply_target(phone), exc.message)
-                    replies.append({"reply": exc.message, "saved": False, "action": "error"})
+                replies.append(
+                    {
+                        "reply": reply,
+                        "saved": True,
+                        "action": "report",
+                        "report": IksReportSerializer(report, context={"request": request}).data,
+                    }
+                )
+            except DuplicateWhatsAppMessage:
+                replies.append({"reply": "", "saved": False, "action": "duplicate"})
+            except ReportError as exc:
+                _send_whatsapp_reply(wa_client, _reply_target(phone), exc.message)
+                replies.append({"reply": exc.message, "saved": False, "action": "error"})
 
         # Meta retries any non-200 and would send the reply again. Describe the
         # outcome in JSON, but always acknowledge a signed post.

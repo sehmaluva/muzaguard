@@ -411,6 +411,9 @@ export const api = {
       channel?: string;
       registered_via?: string;
       search?: string;
+      ward?: string;
+      registration_status?: string;
+      community_role?: string;
     }
   ): Promise<AlertRecipientRecord[]> {
     const params = new URLSearchParams();
@@ -419,6 +422,9 @@ export const api = {
     if (filters?.channel) params.set("channel", filters.channel);
     if (filters?.registered_via) params.set("registered_via", filters.registered_via);
     if (filters?.search) params.set("search", filters.search);
+    if (filters?.ward) params.set("ward", filters.ward);
+    if (filters?.registration_status) params.set("registration_status", filters.registration_status);
+    if (filters?.community_role) params.set("community_role", filters.community_role);
     const query = params.toString() ? `?${params.toString()}` : "";
     return request<AlertRecipientRecord[]>(`/alerts/recipients/${query}`, token ?? null);
   },
@@ -442,7 +448,10 @@ export const api = {
       role?: string;
       preferred_channel?: string;
       preferred_language?: string;
+      ward?: string;
       village?: string;
+      community_role?: string;
+      registration_status?: string;
     }
   ): Promise<AlertRecipientRecord> {
     return request<AlertRecipientRecord>("/alerts/recipients/", token, {
