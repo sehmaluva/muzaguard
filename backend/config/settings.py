@@ -224,6 +224,14 @@ try:
 except ImportError:
     STATIC_STORAGE_BACKEND = "django.contrib.staticfiles.storage.StaticFilesStorage"
 
+# Django's default file storage. IKS photos and voice notes do not use this
+# directory: they are stored in the database (IksMedia.data) because the
+# Render disk is ephemeral and would drop files on the next deploy.
+MEDIA_URL = "/media/"
+MEDIA_ROOT = BASE_DIR / "media"
+# Optional cap for one WhatsApp photo or voice note. Default 10 MB.
+IKS_MEDIA_MAX_BYTES = int(os.environ.get("IKS_MEDIA_MAX_BYTES", str(10 * 1024 * 1024)))
+
 STORAGES = {
     "default": {
         "BACKEND": "django.core.files.storage.FileSystemStorage",

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import "./App.css";
 
+import { usePolling } from "./hooks/usePolling";
 import { Sidebar } from "./components/Sidebar";
 import { RiverFlowBackground } from "./components/RiverFlowBackground";
 import { AlertsPage } from "./pages/AlertsPage";
@@ -52,6 +53,11 @@ export default function App() {
   const [corroboration, setCorroboration] = useState<IksCorroboration | null>(null);
   const [globalError, setGlobalError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [unreadIks, setUnreadIks] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
+  const [alertToast, setAlertToast] = useState("");
+  const seenAlertIds = useRef<Set<number> | null>(null);
+  const refreshInFlight = useRef(false);
 
   const canDecide = user?.role === "admin" || user?.role === "rescue_coordinator";
   const isAdmin = user?.role === "admin" || Boolean(user?.is_superuser);
@@ -98,34 +104,68 @@ export default function App() {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!token) return;
-    setGlobalError("");
+    if (!token || refreshInFlight.current) return;
+    refreshInFlight.current = true;
     try {
-      const [packet, latest, alertPage, register, iksReports, corrob] = await Promise.all([
+      const [packet, latest, alertPage, register, iksReports, corrob, unread] = await Promise.all([
         api.review(token, deviceId).catch(() => null),
-        api.latestReadings(token).catch(() => []),
-        api.alerts(token).catch(() => ({ results: [] })),
-        api.indicators(token).catch(() => []),
-        api.reports(token).catch(() => []),
+        api.latestReadings(token).catch(() => null),
+        api.alerts(token).catch(() => null),
+        api.indicators(token).catch(() => null),
+        api.reports(token).catch(() => null),
         api.corroboration(token).catch(() => null),
+        api.unreadIksCount(token).catch(() => null),
       ]);
 
       if (packet) setReview(packet);
-      setReadings(latest);
-      setAlerts(alertPage.results || []);
-      setIndicators(register);
-      setReports(iksReports);
+      if (latest) setReadings(latest);
+      if (alertPage) {
+        const nextAlerts = alertPage.results || [];
+        if (seenAlertIds.current) {
+          const fresh = nextAlerts.filter((item) => !seenAlertIds.current?.has(item.id));
+          if (fresh.length > 0) {
+            setAlertToast(
+              fresh.length === 1
+                ? "New flood alert received."
+                : `${fresh.length} new flood alerts received.`
+            );
+          }
+        }
+        seenAlertIds.current = new Set(nextAlerts.map((item) => item.id));
+        setAlerts(nextAlerts);
+      }
+      if (register) setIndicators(register);
+      if (iksReports) setReports(iksReports);
       if (corrob) setCorroboration(corrob);
+      if (unread) setUnreadIks(unread.unread_count);
+      setUpdatedAt(new Date());
+      setGlobalError("");
     } catch (err) {
       setGlobalError(err instanceof Error ? err.message : "Failed to sync operations data.");
+    } finally {
+      refreshInFlight.current = false;
     }
   }, [token, deviceId]);
+
+  useEffect(() => {
+    seenAlertIds.current = null;
+  }, [token]);
 
   useEffect(() => {
     if (token) {
       void refresh();
     }
   }, [token, refresh]);
+
+  usePolling(() => {
+    void refresh();
+  }, 15000, Boolean(token));
+
+  useEffect(() => {
+    if (!alertToast) return;
+    const timer = window.setTimeout(() => setAlertToast(""), 6000);
+    return () => window.clearTimeout(timer);
+  }, [alertToast]);
 
   if (!token || !user) {
     return (
@@ -149,7 +189,7 @@ export default function App() {
     { id: "situation", label: "Overview", icon: Activity },
     { id: "hydrology", label: "River", icon: Waves },
     { id: "forecast", label: "Decision", icon: Cpu },
-    { id: "iks", label: "IKS", icon: BookOpen, count: reports.length },
+    { id: "iks", label: "IKS", icon: BookOpen, count: unreadIks },
     { id: "alerts", label: "Alerts", icon: AlertTriangle, count: pendingAlerts.length },
   ];
 
@@ -168,7 +208,7 @@ export default function App() {
         onNavigate={navigate}
         user={user}
         pendingAlertsCount={pendingAlerts.length}
-        iksReportsCount={reports.length}
+        unreadIksCount={unreadIks}
         open={menuOpen}
         onClose={() => setMenuOpen(false)}
         showDirectory={isAdmin}
@@ -197,6 +237,18 @@ export default function App() {
           </div>
         </header>
         <RiverFlowBackground />
+        <p className="live-update-note" role="status">
+          <span className="live-dot" aria-hidden="true" />
+          {updatedAt
+            ? `Updated ${updatedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+            : "Waiting for the first update"}
+          <span className="live-update-hint">Refreshes every 15 seconds</span>
+        </p>
+        {alertToast ? (
+          <div className="live-toast" role="status">
+            {alertToast}
+          </div>
+        ) : null}
         {globalError ? (
           <div className="eoc-global-alert" role="alert">
             <span>{globalError}</span>
@@ -268,6 +320,7 @@ export default function App() {
               indicators={indicators}
               corroboration={corroboration || review?.iks_corroboration || null}
               canReport={canDecide}
+              unreadCount={unreadIks}
               onRefresh={refresh}
             />
           ) : null}

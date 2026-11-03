@@ -22,6 +22,7 @@ import {
 import { AlertRecipientRecord, SessionUser } from "../types";
 import { api } from "../services/api";
 import { Pagination } from "../components/Pagination";
+import { usePolling } from "../hooks/usePolling";
 
 interface CommunityPageProps {
   token: string | null;
@@ -129,6 +130,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
   useEffect(() => {
     void fetchData();
   }, [fetchData]);
+
+  usePolling(() => {
+    void fetchData();
+  }, 15000, Boolean(token));
 
   const handleRefresh = async () => {
     setRefreshing(true);

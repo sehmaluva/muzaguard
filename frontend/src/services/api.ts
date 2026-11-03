@@ -287,6 +287,34 @@ export const api = {
     return request<IksReport[]>("/iks/reports/", token);
   },
 
+  unreadIksCount(token: string): Promise<{ unread_count: number }> {
+    return request<{ unread_count: number }>("/iks/reports/unread-count/", token);
+  },
+
+  markReportRead(token: string, reportId: number): Promise<IksReport> {
+    return request<IksReport>(`/iks/reports/${reportId}/read/`, token, {
+      method: "POST",
+      body: "{}",
+    });
+  },
+
+  async fetchMediaObjectUrl(token: string | null, path: string): Promise<string> {
+    const load = async (authToken: string | null) =>
+      fetch(`${API_BASE}${path}`, {
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+      });
+    let response = await load(token ?? loadStoredSession().token);
+    if (response.status === 401) {
+      const freshToken = await attemptTokenRefresh();
+      if (freshToken) response = await load(freshToken);
+    }
+    if (!response.ok) {
+      throw new Error("Could not load the attachment.");
+    }
+    const blob = await response.blob();
+    return URL.createObjectURL(blob);
+  },
+
   corroboration(token: string): Promise<IksCorroboration> {
     return request<IksCorroboration>("/iks/corroboration/", token);
   },

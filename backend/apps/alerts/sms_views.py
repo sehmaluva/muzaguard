@@ -12,8 +12,15 @@ from apps.alerts.services import (
     get_sms_client,
     register_or_update_recipient,
 )
+from apps.core.onboarding import sms_registration_parts
 from apps.iks.models import IksReport
-from apps.iks.services import confirmation as iks_confirmation, create_report, find_indicator
+from apps.iks.services import (
+    ReportError,
+    confirmation as iks_confirmation,
+    create_report,
+    interpret_observation,
+    unclassified_reply,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -59,16 +66,8 @@ class IncomingSmsWebhookView(APIView):
             upper_text = raw_text.upper()
             if first_token == "NYORESA" or "SHONA" in upper_text or "SN" in upper_text:
                 lang = AlertRecipient.LANG_SHONA
-                reply_message = (
-                    "Muzaguard: Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo "
-                    "muChadereka Ward 1. Tumirai STOP kurega."
-                )
             else:
                 lang = AlertRecipient.LANG_ENGLISH
-                reply_message = (
-                    "Muzaguard: Your phone number is registered for flood warnings in "
-                    "Chadereka Ward 1. Reply STOP to cancel."
-                )
 
             register_or_update_recipient(
                 phone=phone,
@@ -76,6 +75,8 @@ class IncomingSmsWebhookView(APIView):
                 language=lang,
                 channel=AlertRecipient.CHANNEL_SMS,
             )
+            reply_parts = list(sms_registration_parts(lang))
+            reply_message = "\n".join(reply_parts)
 
         # 2. Opt-out / Unsubscribe keywords
         elif first_token in ("STOP", "UNREGISTER", "KANZURA", "QUIT", "CANCEL"):
@@ -85,6 +86,7 @@ class IncomingSmsWebhookView(APIView):
                 "Muzaguard: Nhamba yenyu yadzimwa kubva muyambiro dze mafashamo. "
                 "Tumirai REGISTER kunyoresa zvakare. / Unsubscribed. Reply REGISTER to rejoin."
             )
+            reply_parts = [reply_message]
 
         # 3. Help keywords
         elif first_token in ("HELP", "RUBATSIRO", "INFO"):
@@ -93,44 +95,59 @@ class IncomingSmsWebhookView(APIView):
                 "Muzaguard: Tumirai REGISTER kunyoresa yambiro, STOP kurega, "
                 "kana REPORT [chiratidzo] [1-5] kupa chirevo chemvura."
             )
+            reply_parts = [reply_message]
 
-        # 4. Flood sign reporting via SMS (e.g. REPORT river_muddy 4, or river_muddy 5)
+        # 4. Flood sign reporting via SMS.
+        #    "river_muddy 4" still works. Plain English or Shona is matched by
+        #    the keyword dictionary. Unmatched words are saved for review.
         else:
-            report_tokens = tokens[1:] if first_token == "REPORT" and len(tokens) > 1 else tokens
-            indicator = find_indicator(report_tokens[0]) if report_tokens else None
-            confidence = 3
-            if indicator and len(report_tokens) >= 2:
-                try:
-                    conf_val = int(report_tokens[1])
-                    if 1 <= conf_val <= 5:
-                        confidence = conf_val
-                except ValueError:
-                    pass
-
-            if indicator:
-                action = "report"
-                create_report(
-                    indicator=indicator,
-                    source=IksReport.SOURCE_USSD,
-                    confidence=confidence,
-                    phone=phone,
-                    raw_message=raw_text,
-                    notes="Reported via inbound SMS",
-                )
-                reply_message = iks_confirmation(indicator, confidence)
-            else:
+            report_text = " ".join(tokens[1:]) if first_token == "REPORT" and len(tokens) > 1 else raw_text
+            if not report_text.strip():
                 action = "fallback"
                 reply_message = (
                     "Muzaguard Chadereka Ward 1: Tumirai REGISTER kunyoresa yambiro, "
                     "STOP kurega, kana HELP kuona mirayiro. / Send REGISTER to join or HELP for info."
                 )
+                reply_parts = [reply_message]
+            else:
+                try:
+                    indicators, confidence, location, mode = interpret_observation(report_text)
+                except ReportError as exc:
+                    action = "fallback"
+                    reply_message = exc.message
+                    reply_parts = [reply_message]
+                else:
+                    action = "report"
+                    created = create_report(
+                        indicator=indicators[0] if indicators else None,
+                        matched_indicators=indicators,
+                        source=IksReport.SOURCE_USSD,
+                        confidence=confidence,
+                        location=location,
+                        phone=phone,
+                        raw_message=raw_text,
+                        notes="Reported via inbound SMS",
+                    )
+                    if created is None:
+                        action = "fallback"
+                        reply_message = (
+                            "Muzaguard could not save that report. Please send it again. "
+                            "Hatina kukwanisa kuchengeta chirevo. Tumirai zvakare."
+                        )
+                    elif mode == "unclassified":
+                        reply_message = unclassified_reply()
+                    else:
+                        reply_message = iks_confirmation(indicators, confidence)
+                    reply_parts = [reply_message]
 
-        # Send automated SMS response back to user
+        # Send automated SMS response back to user. Registration is several
+        # short parts so each one fits in a single SMS.
         sms_client = get_sms_client()
-        try:
-            sms_client.send_sms(phone, reply_message)
-        except Exception:
-            logger.exception("Failed sending reply SMS")
+        for part in reply_parts:
+            try:
+                sms_client.send_sms(phone, part)
+            except Exception:
+                logger.exception("Failed sending reply SMS")
 
         # Return response (support Twilio TwiML format if requested by header or standard JSON)
         accept_header = request.headers.get("Accept", "")

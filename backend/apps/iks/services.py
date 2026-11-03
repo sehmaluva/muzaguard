@@ -13,8 +13,14 @@ from django.utils.dateparse import parse_datetime
 
 logger = logging.getLogger(__name__)
 
-from .models import IksReport, Indicator
+from .keywords import (
+    DEFAULT_FREE_TEXT_CONFIDENCE,
+    extract_confidence,
+    match_indicator_codes,
+)
+from .models import IksMedia, IksReport, Indicator
 from .registry import INDICATORS
+from .whatsapp_media import WhatsAppMediaError, download_whatsapp_media
 
 
 class ReportError(Exception):
@@ -74,6 +80,28 @@ def find_indicator(token: str):
     return None
 
 
+def _as_indicator(value):
+    """Return a stored Indicator, or None when the value cannot be resolved."""
+
+    if value is None:
+        return None
+    if isinstance(value, Indicator):
+        return value
+    code = getattr(value, "code", str(value))
+    try:
+        indicator, _created = Indicator.objects.get_or_create(
+            code=code,
+            defaults={
+                "name_en": getattr(value, "name_en", code),
+                "name_sn": getattr(value, "name_sn", code),
+                "category": getattr(value, "category", "weather"),
+            },
+        )
+    except Exception:
+        return None
+    return indicator
+
+
 def create_report(
     *,
     indicator,
@@ -90,25 +118,27 @@ def create_report(
     media_caption="",
     media_mime_type="",
     whatsapp_message_id=None,
+    matched_indicators=None,
 ):
     if not 1 <= int(confidence) <= 5:
         raise ReportError("Confidence must be a whole number from 1 to 5.")
-    if not isinstance(indicator, Indicator):
-        code = getattr(indicator, "code", str(indicator))
-        try:
-            indicator, _ = Indicator.objects.get_or_create(
-                code=code,
-                defaults={
-                    "name_en": getattr(indicator, "name_en", code),
-                    "name_sn": getattr(indicator, "name_sn", code),
-                    "category": getattr(indicator, "category", "weather"),
-                },
-            )
-        except Exception:
-            return None
+    resolved = []
+    for item in matched_indicators or []:
+        stored = _as_indicator(item)
+        if stored is not None and all(existing.pk != stored.pk for existing in resolved):
+            resolved.append(stored)
+    primary = _as_indicator(indicator)
+    if primary is None and resolved:
+        primary = resolved[0]
+    if primary is not None and all(existing.pk != primary.pk for existing in resolved):
+        resolved.insert(0, primary)
+    # A caller that passed an indicator-like object which could not be stored
+    # should fail the same way as before, instead of saving an unclassified row.
+    if indicator is not None and primary is None:
+        return None
     try:
         report = IksReport(
-            indicator=indicator,
+            indicator=primary,
             source=source,
             location=location or default_location(),
             reported_at=reported_at or timezone.now(),
@@ -130,6 +160,8 @@ def create_report(
             except InvalidPhone:
                 pass
         report.save()
+        if resolved:
+            report.matched_indicators.set(resolved)
         return report
     except IntegrityError:
         raise
@@ -151,8 +183,12 @@ def corroboration(now=None):
     min_reports = int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2))
     min_confidence = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
     since = moment - timedelta(hours=hours)
+    # Unclassified reports (no matched indicator) are kept for review and
+    # do not count toward the corroboration step.
     reports = list(
-        IksReport.objects.filter(reported_at__gte=since).select_related("indicator")
+        IksReport.objects.filter(reported_at__gte=since, indicator__isnull=False).select_related(
+            "indicator"
+        )
     )
     qualifying = [report for report in reports if report.confidence >= min_confidence]
     strong = [report for report in reports if report.confidence >= 4]
@@ -187,6 +223,43 @@ def corroboration(now=None):
         "report_ids": [report.pk for report in reports],
         "qualifying_report_ids": [report.pk for report in qualifying],
     }
+
+
+def _advance_registration(extra_parts, phone: str, language: str) -> str:
+    """Walk the two notice screens, then register on accept.
+
+    ``extra_parts`` is everything after the language and the register choice.
+    ``1*1`` shows the first screen. ``1*1*1`` shows the privacy screen.
+    ``1*1*1*1`` stores the recipient and returns the short END screen.
+    """
+
+    from apps.alerts.models import AlertRecipient
+    from apps.alerts.services import register_or_update_recipient
+    from apps.core.onboarding import ussd_registration_screens
+
+    screens = ussd_registration_screens(language)
+    is_shona = language == AlertRecipient.LANG_SHONA
+    unrecognized = (
+        "END Sarudzo haina kuwanikwa. Edzai zvakare."
+        if is_shona
+        else "END Choice not recognized. Please try again."
+    )
+    extra = list(extra_parts or [])
+    if not extra:
+        return screens[0]
+    if extra[0] != "1":
+        return unrecognized
+    if len(extra) == 1:
+        return screens[1]
+    if extra[1] != "1":
+        return unrecognized
+    register_or_update_recipient(
+        phone=phone,
+        source=AlertRecipient.REG_USSD,
+        language=language,
+        channel=AlertRecipient.CHANNEL_SMS,
+    )
+    return screens[2]
 
 
 def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
@@ -265,15 +338,9 @@ def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
 
         action = parts[1]
 
-        # 1*1: Register (English)
+        # 1*1: Register (English). Two notice screens, then a short END.
         if action == "1":
-            register_or_update_recipient(
-                phone=phone,
-                source=AlertRecipient.REG_USSD,
-                language=AlertRecipient.LANG_ENGLISH,
-                channel=AlertRecipient.CHANNEL_SMS,
-            )
-            return "END Thank you! Your phone number is registered for flood warning SMS in English for Chadereka Ward 1."
+            return _advance_registration(parts[2:], phone, AlertRecipient.LANG_ENGLISH)
 
         # 1*2: Report Flood Sign (English)
         if action == "2":
@@ -342,15 +409,9 @@ def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
 
         action = parts[1]
 
-        # 2*1: Nyoresa Yambiro (Shona)
+        # 2*1: Nyoresa Yambiro (Shona). Two notice screens, then a short END.
         if action == "1":
-            register_or_update_recipient(
-                phone=phone,
-                source=AlertRecipient.REG_USSD,
-                language=AlertRecipient.LANG_SHONA,
-                channel=AlertRecipient.CHANNEL_SMS,
-            )
-            return "END Maita basa! Nhamba yenyu yanyoreswa kugamuchira yambiro dze mafashamo muChiShona muChadereka Ward 1."
+            return _advance_registration(parts[2:], phone, AlertRecipient.LANG_SHONA)
 
         # 2*2: Chirevo chechiratidzo chemvura / IKS (Shona)
         if action == "2":
@@ -446,11 +507,50 @@ def parse_whatsapp_text(text: str):
     return indicator, confidence, location
 
 
-def confirmation(indicator, confidence):
+def confirmation(indicator, confidence, media_kind="", media_note=""):
+    indicators = list(indicator) if isinstance(indicator, (list, tuple)) else [indicator]
+    names_sn = ", ".join(item.name_sn for item in indicators)
+    names_en = ", ".join(item.name_en for item in indicators)
+    media_sn = ""
+    media_en = ""
+    if media_kind == IksReport.MEDIA_IMAGE:
+        media_sn = "Mufananidzo wagamuchirwa. "
+        media_en = "Photo received. "
+    elif media_kind == IksReport.MEDIA_AUDIO:
+        media_sn = "Izwi ragamuchirwa. "
+        media_en = "Voice note received. "
+    note = f" {media_note}" if media_note else ""
     return (
-        f"Chirevo chachengetwa: {indicator.name_sn}, chivimbo {confidence}. "
-        f"Report saved: {indicator.name_en}, confidence {confidence}. "
+        f"{media_sn}Chirevo chachengetwa: {names_sn}, chivimbo {confidence}. "
+        f"{media_en}Report saved: {names_en}, confidence {confidence}. "
         "A reviewer will see it beside the sensor readings."
+        f"{note}"
+    )
+
+
+def unclassified_reply(media_kind="", media_note=""):
+    """Polite reply when the words do not match a known indicator."""
+
+    media_en = ""
+    media_sn = ""
+    if media_kind == IksReport.MEDIA_IMAGE:
+        media_en = "We received your photo. "
+        media_sn = "Tawana mufananidzo wenyu. "
+    elif media_kind == IksReport.MEDIA_AUDIO:
+        media_en = "We received your voice note. "
+        media_sn = "Tawana izwi renyu. "
+    note = f" {media_note}" if media_note else ""
+    return (
+        "Muzaguard: Thank you. Your message is saved for a coordinator to review. "
+        "It did not match a known flood sign. "
+        f"{media_en}"
+        "You can type what you see, or send a code and a confidence from 1 to 5, "
+        "for example river_muddy 4. "
+        "Maita basa. Chirevo chenyu chachengetwa kuti murongi aone. "
+        "Hatina kuwana chiratidzo. "
+        f"{media_sn}"
+        "Munogona kunyora zvamunoona, kana kodhi nechivimbo 1-5, semuenzaniso river_muddy 4."
+        f"{note}"
     )
 
 
@@ -497,6 +597,123 @@ def whatsapp_signature_is_valid(raw_body: bytes, header: str | None) -> bool:
     return False
 
 
+def _starts_with_known_indicator(text: str) -> bool:
+    """True when the message is the old ``indicator confidence`` format.
+
+    A code with a bad confidence still takes this path, so it is rejected
+    instead of being saved with the free-text default.
+    """
+
+    tokens = (text or "").strip().split()
+    if len(tokens) < 2:
+        return False
+    if find_indicator(tokens[0]) is not None:
+        return True
+    if len(tokens) >= 3 and find_indicator(" ".join(tokens[:-1])) is not None:
+        return True
+    return False
+
+
+def _peel_coordinates(text: str):
+    """Drop a trailing ``latitude longitude`` pair when both values have a decimal."""
+
+    tokens = (text or "").strip().split()
+    if len(tokens) < 2 or "." not in tokens[-2] or "." not in tokens[-1]:
+        return text, None
+    try:
+        lat = float(tokens[-2])
+        lng = float(tokens[-1])
+    except ValueError:
+        return text, None
+    if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+        return text, None
+    return " ".join(tokens[:-2]).strip(), Point(lng, lat, srid=4326)
+
+
+def _indicators_from_codes(codes):
+    by_code = {}
+    for indicator in active_indicators():
+        code = getattr(indicator, "code", "")
+        if isinstance(indicator, Indicator):
+            by_code[code] = indicator
+    return [by_code[code] for code in codes if code in by_code]
+
+
+def interpret_observation(text: str):
+    """Turn a message into indicators, a confidence, a location, and a kind.
+
+    ``kind`` is ``code`` (the ``indicator confidence`` format), ``keywords``
+    (one or more dictionary matches), or ``unclassified``.
+
+    Free text with no number uses ``DEFAULT_FREE_TEXT_CONFIDENCE`` (3).
+    A code with a confidence outside 1-5 raises ``ReportError``.
+    """
+
+    cleaned = (text or "").strip()
+    if _starts_with_known_indicator(cleaned):
+        indicator, confidence, location = parse_whatsapp_text(cleaned)
+        if not 1 <= int(confidence) <= 5:
+            raise ReportError(whatsapp_help_message())
+        return [indicator], int(confidence), location, "code"
+
+    body, location = _peel_coordinates(cleaned)
+    codes = match_indicator_codes(body)
+    confidence = extract_confidence(body)
+    indicators = _indicators_from_codes(codes)
+    if indicators:
+        return indicators, confidence, location, "keywords"
+    return [], confidence, location, "unclassified"
+
+
+def _extension_for(mime: str, kind: str) -> str:
+    cleaned = (mime or "").split(";")[0].strip().lower()
+    if cleaned == "image/png":
+        return "png"
+    if cleaned == "image/webp":
+        return "webp"
+    if cleaned == "image/gif":
+        return "gif"
+    if cleaned in {"audio/mpeg", "audio/mp3"}:
+        return "mp3"
+    if cleaned in {"audio/mp4", "audio/aac"}:
+        return "m4a"
+    if cleaned in {"audio/wav", "audio/x-wav"}:
+        return "wav"
+    if kind == IksReport.MEDIA_AUDIO:
+        return "ogg"
+    return "jpg"
+
+
+def _store_incoming_media(report, *, media_id: str, kind: str, fallback_mime: str) -> str:
+    """Save bytes on the report. Return a short note when the file is not stored."""
+
+    if not (media_id or "").strip():
+        return "The attachment was not included."
+    try:
+        data, fetched_mime = download_whatsapp_media(media_id)
+    except WhatsAppMediaError as exc:
+        logger.warning("WhatsApp attachment was not stored: %s", exc.message)
+        return exc.message
+    mime = (fetched_mime or fallback_mime or "").split(";")[0].strip().lower()
+    if kind == IksReport.MEDIA_IMAGE and not mime.startswith("image/"):
+        mime = fallback_mime or "image/jpeg"
+    if kind == IksReport.MEDIA_AUDIO and not mime.startswith("audio/"):
+        mime = fallback_mime or "audio/ogg"
+    safe_id = "".join(character for character in media_id if character.isalnum())[:40] or "file"
+    IksMedia.objects.create(
+        report=report,
+        kind=kind,
+        content_type=mime,
+        filename=f"whatsapp-{safe_id}.{_extension_for(mime, kind)}",
+        size=len(data),
+        data=data,
+    )
+    report.media_mime_type = mime
+    report.media_url = ""
+    report.save(update_fields=["media_mime_type", "media_url"])
+    return ""
+
+
 def ingest_whatsapp_message(
     *,
     phone: str,
@@ -509,10 +726,13 @@ def ingest_whatsapp_message(
     location=None,
     message_id="",
 ):
-    """Save a text report of ``indicator confidence``.
+    """Save a WhatsApp observation.
 
-    Media with no code, a shared pin with no code, and text that does not
-    parse are refused. Nothing is defaulted to the first indicator.
+    ``indicator confidence`` still works. Other text is matched with the
+    keyword dictionary. Text or a photo or voice note that matches nothing
+    is saved as unclassified for a coordinator, with the original words kept.
+    A shared pin with no words is still refused. Document and video messages
+    are refused by the webhook before they reach this function.
     """
 
     wamid = (message_id or "").strip()
@@ -522,17 +742,21 @@ def ingest_whatsapp_message(
             raise DuplicateWhatsAppMessage(existing)
 
     clean_text = (text or "").strip()
-    parsed_location = location
-    if not clean_text:
+    kind_media = media_type if media_type in (IksReport.MEDIA_IMAGE, IksReport.MEDIA_AUDIO) else IksReport.MEDIA_NONE
+    if not clean_text and kind_media == IksReport.MEDIA_NONE:
         raise ReportError(whatsapp_help_message())
-    try:
-        parsed_indicator, parsed_confidence, loc = parse_whatsapp_text(clean_text)
-        if not 1 <= int(parsed_confidence) <= 5:
-            raise ReportError(whatsapp_help_message())
-    except ReportError:
-        raise ReportError(whatsapp_help_message()) from None
-    if loc is not None:
-        parsed_location = loc
+
+    indicators = []
+    confidence = DEFAULT_FREE_TEXT_CONFIDENCE
+    mode = "unclassified"
+    parsed_location = location
+    if clean_text:
+        try:
+            indicators, confidence, loc, mode = interpret_observation(clean_text)
+        except ReportError:
+            raise ReportError(whatsapp_help_message()) from None
+        if loc is not None:
+            parsed_location = loc
 
     when = reported_at
     if isinstance(when, str):
@@ -540,15 +764,16 @@ def ingest_whatsapp_message(
 
     try:
         report = create_report(
-            indicator=parsed_indicator,
+            indicator=indicators[0] if indicators else None,
+            matched_indicators=indicators,
             source=IksReport.SOURCE_WHATSAPP,
-            confidence=parsed_confidence,
+            confidence=confidence,
             location=parsed_location,
             reported_at=when,
             phone=phone,
             raw_message=clean_text,
-            media_type=media_type,
-            media_url=media_url,
+            media_type=kind_media,
+            media_url="",
             media_caption=media_caption or clean_text,
             media_mime_type=media_mime_type,
             whatsapp_message_id=wamid or None,
@@ -563,7 +788,21 @@ def ingest_whatsapp_message(
             "Muzaguard could not save that report. Please send it again. "
             "Hatina kukwanisa kuchengeta chirevo. Tumirai zvakare."
         )
-    return report, confirmation(parsed_indicator, parsed_confidence)
+
+    media_note = ""
+    if kind_media != IksReport.MEDIA_NONE:
+        media_note = _store_incoming_media(
+            report,
+            media_id=media_url,
+            kind=kind_media,
+            fallback_mime=media_mime_type,
+        )
+
+    if mode == "unclassified":
+        return report, unclassified_reply(media_kind=kind_media, media_note=media_note)
+    return report, confirmation(
+        indicators, confidence, media_kind=kind_media, media_note=media_note
+    )
 
 
 def _inbound_whatsapp_phone(raw) -> str:
@@ -655,6 +894,7 @@ def whatsapp_messages_from_payload(payload):
                         "phone": phone,
                         "text": text,
                         "reported_at": None,
+                        "message_type": msg_type,
                         "media_type": media_type,
                         "media_url": media_url,
                         "media_caption": media_caption,

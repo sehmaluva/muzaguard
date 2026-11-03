@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { AudioPlayerWidget } from "../components/AudioPlayerWidget";
 import { ImageLightboxModal } from "../components/ImageLightboxModal";
+import { ReportAttachment } from "../components/ReportAttachment";
 import { StatusBadge } from "../components/StatusBadge";
 import { Pagination } from "../components/Pagination";
 import { api } from "../services/api";
@@ -21,7 +22,19 @@ interface IksPageProps {
   indicators: Indicator[];
   corroboration: IksCorroboration | null;
   canReport: boolean;
+  unreadCount: number;
   onRefresh: () => Promise<void>;
+}
+
+function reportSigns(report: IksReport): Indicator[] {
+  if (report.matched_indicators && report.matched_indicators.length > 0) {
+    return report.matched_indicators;
+  }
+  return report.indicator ? [report.indicator] : [];
+}
+
+function signLabel(indicator: Indicator, language: "en" | "sn") {
+  return language === "sn" ? indicator.name_sn || indicator.name_en : indicator.name_en || indicator.name_sn;
 }
 
 type IksTab = "reports" | "record" | "register";
@@ -32,6 +45,7 @@ export const IksPage: React.FC<IksPageProps> = ({
   indicators,
   corroboration,
   canReport,
+  unreadCount,
   onRefresh,
 }) => {
   const [activeTab, setActiveTab] = useState<IksTab>("reports");
@@ -41,6 +55,7 @@ export const IksPage: React.FC<IksPageProps> = ({
   const [selectedSource, setSelectedSource] = useState<string>("all");
   const [selectedMedia, setSelectedMedia] = useState<string>("all");
   const [selectedCategory, setSelectedCategory] = useState<string>("all");
+  const [selectedIndicator, setSelectedIndicator] = useState<string>("all");
   const [minConfidence, setMinConfidence] = useState<number>(0);
   const [iksLanguage, setIksLanguage] = useState<"en" | "sn">("en");
 
@@ -83,8 +98,15 @@ export const IksPage: React.FC<IksPageProps> = ({
       if (selectedMedia === "audio" && r.media_type !== "audio") return false;
       if (selectedMedia === "none" && r.media_type !== "none") return false;
 
+      const signs = reportSigns(r);
+
       // Category filter
-      if (selectedCategory !== "all" && r.indicator?.category !== selectedCategory) return false;
+      if (selectedCategory !== "all" && !signs.some((sign) => sign.category === selectedCategory)) return false;
+
+      if (selectedIndicator === "unclassified" && signs.length > 0) return false;
+      if (selectedIndicator !== "all" && selectedIndicator !== "unclassified") {
+        if (!signs.some((sign) => sign.code === selectedIndicator)) return false;
+      }
 
       // Confidence
       if (minConfidence > 0 && r.confidence < minConfidence) return false;
@@ -92,10 +114,12 @@ export const IksPage: React.FC<IksPageProps> = ({
       // Search query
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
-        const matchIndicator =
-          r.indicator?.code?.toLowerCase().includes(q) ||
-          r.indicator?.name_en?.toLowerCase().includes(q) ||
-          r.indicator?.name_sn?.toLowerCase().includes(q);
+        const matchIndicator = signs.some(
+          (sign) =>
+            sign.code.toLowerCase().includes(q) ||
+            sign.name_en.toLowerCase().includes(q) ||
+            sign.name_sn.toLowerCase().includes(q)
+        );
         const matchNotes = r.notes?.toLowerCase().includes(q);
         const matchCaption = r.media_caption?.toLowerCase().includes(q);
         const matchRaw = r.raw_message?.toLowerCase().includes(q);
@@ -104,11 +128,11 @@ export const IksPage: React.FC<IksPageProps> = ({
 
       return true;
     });
-  }, [reports, selectedSource, selectedMedia, selectedCategory, minConfidence, searchQuery]);
+  }, [reports, selectedSource, selectedMedia, selectedCategory, selectedIndicator, minConfidence, searchQuery]);
 
   useEffect(() => {
     setReportPage(1);
-  }, [searchQuery, selectedSource, selectedMedia, selectedCategory, minConfidence]);
+  }, [searchQuery, selectedSource, selectedMedia, selectedCategory, selectedIndicator, minConfidence]);
 
   const paginatedReports = useMemo(() => {
     const start = (reportPage - 1) * reportPageSize;
@@ -148,7 +172,32 @@ export const IksPage: React.FC<IksPageProps> = ({
     setSelectedSource("all");
     setSelectedMedia("all");
     setSelectedCategory("all");
+    setSelectedIndicator("all");
     setMinConfidence(0);
+  };
+
+  const indicatorCounts = useMemo(() => {
+    const counts = new Map<string, number>();
+    let unclassified = 0;
+    reports.forEach((report) => {
+      const signs = reportSigns(report);
+      if (signs.length === 0) {
+        unclassified += 1;
+        return;
+      }
+      signs.forEach((sign) => counts.set(sign.code, (counts.get(sign.code) || 0) + 1));
+    });
+    return { counts, unclassified };
+  }, [reports]);
+
+  const openReport = async (report: IksReport) => {
+    if (report.read_at) return;
+    try {
+      await api.markReportRead(token, report.id);
+      await onRefresh();
+    } catch {
+      // The list keeps showing the report as unread if the request fails.
+    }
   };
 
   const formatDate = (isoString?: string) => {
@@ -205,7 +254,8 @@ export const IksPage: React.FC<IksPageProps> = ({
               className={`pill-tab ${activeTab === "reports" ? "active" : ""}`}
               onClick={() => setActiveTab("reports")}
             >
-              Reports Stream ({reports.length})
+              Reports ({reports.length}
+              {unreadCount > 0 ? ` · ${unreadCount} unread` : ""})
             </button>
             <button
               type="button"
@@ -333,6 +383,24 @@ export const IksPage: React.FC<IksPageProps> = ({
               </select>
             </div>
 
+            <div className="filter-group">
+              <label htmlFor="indicator-filter">Matched sign:</label>
+              <select
+                id="indicator-filter"
+                value={selectedIndicator}
+                onChange={(e) => setSelectedIndicator(e.target.value)}
+                className="eoc-select"
+              >
+                <option value="all">All signs</option>
+                <option value="unclassified">Unclassified ({indicatorCounts.unclassified})</option>
+                {indicators.map((indicator) => (
+                  <option key={indicator.code} value={indicator.code}>
+                    {signLabel(indicator, iksLanguage)} ({indicatorCounts.counts.get(indicator.code) || 0})
+                  </option>
+                ))}
+              </select>
+            </div>
+
             <button
               type="button"
               className="btn btn-secondary btn-sm"
@@ -345,8 +413,41 @@ export const IksPage: React.FC<IksPageProps> = ({
           </div>
 
           {/* Results Counter */}
+          <div className="iks-indicator-chips" role="toolbar" aria-label="Group reports by sign">
+            <button
+              type="button"
+              className={`iks-chip ${selectedIndicator === "all" ? "active" : ""}`}
+              onClick={() => setSelectedIndicator("all")}
+            >
+              All
+            </button>
+            <button
+              type="button"
+              className={`iks-chip ${selectedIndicator === "unclassified" ? "active" : ""}`}
+              onClick={() => setSelectedIndicator("unclassified")}
+            >
+              Unclassified ({indicatorCounts.unclassified})
+            </button>
+            {indicators.map((indicator) => (
+              <button
+                key={indicator.code}
+                type="button"
+                className={`iks-chip ${selectedIndicator === indicator.code ? "active" : ""}`}
+                onClick={() => setSelectedIndicator(indicator.code)}
+              >
+                {signLabel(indicator, iksLanguage)} ({indicatorCounts.counts.get(indicator.code) || 0})
+              </button>
+            ))}
+          </div>
+
           <div className="filter-results-info">
             Showing <strong>{filteredReports.length}</strong> of {reports.length} incoming observations
+            {unreadCount > 0 ? (
+              <span>
+                {" "}
+                · <strong>{unreadCount}</strong> unread
+              </span>
+            ) : null}
           </div>
 
           {/* Reports Table */}
@@ -374,10 +475,22 @@ export const IksPage: React.FC<IksPageProps> = ({
                   </tr>
                 </thead>
                 <tbody>
-                  {paginatedReports.map((report) => (
-                    <tr key={report.id}>
+                  {paginatedReports.map((report) => {
+                    const signs = reportSigns(report);
+                    const primary = signs[0];
+                    const storedMedia = report.media_files ?? [];
+                    const externalMedia = (report.media_url || "").startsWith("http");
+                    return (
+                    <tr
+                      key={report.id}
+                      className={report.read_at ? undefined : "row-unread"}
+                      onClick={() => {
+                        void openReport(report);
+                      }}
+                    >
                       <td className="cell-time">
                         <span className="time-primary">{formatDate(report.reported_at)}</span>
+                        {report.read_at ? null : <span className="unread-flag">Unread</span>}
                       </td>
 
                       <td>
@@ -386,12 +499,19 @@ export const IksPage: React.FC<IksPageProps> = ({
 
                       <td className="cell-indicator">
                         <div className="indicator-title-wrap">
-                          <strong style={{ fontSize: "0.88rem", display: "block" }}>
-                            {iksLanguage === "sn"
-                              ? report.indicator?.name_sn || report.indicator?.name_en
-                              : report.indicator?.name_en || report.indicator?.name_sn}
-                          </strong>
-                          <span className="category-tag">{report.indicator?.category}</span>
+                          {signs.length === 0 ? (
+                            <strong style={{ fontSize: "0.88rem", display: "block" }}>
+                              Unclassified — awaiting review
+                            </strong>
+                          ) : (
+                            signs.map((sign) => (
+                              <strong key={sign.code} style={{ fontSize: "0.88rem", display: "block" }}>
+                                {signLabel(sign, iksLanguage)}
+                              </strong>
+                            ))
+                          )}
+                          <span className="category-tag">{primary?.category || "unclassified"}</span>
+                          {report.raw_message ? <p className="raw-text-snippet">{report.raw_message}</p> : null}
                         </div>
                       </td>
 
@@ -408,20 +528,40 @@ export const IksPage: React.FC<IksPageProps> = ({
                       </td>
 
                       <td className="cell-media">
-                        {report.media_type === "image" && report.media_url ? (
+                        {storedMedia.map((file) => (
+                          <ReportAttachment
+                            key={file.id}
+                            token={token}
+                            file={file}
+                            caption={report.media_caption || report.raw_message || report.notes}
+                            title={primary ? signLabel(primary, iksLanguage) : "Unclassified observation"}
+                            onOpenImage={(src, caption, title) =>
+                              setLightboxData({
+                                isOpen: true,
+                                imageUrl: src,
+                                caption,
+                                title,
+                                meta: `Reported via ${report.source.toUpperCase()} at ${formatDate(report.reported_at)}`,
+                              })
+                            }
+                          />
+                        ))}
+
+                        {storedMedia.length === 0 && report.media_type === "image" && externalMedia ? (
                           <div className="photo-entry">
                             <button
                               type="button"
                               className="photo-thumb-btn"
-                              onClick={() =>
+                              onClick={(event) => {
+                                event.stopPropagation();
                                 setLightboxData({
                                   isOpen: true,
                                   imageUrl: report.media_url || "",
                                   caption: report.media_caption || report.notes,
-                                  title: `${report.indicator?.name_en} (${report.indicator?.name_sn})`,
+                                  title: primary ? signLabel(primary, iksLanguage) : "Field photo",
                                   meta: `Reported via ${report.source.toUpperCase()} at ${formatDate(report.reported_at)}`,
-                                })
-                              }
+                                });
+                              }}
                               title="Click to zoom photo"
                             >
                               <img src={report.media_url} alt="Community report" className="photo-thumb" />
@@ -436,18 +576,19 @@ export const IksPage: React.FC<IksPageProps> = ({
                           </div>
                         ) : null}
 
-                        {report.media_type === "audio" && report.media_url ? (
+                        {storedMedia.length === 0 && report.media_type === "audio" && externalMedia ? (
                           <AudioPlayerWidget
-                            src={report.media_url}
+                            src={report.media_url || ""}
                             caption={report.media_caption || report.notes}
                             title="Community Voice Note"
                           />
                         ) : null}
 
-                        {report.media_type === "none" || !report.media_type ? (
-                          <div className="text-quote">
-                            {report.raw_message || report.notes || "No additional text provided."}
-                          </div>
+                        {report.notes && report.notes !== report.raw_message ? (
+                          <div className="text-quote">{report.notes}</div>
+                        ) : null}
+                        {!report.raw_message && !report.notes && storedMedia.length === 0 && !externalMedia ? (
+                          <div className="text-quote">No additional text provided.</div>
                         ) : null}
                       </td>
 
@@ -473,7 +614,8 @@ export const IksPage: React.FC<IksPageProps> = ({
                         )}
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

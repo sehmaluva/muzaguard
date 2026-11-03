@@ -4,7 +4,7 @@ from rest_framework import serializers
 from apps.core.phone_crypto import phone_visible_to_user
 from apps.sensors.serializers import LocationField
 
-from .models import IksReport, Indicator
+from .models import IksMedia, IksReport, Indicator
 
 
 class IndicatorSerializer(serializers.ModelSerializer):
@@ -22,20 +22,38 @@ class IndicatorSerializer(serializers.ModelSerializer):
         )
 
 
+class IksMediaSerializer(serializers.ModelSerializer):
+    """Metadata only. The bytes are served by an authenticated download view."""
+
+    url = serializers.SerializerMethodField()
+
+    class Meta:
+        model = IksMedia
+        fields = ("id", "kind", "content_type", "size", "filename", "url")
+
+    def get_url(self, obj):
+        return f"/iks/reports/{obj.report_id}/media/{obj.id}/"
+
+
 class IksReportSerializer(serializers.ModelSerializer):
-    indicator = IndicatorSerializer(read_only=True)
+    indicator = IndicatorSerializer(read_only=True, allow_null=True)
+    matched_indicators = IndicatorSerializer(many=True, read_only=True)
     indicator_code = serializers.SlugField(write_only=True)
     location = LocationField()
     reported_at = serializers.DateTimeField(required=False)
     reporter_phone_masked = serializers.SerializerMethodField()
     reporter_phone_protected = serializers.SerializerMethodField()
+    classification = serializers.SerializerMethodField()
+    media_files = IksMediaSerializer(many=True, read_only=True)
 
     class Meta:
         model = IksReport
         fields = (
             "id",
             "indicator",
+            "matched_indicators",
             "indicator_code",
+            "classification",
             "source",
             "location",
             "reported_at",
@@ -44,21 +62,29 @@ class IksReportSerializer(serializers.ModelSerializer):
             "media_url",
             "media_caption",
             "media_mime_type",
+            "media_files",
             "notes",
             "raw_message",
             "reporter_phone_masked",
             "reporter_phone_protected",
             "recorded_by",
+            "read_at",
+            "read_by",
             "created_at",
         )
         read_only_fields = (
             "id",
             "indicator",
+            "matched_indicators",
+            "classification",
             "source",
             "recorded_by",
+            "read_at",
+            "read_by",
             "created_at",
             "reporter_phone_masked",
             "reporter_phone_protected",
+            "media_files",
         )
 
     def get_reporter_phone_masked(self, obj):
@@ -72,6 +98,9 @@ class IksReportSerializer(serializers.ModelSerializer):
             or obj.reporter_phone_hash
             or obj.reporter_phone_legacy_sha256
         )
+
+    def get_classification(self, obj):
+        return "classified" if obj.indicator_id else "unclassified"
 
     def validate_confidence(self, value):
         if not 1 <= value <= 5:
@@ -87,4 +116,6 @@ class IksReportSerializer(serializers.ModelSerializer):
                 {"indicator_code": "Choose an indicator from the register."}
             ) from exc
         validated_data.setdefault("reported_at", timezone.now())
-        return IksReport.objects.create(indicator=indicator, **validated_data)
+        report = IksReport.objects.create(indicator=indicator, **validated_data)
+        report.matched_indicators.add(indicator)
+        return report
