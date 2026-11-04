@@ -3,7 +3,6 @@ import { ArrowDown, ArrowUp, Download, RefreshCw, Waves } from "lucide-react";
 import { ClimateChart } from "../components/charts/ClimateChart";
 import { HydroChart } from "../components/charts/HydroChart";
 import { Pagination } from "../components/Pagination";
-import { usePolling } from "../hooks/usePolling";
 import { api } from "../services/api";
 import { Reading } from "../types";
 
@@ -28,27 +27,22 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   const [selectedRange, setSelectedRange] = useState<TimeRangePreset>("all");
   const [hovered, setHovered] = useState<Reading | null>(null);
 
-  const fetchReadings = useCallback(async (silent = false) => {
-    if (!silent) setLoading(true);
-    if (!silent) setError("");
+  const fetchReadings = useCallback(async () => {
+    setLoading(true);
+    setError("");
     try {
       const res = await api.readingsHistory(token, deviceId, 1000);
       setReadings([...(res.results || [])].reverse());
-      if (silent) setError("");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to load historical water level data.");
     } finally {
-      if (!silent) setLoading(false);
+      setLoading(false);
     }
   }, [token, deviceId]);
 
   useEffect(() => {
-    void fetchReadings(false);
+    void fetchReadings();
   }, [fetchReadings]);
-
-  usePolling(() => {
-    void fetchReadings(true);
-  }, 15000, Boolean(token));
 
   const visibleReadings = useMemo(() => {
     if (!readings.length || selectedRange === "all") return readings;
@@ -171,7 +165,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               className="eoc-input station-input"
             />
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => { void fetchReadings(false); }} disabled={loading}>
+          <button type="button" className="btn btn-secondary" onClick={() => { void fetchReadings(); }} disabled={loading}>
             <RefreshCw size={14} className={loading ? "spin" : ""} />
             <span>{loading ? "Loading…" : "Sync"}</span>
           </button>

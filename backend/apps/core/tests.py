@@ -1,7 +1,10 @@
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AnonymousUser
-from django.test import TestCase
+from django.test import SimpleTestCase, TestCase
 from django.urls import reverse
+
+from apps.alerts.whatsapp_client import normalize_api_version
 from rest_framework import status
 from rest_framework.test import APIRequestFactory, APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
@@ -176,3 +179,32 @@ class RolePermissionTests(TestCase):
         self.assertEqual(
             self._granted(user), {"IsAdmin", "IsRescueCoordinator", "IsViewerOrAbove"}
         )
+
+
+class LivenessTests(SimpleTestCase):
+    def test_healthz_responds_without_using_the_database(self):
+        response = self.client.get("/healthz/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), {"status": "ok"})
+
+    def test_dashboard_health_route_remains(self):
+        self.assertEqual(reverse("api-health"), "/api/health/")
+
+    def test_healthz_rejects_other_methods(self):
+        response = self.client.post("/healthz/")
+
+        self.assertEqual(response.status_code, 405)
+
+    def test_pooled_connections_are_health_checked(self):
+        database = settings.DATABASES["default"]
+        self.assertEqual(database["CONN_MAX_AGE"], 600)
+        self.assertTrue(database["CONN_HEALTH_CHECKS"])
+
+
+class WhatsAppVersionTests(SimpleTestCase):
+    def test_missing_or_invalid_version_falls_back_to_v26(self):
+        self.assertEqual(normalize_api_version(None), "v26.0")
+        self.assertEqual(normalize_api_version(""), "v26.0")
+        self.assertEqual(normalize_api_version("nope"), "v26.0")
+        self.assertEqual(normalize_api_version("26"), "v26.0")

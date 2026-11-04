@@ -39,7 +39,7 @@ def check_meta_account():
 
     token = getattr(settings, "WHATSAPP_ACCESS_TOKEN", "")
     phone_id = getattr(settings, "WHATSAPP_PHONE_NUMBER_ID", "")
-    api_version = getattr(settings, "WHATSAPP_API_VERSION", "v21.0")
+    api_version = getattr(settings, "WHATSAPP_API_VERSION", "v26.0")
     verify_token = getattr(settings, "WHATSAPP_VERIFY_TOKEN", "")
     app_secret = getattr(settings, "WHATSAPP_APP_SECRET", "")
 

@@ -39,24 +39,24 @@ class MockMetaWhatsAppClient:
 
 
 def normalize_api_version(api_version: str | None) -> str:
-    """Normalize Meta Graph API version strings (e.g. '21.0', 'v21', 'v21.0') to 'vXX.X' format."""
+    """Normalize Meta Graph API version strings (e.g. '26.0', 'v26', 'v26.0') to 'vXX.X' format."""
     raw = str(api_version or "").strip().strip("/")
     if not raw:
-        return "v21.0"
+        return "v26.0"
     num_part = raw[1:] if raw.lower().startswith("v") else raw
     parts = num_part.split(".")
     if len(parts) == 1 and parts[0].isdigit():
         return f"v{parts[0]}.0"
     elif len(parts) == 2 and parts[0].isdigit() and parts[1].isdigit():
         return f"v{parts[0]}.{parts[1]}"
-    return "v21.0"
+    return "v26.0"
 
 
 class _MetaCloudWhatsAppClient:
     """Live client executing REST calls against the Meta WhatsApp Business Cloud API."""
 
     def __init__(
-        self, access_token: str, phone_number_id: str, api_version: str = "v21.0"
+        self, access_token: str, phone_number_id: str, api_version: str = "v26.0"
     ):
         self.access_token = str(access_token or "").strip()
         self.phone_number_id = "".join(
@@ -137,9 +137,9 @@ class MetaWhatsAppClient:
             getattr(
                 settings,
                 "WHATSAPP_API_VERSION",
-                os.environ.get("WHATSAPP_API_VERSION", "v21.0"),
+                os.environ.get("WHATSAPP_API_VERSION", "v26.0"),
             )
-            or "v21.0"
+            or "v26.0"
         ).strip()
 
         if access_token and phone_number_id:
