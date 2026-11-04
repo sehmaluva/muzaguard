@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import "./App.css";
 
-import { usePolling } from "./hooks/usePolling";
+import { POLL_INTERVAL_MS, usePolling } from "./hooks/usePolling";
 import { Sidebar } from "./components/Sidebar";
 import { RiverFlowBackground } from "./components/RiverFlowBackground";
 import { AlertsPage } from "./pages/AlertsPage";
@@ -159,7 +159,7 @@ export default function App() {
 
   usePolling(() => {
     void refresh();
-  }, 15000, Boolean(token));
+  }, POLL_INTERVAL_MS, Boolean(token));
 
   useEffect(() => {
     if (!alertToast) return;
@@ -242,7 +242,9 @@ export default function App() {
           {updatedAt
             ? `Updated ${updatedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
             : "Waiting for the first update"}
-          <span className="live-update-hint">Refreshes every 15 seconds</span>
+          <span className="live-update-hint">
+            Refreshes every {POLL_INTERVAL_MS / 1000} seconds while in use
+          </span>
         </p>
         {alertToast ? (
           <div className="live-toast" role="status">

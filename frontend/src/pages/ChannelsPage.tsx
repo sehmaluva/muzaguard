@@ -205,7 +205,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   <strong>Meta WhatsApp Business Platform</strong>
                 </td>
                 <td>
-                  Meta Cloud API ({waGateway?.api_version || "v21.0"})
+                  Meta Cloud API ({waGateway?.api_version || "v26.0"})
                   <span className={`badge badge-sm ${waGateway?.mode === "live" ? "badge-risk-low" : "badge-sms"}`} style={{ marginLeft: "8px" }}>
                     {waGateway?.mode ? waGateway.mode.toUpperCase() : "MOCK"}
                   </span>

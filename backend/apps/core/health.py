@@ -1,13 +1,13 @@
 """System and Channel Gateways Health Diagnostics."""
 
 import logging
-import os
 import time
-from datetime import timezone as dt_timezone
 
 from django.conf import settings
 from django.db import connection
+from django.http import JsonResponse
 from django.utils import timezone
+from django.views.decorators.http import require_GET
 from rest_framework import status
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -19,8 +19,23 @@ from apps.alerts.whatsapp_client import MetaWhatsAppClient
 logger = logging.getLogger(__name__)
 
 
+@require_GET
+def liveness(request):
+    """Process liveness for the load balancer.
+
+    This must not touch the database. Render probes it every few seconds, and
+    a query here would keep Neon from scaling to zero. Dashboard diagnostics
+    stay on ``/api/health/``.
+    """
+    return JsonResponse({"status": "ok"})
+
+
 class HealthCheckView(APIView):
-    """Liveness and Channel Gateway health diagnostics endpoint."""
+    """Channel and database diagnostics for the dashboard.
+
+    Do not point a load balancer at this view. It queries Postgres, including
+    a sensor-reading count, so a frequent probe keeps Neon awake.
+    """
 
     permission_classes = [AllowAny]
     authentication_classes = []
@@ -88,7 +103,7 @@ class HealthCheckView(APIView):
                 "mode": wa_mode,
                 "configured": bool(wa_token and wa_phone_id),
                 "phone_number_id": wa_phone_id if wa_phone_id else "(not set)",
-                "api_version": getattr(settings, "WHATSAPP_API_VERSION", "v21.0"),
+                "api_version": getattr(settings, "WHATSAPP_API_VERSION", "v26.0"),
                 "webhook_endpoint": "/api/iks/whatsapp/",
                 "verify_token_configured": bool(getattr(settings, "WHATSAPP_VERIFY_TOKEN", "")),
             }

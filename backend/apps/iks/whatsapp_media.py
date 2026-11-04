@@ -70,7 +70,7 @@ def download_whatsapp_media(media_id: str) -> tuple[bytes, str]:
     if reference.startswith("https://") or reference.startswith("http://"):
         return _read_url(reference, token)
 
-    version = (getattr(settings, "WHATSAPP_API_VERSION", "") or "v21.0").strip().strip("/")
+    version = (getattr(settings, "WHATSAPP_API_VERSION", "") or "v26.0").strip().strip("/")
     meta_url = f"https://graph.facebook.com/{version}/{reference}"
     body, _mime = _read_url(meta_url, token)
     try:

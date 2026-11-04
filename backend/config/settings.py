@@ -184,6 +184,9 @@ DATABASES = {
         env="DATABASE_URL",
         default="postgis://muzaguard:muzaguard@localhost:5432/muzaguard",
         conn_max_age=600,
+        # Neon drops idle sockets. Check a pooled connection before reuse so
+        # the first request after wake opens a fresh one instead of failing.
+        conn_health_checks=True,
         engine="django.contrib.gis.db.backends.postgis",
     )
 }
@@ -386,7 +389,7 @@ WHATSAPP_ACCESS_TOKEN = os.environ.get("WHATSAPP_ACCESS_TOKEN", "").strip()
 WHATSAPP_BUSINESS_ACCOUNT_ID = os.environ.get(
     "WHATSAPP_BUSINESS_ACCOUNT_ID", ""
 ).strip()
-WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "v21.0").strip()
+WHATSAPP_API_VERSION = os.environ.get("WHATSAPP_API_VERSION", "v26.0").strip()
 USSD_SERVICE_CODE = os.environ.get("USSD_SERVICE_CODE", "*384#").strip()
 
 

@@ -19,7 +19,10 @@ services:
     dockerContext: ./backend
     plan: starter
     region: frankfurt
-    healthCheckPath: /api/health/
+    # Database-free. /api/health/ stays for the dashboard and does query Neon.
+    # If a blueprint sync does not update an existing service, set this path
+    # in the Render dashboard as well.
+    healthCheckPath: /healthz/
     envVars:
       # Prompts for your Neon database connection string during deploy:
       - key: DATABASE_URL
@@ -75,7 +78,7 @@ services:
       - key: WHATSAPP_PHONE_NUMBER_ID
         sync: false
       - key: WHATSAPP_API_VERSION
-        value: "v21.0"
+        value: "v26.0"
       - key: WHATSAPP_VERIFY_TOKEN
         value: "muzaguard-dev"
       - key: WHATSAPP_APP_SECRET
