@@ -61,6 +61,10 @@ class AlertRecipientAdmin(admin.ModelAdmin):
     list_display = (
         "name",
         "masked_phone",
+        "ward",
+        "village",
+        "community_role",
+        "registration_status",
         "role",
         "preferred_channel",
         "preferred_language",
@@ -68,7 +72,16 @@ class AlertRecipientAdmin(admin.ModelAdmin):
         "is_active",
         "created_at",
     )
-    list_filter = ("role", "preferred_channel", "preferred_language", "registered_via", "is_active")
+    list_filter = (
+        "ward",
+        "community_role",
+        "registration_status",
+        "role",
+        "preferred_channel",
+        "preferred_language",
+        "registered_via",
+        "is_active",
+    )
     search_fields = ("name", "village")
     readonly_fields = ("created_at", "updated_at", "masked_phone")
     exclude = ("phone_ciphertext", "phone_hash")

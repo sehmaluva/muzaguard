@@ -30,43 +30,72 @@ def get_whatsapp_client():
     return MetaWhatsAppClient()
 
 
+_MISSING = object()
+
+
+def recipients_for_broadcast(role: str | None = None):
+    """Active recipients who finished registration. Incomplete rows are excluded."""
+
+    filters = {
+        "is_active": True,
+        "registration_status": AlertRecipient.STATUS_COMPLETE,
+    }
+    if role:
+        filters["role"] = role
+    return AlertRecipient.objects.filter(**filters)
+
+
 def register_or_update_recipient(
     phone: str,
-    source: str = AlertRecipient.REG_WEB,
+    source: str = _MISSING,
     name: str = "",
-    language: str = AlertRecipient.LANG_ENGLISH,
-    channel: str = AlertRecipient.CHANNEL_SMS,
-    village: str = "Chadereka Ward 1",
-    role: str = AlertRecipient.ROLE_COMMUNITY,
+    language: str = _MISSING,
+    channel: str = _MISSING,
+    village: str = _MISSING,
+    role: str = _MISSING,
 ) -> tuple[AlertRecipient, bool]:
     normalized = normalize_phone(phone)
     if not normalized:
         raise ValueError("A valid phone number is required.")
 
-    default_name = name.strip() or ("Community Resident" if role == AlertRecipient.ROLE_COMMUNITY else "Alert Coordinator")
-    recipient, created = AlertRecipient.objects.get_or_create(
-        phone_number=normalized,
-        defaults={
-            "name": default_name,
-            "role": role,
-            "preferred_channel": channel,
-            "preferred_language": language,
-            "registered_via": source,
-            "village": village or "Chadereka Ward 1",
-            "is_active": True,
-        },
+    chosen_role = role if role is not _MISSING else AlertRecipient.ROLE_COMMUNITY
+    chosen_language = language if language is not _MISSING else AlertRecipient.LANG_ENGLISH
+    chosen_channel = channel if channel is not _MISSING else AlertRecipient.CHANNEL_SMS
+    chosen_source = source if source is not _MISSING else AlertRecipient.REG_WEB
+    chosen_village = village if village is not _MISSING else "Chadereka Ward 1"
+    default_name = name.strip() or (
+        "Community Resident" if chosen_role == AlertRecipient.ROLE_COMMUNITY else "Alert Coordinator"
     )
-    if not created:
-        recipient.is_active = True
-        if name.strip():
-            recipient.name = name.strip()
-        if language in dict(AlertRecipient.LANG_CHOICES):
-            recipient.preferred_language = language
-        if channel in dict(AlertRecipient.CHANNEL_CHOICES):
-            recipient.preferred_channel = channel
-        if village:
-            recipient.village = village
+    recipient = AlertRecipient.objects.filter(phone_number=normalized).first()
+    created = recipient is None
+    if created:
+        recipient = AlertRecipient(
+            name=default_name,
+            role=chosen_role,
+            preferred_channel=chosen_channel,
+            preferred_language=chosen_language if chosen_language in dict(AlertRecipient.LANG_CHOICES) else AlertRecipient.LANG_ENGLISH,
+            registered_via=chosen_source,
+            village=chosen_village or "Chadereka Ward 1",
+            is_active=True,
+            registration_status=AlertRecipient.STATUS_COMPLETE,
+            registration_step=AlertRecipient.STEP_DONE,
+        )
+        recipient.set_phone(normalized)
         recipient.save()
+        return recipient, True
+
+    recipient.is_active = True
+    if name.strip():
+        recipient.name = name.strip()
+    if language is not _MISSING and language in dict(AlertRecipient.LANG_CHOICES):
+        recipient.preferred_language = language
+    if channel is not _MISSING and channel in dict(AlertRecipient.CHANNEL_CHOICES):
+        recipient.preferred_channel = channel
+    if village is not _MISSING and village:
+        recipient.village = village
+    if role is not _MISSING and role in dict(AlertRecipient.ROLE_CHOICES):
+        recipient.role = role
+    recipient.save()
     return recipient, created
 
 
@@ -253,7 +282,7 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
     if _event_already_open(device_id, getattr(assessment, "pk", None)):
         return []
 
-    recipients_count = AlertRecipient.objects.filter(is_active=True).count()
+    recipients_count = recipients_for_broadcast().count()
     if require_recipients and recipients_count == 0:
         raise NoActivePrimaryRecipients(
             "Flood threat detected, but no registered recipients are in the database."
@@ -289,7 +318,7 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
         failed_count=0,
     )
 
-    primary_recipients = AlertRecipient.objects.filter(role=AlertRecipient.ROLE_PRIMARY, is_active=True)
+    primary_recipients = recipients_for_broadcast(role=AlertRecipient.ROLE_PRIMARY)
     for recipient in primary_recipients:
         AlertDelivery.objects.create(
             alert=alert,
@@ -368,9 +397,9 @@ def approve_alert(
 
     # Fetch recipients: if broadcast=True, send to all active community members & coordinators
     if broadcast:
-        recipients = list(AlertRecipient.objects.filter(is_active=True).order_by("role", "name"))
+        recipients = list(recipients_for_broadcast().order_by("role", "name"))
     else:
-        recipients = list(AlertRecipient.objects.filter(role=AlertRecipient.ROLE_PRIMARY, is_active=True))
+        recipients = list(recipients_for_broadcast(role=AlertRecipient.ROLE_PRIMARY).order_by("role", "name"))
 
     succeeded_count = 0
     failed_count = 0
@@ -542,9 +571,7 @@ def check_and_escalate_unacknowledged_alerts() -> list[Alert]:
             acknowledged_at__isnull=True,
         )
     )
-    secondary = list(
-        AlertRecipient.objects.filter(role=AlertRecipient.ROLE_SECONDARY, is_active=True)
-    )
+    secondary = list(recipients_for_broadcast(role=AlertRecipient.ROLE_SECONDARY))
     client = get_sms_client()
     for original in originals:
         message = (

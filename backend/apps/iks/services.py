@@ -226,40 +226,15 @@ def corroboration(now=None):
 
 
 def _advance_registration(extra_parts, phone: str, language: str) -> str:
-    """Walk the two notice screens, then register on accept.
+    """Ask name, ward, village, role, then the privacy screen. Save on accept.
 
-    ``extra_parts`` is everything after the language and the register choice.
-    ``1*1`` shows the first screen. ``1*1*1`` shows the privacy screen.
-    ``1*1*1*1`` stores the recipient and returns the short END screen.
+    The session text accumulates with ``*``. A dropped session is not stored,
+    so the next dial starts again. Screens stay within 182 characters.
     """
 
-    from apps.alerts.models import AlertRecipient
-    from apps.alerts.services import register_or_update_recipient
-    from apps.core.onboarding import ussd_registration_screens
+    from apps.alerts.registration import ussd_registration_screen
 
-    screens = ussd_registration_screens(language)
-    is_shona = language == AlertRecipient.LANG_SHONA
-    unrecognized = (
-        "END Sarudzo haina kuwanikwa. Edzai zvakare."
-        if is_shona
-        else "END Choice not recognized. Please try again."
-    )
-    extra = list(extra_parts or [])
-    if not extra:
-        return screens[0]
-    if extra[0] != "1":
-        return unrecognized
-    if len(extra) == 1:
-        return screens[1]
-    if extra[1] != "1":
-        return unrecognized
-    register_or_update_recipient(
-        phone=phone,
-        source=AlertRecipient.REG_USSD,
-        language=language,
-        channel=AlertRecipient.CHANNEL_SMS,
-    )
-    return screens[2]
+    return ussd_registration_screen(extra_parts, phone, language)
 
 
 def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
@@ -294,18 +269,21 @@ def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
 
     indicators = active_indicators()
     norm_phone = normalize_phone(phone)
+    known = None
     existing = None
     try:
-        existing = AlertRecipient.objects.filter(phone_number=norm_phone, is_active=True).first()
+        known = AlertRecipient.objects.filter(phone_number=norm_phone, is_active=True).first()
     except Exception:
-        existing = None
+        known = None
+    if known is not None and known.registration_status == AlertRecipient.STATUS_COMPLETE:
+        existing = known
 
     first = parts[0]
 
     # Direct indicator token shortcut (e.g. river_muddy or ants_moving)
     direct_indicator = find_indicator(first)
     if direct_indicator:
-        is_shona = existing and existing.preferred_language == AlertRecipient.LANG_SHONA
+        is_shona = known and known.preferred_language == AlertRecipient.LANG_SHONA
         if len(parts) == 1:
             return "CON Chivimbo chenyu (1-5):" if is_shona else "CON Confidence level (1-5):"
         try:

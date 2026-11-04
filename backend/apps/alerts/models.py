@@ -1,6 +1,19 @@
 from django.conf import settings
 from django.db import models
 
+from apps.alerts.registration import (
+    COMMUNITY_ROLE_CHOICES,
+    STATUS_COMPLETE,
+    STATUS_IN_PROGRESS,
+    STEP_CONSENT,
+    STEP_DONE,
+    STEP_LANGUAGE,
+    STEP_NAME,
+    STEP_ROLE,
+    STEP_VILLAGE,
+    STEP_WARD,
+    WARD_CHOICES,
+)
 from apps.core.phone_crypto import (
     decrypt_phone,
     encrypt_phone,
@@ -243,6 +256,30 @@ class AlertRecipient(models.Model):
         (REG_WEB, "Web / Admin"),
     )
 
+    STATUS_IN_PROGRESS = STATUS_IN_PROGRESS
+    STATUS_COMPLETE = STATUS_COMPLETE
+    STATUS_CHOICES = (
+        (STATUS_IN_PROGRESS, "In progress"),
+        (STATUS_COMPLETE, "Complete"),
+    )
+
+    STEP_LANGUAGE = STEP_LANGUAGE
+    STEP_NAME = STEP_NAME
+    STEP_WARD = STEP_WARD
+    STEP_VILLAGE = STEP_VILLAGE
+    STEP_ROLE = STEP_ROLE
+    STEP_CONSENT = STEP_CONSENT
+    STEP_DONE = STEP_DONE
+    STEP_CHOICES = (
+        (STEP_LANGUAGE, "Language"),
+        (STEP_NAME, "Full name"),
+        (STEP_WARD, "Ward"),
+        (STEP_VILLAGE, "Village"),
+        (STEP_ROLE, "Community role"),
+        (STEP_CONSENT, "Privacy consent"),
+        (STEP_DONE, "Done"),
+    )
+
     name = models.CharField(max_length=150, blank=True, default="Community Resident")
     phone_ciphertext = models.TextField(blank=True, default="")
     phone_hash = models.CharField(max_length=64, unique=True, null=True, blank=True)
@@ -250,7 +287,32 @@ class AlertRecipient(models.Model):
     preferred_channel = models.CharField(max_length=16, choices=CHANNEL_CHOICES, default=CHANNEL_SMS)
     preferred_language = models.CharField(max_length=8, choices=LANG_CHOICES, default=LANG_ENGLISH)
     registered_via = models.CharField(max_length=16, choices=REG_CHOICES, default=REG_WEB)
+    ward = models.CharField(max_length=32, choices=WARD_CHOICES, blank=True, default="")
     village = models.CharField(max_length=100, blank=True, default="Chadereka Ward 1")
+    community_role = models.CharField(
+        max_length=32,
+        choices=COMMUNITY_ROLE_CHOICES,
+        blank=True,
+        default="",
+        help_text=(
+            "What the person said they are. Self-declared only. "
+            "This is not a dashboard login and does not grant any permission."
+        ),
+    )
+    registration_status = models.CharField(
+        max_length=16,
+        choices=STATUS_CHOICES,
+        default=STATUS_COMPLETE,
+        db_index=True,
+    )
+    registration_step = models.CharField(
+        max_length=16,
+        choices=STEP_CHOICES,
+        blank=True,
+        default="",
+    )
+    consent_at = models.DateTimeField(null=True, blank=True)
+    last_inbound_message_id = models.CharField(max_length=128, blank=True, default="")
     is_active = models.BooleanField(default=True, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True, null=True, blank=True)
     updated_at = models.DateTimeField(auto_now=True, null=True, blank=True)

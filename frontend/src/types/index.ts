@@ -215,7 +215,12 @@ export interface AlertRecipientRecord {
   preferred_channel: "sms" | "whatsapp" | "both" | string;
   preferred_language: "en" | "sn" | string;
   registered_via: "ussd" | "sms" | "whatsapp" | "web" | string;
+  ward?: string;
   village: string;
+  community_role?: string;
+  registration_status?: "in_progress" | "complete" | string;
+  registration_step?: string;
+  consent_at?: string | null;
   is_active: boolean;
   created_at?: string;
   updated_at?: string;

@@ -56,12 +56,29 @@ class AlertRecipientSerializer(serializers.ModelSerializer):
             "preferred_channel",
             "preferred_language",
             "registered_via",
+            "ward",
             "village",
+            "community_role",
+            "registration_status",
+            "registration_step",
+            "consent_at",
             "is_active",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("id", "created_at", "updated_at")
+        read_only_fields = ("id", "created_at", "updated_at", "registration_step", "consent_at")
+
+    def validate_name(self, value):
+        cleaned = " ".join((value or "").split())
+        if not 2 <= len(cleaned) <= 60:
+            raise serializers.ValidationError("Name must be 2 to 60 characters.")
+        return cleaned
+
+    def validate_village(self, value):
+        cleaned = " ".join((value or "").split())
+        if cleaned and not 2 <= len(cleaned) <= 60:
+            raise serializers.ValidationError("Village must be 2 to 60 characters.")
+        return cleaned
 
     def validate_phone_number(self, value):
         if self.instance is not None:
@@ -84,6 +101,9 @@ class AlertRecipientSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         raw = validated_data.pop("phone_number")
+        validated_data.setdefault("registration_status", AlertRecipient.STATUS_COMPLETE)
+        if validated_data.get("registration_status") == AlertRecipient.STATUS_COMPLETE:
+            validated_data["registration_step"] = AlertRecipient.STEP_DONE
         recipient = AlertRecipient(**validated_data)
         recipient.set_phone(raw)
         recipient.save()
@@ -91,7 +111,14 @@ class AlertRecipientSerializer(serializers.ModelSerializer):
 
     def update(self, instance, validated_data):
         validated_data.pop("phone_number", None)
-        return super().update(instance, validated_data)
+        recipient = super().update(instance, validated_data)
+        if (
+            recipient.registration_status == AlertRecipient.STATUS_COMPLETE
+            and recipient.registration_step != AlertRecipient.STEP_DONE
+        ):
+            recipient.registration_step = AlertRecipient.STEP_DONE
+            recipient.save(update_fields=["registration_step", "updated_at"])
+        return recipient
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
