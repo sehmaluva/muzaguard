@@ -11,6 +11,8 @@ import {
 import { AudioPlayerWidget } from "../components/AudioPlayerWidget";
 import { ImageLightboxModal } from "../components/ImageLightboxModal";
 import { ReportAttachment } from "../components/ReportAttachment";
+import { ReportDetailDrawer } from "../components/ReportDetailDrawer";
+import { formatHarare } from "../time/harare";
 import { StatusBadge } from "../components/StatusBadge";
 import { Pagination } from "../components/Pagination";
 import { api } from "../services/api";
@@ -64,6 +66,9 @@ export const IksPage: React.FC<IksPageProps> = ({
   const [reportPageSize, setReportPageSize] = useState<number>(15);
 
   // Lightbox modal state
+  const [detail, setDetail] = useState<IksReport | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
   const [lightboxData, setLightboxData] = useState<{
     isOpen: boolean;
     imageUrl: string;
@@ -191,12 +196,17 @@ export const IksPage: React.FC<IksPageProps> = ({
   }, [reports]);
 
   const openReport = async (report: IksReport) => {
-    if (report.read_at) return;
+    setDetail(report);
+    setDetailError("");
+    setDetailLoading(true);
     try {
-      await api.markReportRead(token, report.id);
-      await onRefresh();
-    } catch {
-      // The list keeps showing the report as unread if the request fails.
+      const opened = await api.markReportRead(token, report.id);
+      setDetail(opened);
+      if (!report.read_at) await onRefresh();
+    } catch (err) {
+      setDetailError(err instanceof Error ? err.message : "The report details could not be loaded.");
+    } finally {
+      setDetailLoading(false);
     }
   };
 
@@ -278,31 +288,27 @@ export const IksPage: React.FC<IksPageProps> = ({
 
       {/* Corroboration Summary Banner */}
       {corroboration ? (
-        <div className={`eoc-panel iks-status-panel priority-${corroboration.priority}`}>
-          <div className="iks-status-grid">
-            <div className="status-col">
-              <span className="panel-kicker">CORROBORATION LEVEL</span>
-              <div className="priority-badge-wrap">
-                <span className={`iks-priority-pill pill-${corroboration.priority}`}>
-                  {corroboration.priority.toUpperCase()}
-                </span>
-                <span className="window-text">
-                  (Monitoring Window: {corroboration.window_hours || 12} Hours)
-                </span>
-              </div>
+        <section className={`eoc-panel iks-summary priority-${corroboration.priority}`} aria-label="Corroboration summary">
+          <div className="iks-summary-grid">
+            <div>
+              <span className="panel-kicker">Status</span>
+              <strong className={`iks-priority-pill pill-${corroboration.priority}`}>{corroboration.priority}</strong>
             </div>
-
-            <div className="status-col">
-              <span className="panel-kicker">COMMUNITY REPORTS RECEIVED</span>
-              <span className="stat-number">{corroboration.report_count}</span>
+            <div>
+              <span className="panel-kicker">Window</span>
+              <strong>{corroboration.window_hours || 12} hours</strong>
             </div>
-
-            <div className="status-col text-col">
-              <span className="panel-kicker">EVALUATION FINDING</span>
-              <p className="corrob-reason">{corroboration.reason}</p>
+            <div>
+              <span className="panel-kicker">Reports received</span>
+              <strong className="iks-summary-count">{corroboration.report_count}</strong>
+            </div>
+            <div>
+              <span className="panel-kicker">Distinct reporters</span>
+              <strong className="iks-summary-count">{corroboration.qualifying_reporter_count ?? corroboration.qualifying_report_count ?? 0}</strong>
             </div>
           </div>
-        </div>
+          <p className="iks-summary-reason">{corroboration.reason}</p>
+        </section>
       ) : null}
 
       {/* Tab 1: Community Reports Stream */}
@@ -484,12 +490,21 @@ export const IksPage: React.FC<IksPageProps> = ({
                     <tr
                       key={report.id}
                       className={report.read_at ? undefined : "row-unread"}
+                      tabIndex={0}
+                      role="button"
+                      aria-label={`Open report ${report.id}`}
                       onClick={() => {
                         void openReport(report);
                       }}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          void openReport(report);
+                        }
+                      }}
                     >
                       <td className="cell-time">
-                        <span className="time-primary">{formatDate(report.reported_at)}</span>
+                        <span className="time-primary">{formatHarare(report.reported_at) || formatDate(report.reported_at)}</span>
                         {report.read_at ? null : <span className="unread-flag">Unread</span>}
                       </td>
 
@@ -829,6 +844,21 @@ export const IksPage: React.FC<IksPageProps> = ({
             </table>
           </div>
         </div>
+      ) : null}
+      {detail || detailLoading || detailError ? (
+        <ReportDetailDrawer
+          token={token}
+          report={detail}
+          loading={detailLoading}
+          error={detailError}
+          onClose={() => {
+            setDetail(null);
+            setDetailError("");
+          }}
+          onOpenImage={(src, caption, title) =>
+            setLightboxData({ isOpen: true, imageUrl: src, caption, title })
+          }
+        />
       ) : null}
     </div>
   );

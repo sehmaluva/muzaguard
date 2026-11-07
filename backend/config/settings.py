@@ -369,6 +369,9 @@ AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "").strip()
 AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "").strip()
 AFRICASTALKING_SENDER_ID = os.environ.get("AFRICASTALKING_SENDER_ID")
 ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "15"))
+# Demo only. Not a validated duty-roster policy. One Celery countdown per
+# pending warning; the worker does not poll the database on a timer.
+COORDINATOR_ATTENTION_MINUTES = float(os.environ.get("COORDINATOR_ATTENTION_MINUTES", "15"))
 
 # Chadereka Ward 1, near the Hoya and Musengezi confluence, used when a
 # report does not carry its own coordinates.

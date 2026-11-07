@@ -357,6 +357,7 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
         total_recipients=recipients_count,
         succeeded_count=0,
         failed_count=0,
+        attention_status=Alert.ATTENTION_UNACKNOWLEDGED,
     )
 
     primary_recipients = [] if block else list(
@@ -372,6 +373,10 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
             message_text=shona if recipient.preferred_language == AlertRecipient.LANG_SHONA else english,
             status=AlertDelivery.STATUS_PENDING,
         )
+    from django.db import transaction
+    from apps.alerts.attention import arm_attention
+
+    transaction.on_commit(lambda: arm_attention(alert.pk))
     return [alert]
 
 
@@ -524,6 +529,9 @@ def approve_alert(
                 accepted_at=accepted_at,
             )
 
+    from apps.alerts.attention import close_attention
+
+    close_attention(alert)
     alert.total_recipients = len(recipients)
     alert.succeeded_count = succeeded_count
     alert.failed_count = failed_count
@@ -600,6 +608,9 @@ def reject_alert(alert_id: int, user, reason: str) -> Alert:
         if alert.status == Alert.STATUS_REJECTED and alert.approved_by == user:
             return alert
         raise ApprovalError("Only a queued warning can be rejected.", status_code=409)
+    from apps.alerts.attention import close_attention
+
+    close_attention(alert)
     alert.status = Alert.STATUS_REJECTED
     alert.approval_reason = cleaned
     alert.approved_by = user

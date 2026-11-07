@@ -318,14 +318,17 @@ class IksReportingTests(APITestCase):
 
         indicator = Indicator.objects.get(code="river_muddy")
         now = timezone.now()
-        for confidence in (3, 4):
-            IksReport.objects.create(
+        for index, confidence in enumerate((3, 4)):
+            report = IksReport(
                 indicator=indicator,
                 source=IksReport.SOURCE_WHATSAPP,
                 location=Point(31.05, -16.40, srid=4326),
                 reported_at=now - timedelta(minutes=10),
                 confidence=confidence,
+                ward="ward_1",
             )
+            report.set_reporter_phone(f"+26377005000{index}")
+            report.save()
         summary = corroboration(now)
         self.assertEqual(summary["priority"], "raised")
         self.assertEqual(Alert.objects.count(), 0)
@@ -563,6 +566,7 @@ class IksReportingTests(APITestCase):
         )
         self.assertEqual(first.status_code, status.HTTP_200_OK)
         self.assertEqual(second.status_code, status.HTTP_200_OK)
+        IksReport.objects.update(ward="ward_1")
         summary = corroboration()
         self.assertEqual(summary["priority"], "raised")
         self.assertGreaterEqual(summary["qualifying_report_count"], 2)

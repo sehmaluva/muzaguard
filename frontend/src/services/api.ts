@@ -308,6 +308,13 @@ export const api = {
     return request<{ unread_count: number }>("/iks/reports/unread-count/", token);
   },
 
+  acknowledgeAlert(token: string, alertId: number): Promise<AlertRecord> {
+    return request<AlertRecord>(`/alerts/${alertId}/acknowledge/`, token, {
+      method: "POST",
+      body: "{}",
+    });
+  },
+
   markReportRead(token: string, reportId: number): Promise<IksReport> {
     return request<IksReport>(`/iks/reports/${reportId}/read/`, token, {
       method: "POST",

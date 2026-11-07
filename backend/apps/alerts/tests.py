@@ -134,7 +134,17 @@ class AlertsTests(APITestCase):
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
 
     def test_acknowledgment_updates_alert_and_rejects_repeat(self):
-        alert = Alert.objects.create(device_id="SIM-001", risk_level="high", forecast_status="fallback", confidence=0.4, explanation="reason", message_sent="message", recipient_phone=self.primary.phone_number, status=Alert.STATUS_SENT, sent_at=timezone.now())
+        alert = Alert.objects.create(
+            device_id="SIM-001",
+            risk_level="high",
+            forecast_status="fallback",
+            confidence=0.4,
+            explanation="reason",
+            message_sent="message",
+            recipient_phone=self.primary.phone_number,
+            status=Alert.STATUS_PENDING,
+            attention_status=Alert.ATTENTION_UNACKNOWLEDGED,
+        )
         url = f"/api/alerts/{alert.pk}/acknowledge/"
         self._auth(self.viewer)
         self.assertEqual(self.client.post(url).status_code, status.HTTP_403_FORBIDDEN)
@@ -142,8 +152,9 @@ class AlertsTests(APITestCase):
         response = self.client.post(url)
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         alert.refresh_from_db()
-        self.assertEqual(alert.status, Alert.STATUS_ACKNOWLEDGED)
-        self.assertIsNotNone(alert.acknowledged_at)
+        self.assertEqual(alert.status, Alert.STATUS_PENDING)
+        self.assertEqual(alert.attention_status, Alert.ATTENTION_ACKNOWLEDGED)
+        self.assertIsNotNone(alert.attention_acknowledged_at)
         self.assertEqual(self.client.post(url).status_code, status.HTTP_409_CONFLICT)
 
     @override_settings(ALERTS_ESCALATION_MINUTES=15)

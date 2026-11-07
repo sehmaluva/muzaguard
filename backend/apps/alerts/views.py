@@ -342,12 +342,13 @@ class AlertAcknowledgeView(APIView):
     permission_classes = [IsRescueCoordinator]
 
     def post(self, request, alert_id):
-        alert = get_object_or_404(Alert, pk=alert_id)
-        if alert.status == Alert.STATUS_ACKNOWLEDGED or alert.acknowledged_at:
-            return Response({"detail": "Alert is already acknowledged."}, status=status.HTTP_409_CONFLICT)
-        alert.status = Alert.STATUS_ACKNOWLEDGED
-        alert.acknowledged_at = timezone.now()
-        alert.save(update_fields=["status", "acknowledged_at"])
+        from apps.alerts.attention import acknowledge_attention
+        from apps.alerts.services import ApprovalError
+
+        try:
+            alert = acknowledge_attention(alert_id, request.user)
+        except ApprovalError as exc:
+            return Response({"detail": str(exc)}, status=exc.status_code)
         return Response(_dump(AlertSerializer, alert, request).data)
 
 

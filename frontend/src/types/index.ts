@@ -41,8 +41,13 @@ export interface IksReport {
   matched_indicators?: Indicator[];
   classification?: "classified" | "unclassified" | string;
   source: IksSource;
+  ward?: string;
   location: { lat: number; lng: number };
   reported_at: string;
+  submitted_at?: string | null;
+  audio_review?: string;
+  created_at?: string;
+  effect?: ReportEffect;
   confidence: number;
   media_type: MediaType;
   media_url?: string;
@@ -56,7 +61,6 @@ export interface IksReport {
   recorded_by?: number | null;
   read_at?: string | null;
   read_by?: number | null;
-  created_at?: string;
 }
 
 export interface Reading {
@@ -96,11 +100,36 @@ export interface BaselineAssessment {
   explanation: string;
 }
 
+export interface ReportEffectReason {
+  code: string;
+  text: string;
+}
+
+export interface ReportEffectHistory {
+  device_id: string;
+  evaluated_at: string;
+  sensor_level: string | null;
+  resulting_level: string | null;
+  step_applied: boolean;
+}
+
+export interface ReportEffect {
+  current_eligibility: "counts" | "does_not_count" | string;
+  summary: string;
+  blocking_reasons: ReportEffectReason[];
+  notes: ReportEffectReason[];
+  historical: ReportEffectHistory[];
+  window_hours: number;
+  min_reporters: number;
+  min_confidence: number;
+}
+
 export interface IksCorroboration {
   priority: "raised" | "noted" | "none";
   report_count: number;
   strong_report_count?: number;
   qualifying_report_count?: number;
+  qualifying_reporter_count?: number;
   window_hours?: number;
   min_reports?: number;
   min_confidence?: number;
@@ -170,6 +199,10 @@ export interface AlertRecord {
   acknowledged_at?: string | null;
   rejected_at?: string | null;
   created_at?: string;
+  attention_status?: string;
+  attention_acknowledged_at?: string | null;
+  attention_escalated_at?: string | null;
+  routing_note?: string;
   total_recipients?: number;
   succeeded_count?: number;
   failed_count?: number;
