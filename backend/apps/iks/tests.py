@@ -138,7 +138,7 @@ class IksReportingTests(APITestCase):
         self.assertTrue(registered.content.startswith(b"END"))
         self.assertIn(b"Tendai Moyo", registered.content)
         self.assertIn(b"Mapurazi", registered.content)
-        self.assertIn(b"Ward 1 Chadereka", registered.content)
+        self.assertIn(b"Chadereka Ward 1", registered.content)
         self.assertIn(b"STOP", registered.content)
         self.assertIn(b"KANZURA", registered.content)
         self.assertLessEqual(len(registered.content), 182)

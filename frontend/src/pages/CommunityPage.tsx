@@ -31,7 +31,7 @@ interface CommunityPageProps {
 }
 
 function wardLabel(key?: string): string {
-  if (key === "ward_1") return "Ward 1 Chadereka";
+  if (key === "ward_1") return "Chadereka Ward 1";
   if (key === "other") return "Other";
   return "—";
 }
@@ -735,7 +735,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                 aria-label="Filter by ward"
               >
                 <option value="all">All wards</option>
-                <option value="ward_1">Ward 1 Chadereka</option>
+                <option value="ward_1">Chadereka Ward 1</option>
                 <option value="other">Other</option>
               </select>
 
@@ -1179,7 +1179,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   Ward
                 </label>
                 <select className="form-input" value={formWard} onChange={(e) => setFormWard(e.target.value)}>
-                  <option value="ward_1">Ward 1 Chadereka</option>
+                  <option value="ward_1">Chadereka Ward 1</option>
                   <option value="other">Other</option>
                 </select>
               </div>
@@ -1608,7 +1608,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   </label>
                   <select className="form-input" value={editWard} onChange={(e) => setEditWard(e.target.value)}>
                     <option value="">Not set</option>
-                    <option value="ward_1">Ward 1 Chadereka</option>
+                    <option value="ward_1">Chadereka Ward 1</option>
                     <option value="other">Other</option>
                   </select>
                 </div>

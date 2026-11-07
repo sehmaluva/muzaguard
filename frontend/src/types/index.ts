@@ -316,6 +316,7 @@ export interface MonitoringOverview {
     simulated: number;
   };
   stale_after_minutes: number;
+  project_site?: { ward: string; label: string };
   nodes: MonitoringNodeSummary[];
 }
 

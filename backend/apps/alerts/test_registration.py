@@ -115,7 +115,7 @@ class RegistrationFlowTests(APITestCase):
         done = self._ussd("1*1*Tendai Moyo*1*Mapurazi*3*0*1", phone)
         self.assertTrue(done.content.startswith(b"END"))
         self.assertIn(b"Tendai Moyo", done.content)
-        self.assertIn(b"Ward 1 Chadereka", done.content)
+        self.assertIn(b"Chadereka Ward 1", done.content)
         self.assertIn(b"Mapurazi", done.content)
         self.assertIn(b"+263 77 *** **01", done.content)
         self.assertIn(b"STOP", done.content)

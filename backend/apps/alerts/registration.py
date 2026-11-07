@@ -50,9 +50,17 @@ WARDS = (
     {
         "key": WARD_1,
         "number": "1",
-        "label_en": "Ward 1 Chadereka",
-        "label_sn": "Ward 1 Chadereka",
-        "aliases": ("ward 1", "ward1", "ward 1 chadereka", "chadereka ward 1", "chadereka"),
+        "label_en": "Chadereka Ward 1",
+        "label_sn": "Chadereka Ward 1",
+        "aliases": (
+            "ward 1",
+            "ward1",
+            "ward one",
+            "ward 1 chadereka",
+            "chadereka ward 1",
+            "chadereka ward1",
+            "chadereka",
+        ),
     },
     {
         "key": WARD_OTHER,

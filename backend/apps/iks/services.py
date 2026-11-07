@@ -181,6 +181,11 @@ def create_report(
                 and recipient.ward
             ):
                 report.ward = recipient.ward
+        from apps.alerts.site import PROJECT_WARD, classify_stored_ward
+
+        kind = classify_stored_ward(report.ward)
+        if kind in ("blank", "project"):
+            report.ward = PROJECT_WARD
         report.save()
         if resolved:
             report.matched_indicators.set(resolved)

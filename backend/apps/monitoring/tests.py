@@ -12,7 +12,7 @@ from rest_framework.test import APITestCase
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.alerts.models import Alert, AlertDelivery, AlertRecipient
-from apps.alerts.services import ApprovalError, approve_alert
+from apps.alerts.services import approve_alert
 from apps.core.models import Profile
 from apps.iks.models import IksReport, Indicator
 from apps.monitoring.models import MonitoringNode
@@ -139,13 +139,19 @@ class MonitoringNodeTests(APITestCase):
         self.assertIn(here.phone_number, phones)
         self.assertNotIn(elsewhere.phone_number, phones)
 
-    def test_unassigned_station_does_not_send(self):
+    def test_blank_real_station_uses_chadereka_ward_1_and_still_needs_approval(self):
         MonitoringNode.objects.create(device_id="GAUGE", name="Gauge", ward="")
-        AlertRecipient.objects.create(
+        here = AlertRecipient.objects.create(
             name="Here",
             phone_number="+263771030303",
             role=AlertRecipient.ROLE_COMMUNITY,
             ward="ward_1",
+        )
+        elsewhere = AlertRecipient.objects.create(
+            name="Elsewhere",
+            phone_number="+263771030304",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            ward="other",
         )
         alert = Alert.objects.create(
             device_id="GAUGE",
@@ -157,11 +163,13 @@ class MonitoringNodeTests(APITestCase):
             message_shona="Shona.",
             status=Alert.STATUS_PENDING,
         )
-        with self.assertRaises(ApprovalError):
-            approve_alert(alert.pk, self.coordinator, "Gauge confirmed.")
-        alert.refresh_from_db()
         self.assertEqual(alert.status, Alert.STATUS_PENDING)
         self.assertEqual(AlertDelivery.objects.count(), 0)
+        approved = approve_alert(alert.pk, self.coordinator, "Gauge confirmed.")
+        phones = {row.recipient_phone for row in AlertDelivery.objects.filter(alert=approved)}
+        self.assertEqual(approved.status, Alert.STATUS_SENT)
+        self.assertIn(here.phone_number, phones)
+        self.assertNotIn(elsewhere.phone_number, phones)
 
     def test_other_ward_reports_do_not_raise_this_station(self):
         indicator = Indicator.objects.get(code="river_muddy")
