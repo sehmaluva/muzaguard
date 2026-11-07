@@ -27,6 +27,7 @@ from .services import (
     ReportError,
     active_indicators,
     corroboration,
+    explain_report_effect,
     handle_ussd,
     handle_whatsapp_statuses,
     ingest_whatsapp_message,
@@ -128,7 +129,9 @@ class IksReportMarkReadView(APIView):
             report.read_at = timezone.now()
             report.read_by = request.user
             report.save(update_fields=["read_at", "read_by"])
-        return Response(IksReportSerializer(report, context={"request": request}).data)
+        payload = IksReportSerializer(report, context={"request": request}).data
+        payload["effect"] = explain_report_effect(report)
+        return Response(payload)
 
 
 class IksMediaDownloadView(APIView):
@@ -296,6 +299,7 @@ class WhatsAppWebhookView(APIView):
                     media_mime_type=message.get("media_mime_type", ""),
                     location=message.get("location"),
                     message_id=message.get("message_id") or "",
+                    submitted_at=message.get("submitted_at"),
                 )
                 _send_whatsapp_reply(wa_client, _reply_target(phone), reply)
                 replies.append(

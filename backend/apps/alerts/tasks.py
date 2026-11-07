@@ -10,6 +10,20 @@ from .services import _message_id, get_sms_client, get_whatsapp_client, recipien
 logger = logging.getLogger(__name__)
 
 
+@shared_task(bind=True, max_retries=2, default_retry_delay=30)
+def deliver_duty_notice(self, alert_id: int, version: int):
+    from apps.alerts.attention import send_staff_notice
+
+    return send_staff_notice(alert_id, version, "duty")
+
+
+@shared_task(bind=True, max_retries=2, default_retry_delay=30)
+def run_backup_escalation(self, alert_id: int, version: int):
+    from apps.alerts.attention import send_staff_notice
+
+    return send_staff_notice(alert_id, version, "backup")
+
+
 @shared_task(bind=True, max_retries=3, default_retry_delay=5)
 def execute_alert_broadcast_task(
     self,

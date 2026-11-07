@@ -119,6 +119,7 @@ def create_report(
     media_mime_type="",
     whatsapp_message_id=None,
     matched_indicators=None,
+    submitted_at=None,
 ):
     if not 1 <= int(confidence) <= 5:
         raise ReportError("Confidence must be a whole number from 1 to 5.")
@@ -134,11 +135,18 @@ def create_report(
         resolved.insert(0, primary)
     # A caller that passed an indicator-like object which could not be stored
     # should fail the same way as before, instead of saving an unclassified row.
-    if indicator is not None and primary is None:
+    if indicator is not None and primary is None and media_type != "audio":
         return None
+    audio_review = ""
+    if media_type == "audio":
+        primary = None
+        resolved = []
+        audio_review = "awaiting"
     try:
         report = IksReport(
             indicator=primary,
+            audio_review=audio_review,
+            submitted_at=submitted_at,
             source=source,
             location=location or default_location(),
             reported_at=reported_at or timezone.now(),
@@ -183,6 +191,40 @@ def create_report(
         return None
 
 
+def _reporter_key(report) -> str:
+    return (getattr(report, "reporter_phone_hash", "") or "").strip()
+
+
+def _reporter_ref(report) -> str:
+    key = _reporter_key(report)
+    return key[:8] if key else ""
+
+
+def _distinct_reporters(reports):
+    """One qualifying report per registered phone, grouped by ward.
+
+    The key is the HMAC of the canonical E.164 number, so USSD and WhatsApp
+    forms of the same number match. A report with no hash is not a person.
+    """
+
+    best = {}
+    for report in reports:
+        key = _reporter_key(report)
+        ward = (getattr(report, "ward", "") or "").strip()
+        if not key or not ward:
+            continue
+        if getattr(report, "audio_review", "") == "awaiting":
+            continue
+        current = best.get((ward, key))
+        rank = (int(report.confidence or 0), -report.pk)
+        if current is None or rank > current[0]:
+            best[(ward, key)] = (rank, report)
+    grouped = {}
+    for (ward, _key), (_rank, report) in best.items():
+        grouped.setdefault(ward, []).append((report.pk, _reporter_ref(report)))
+    return grouped
+
+
 def corroboration(now=None, ward=None):
     """Summarise resident reports in the corroboration window.
 
@@ -205,28 +247,39 @@ def corroboration(now=None, ward=None):
     reports = list(reports_qs.select_related("indicator"))
     qualifying = [report for report in reports if report.confidence >= min_confidence]
     strong = [report for report in reports if report.confidence >= 4]
-    if len(qualifying) >= max(min_reports, 1):
+    grouped = _distinct_reporters(qualifying)
+    reporter_count = max((len(people) for people in grouped.values()), default=0)
+    representative_ids = []
+    for people in grouped.values():
+        if len(people) >= max(min_reports, 1):
+            representative_ids.extend(report_id for report_id, _ref in people)
+    if reporter_count >= max(min_reports, 1):
         priority = "raised"
         reason = (
-            f"{len(qualifying)} community report(s) in the last {hours:g} h "
-            f"meet the minimum of {min_reports} at confidence {min_confidence} or higher. "
+            f"{reporter_count} distinct registered reporter(s) in one ward, "
+            f"in the last {hours:g} h, meet the minimum of {min_reports} "
+            f"at confidence {min_confidence} or higher. "
+            "Repeated messages from the same registered number count once. "
             "If the sensor trend is rising they can raise the level by one step. "
-            "Reports alone do not create an alert."
+            "Reports alone do not create an alert. "
+            "This is a registered identity, not proof against two SIM cards."
         )
     elif reports:
         priority = "noted"
         reason = (
-            f"{len(reports)} community report(s) are in the last {hours:g} h, "
-            f"which is below the minimum of {min_reports} at confidence {min_confidence} or higher. "
-            "They are noted and do not raise the level."
+            f"{len(reports)} classified report(s) are in the last {hours:g} h, "
+            f"from {sum(len(people) for people in grouped.values())} distinct registered reporter(s) in any one ward. "
+            f"The minimum is {min_reports} at confidence {min_confidence} or higher. "
+            "Reports without a registered identity, another ward, or a repeated sender are not extra people."
         )
     else:
         priority = "none"
-        reason = "No community reports have arrived in the corroboration window."
+        reason = "No classified community reports have arrived in the corroboration window."
     return {
         "priority": priority,
         "report_count": len(reports),
-        "qualifying_report_count": len(qualifying),
+        "qualifying_report_count": reporter_count,
+        "qualifying_reporter_count": reporter_count,
         "strong_report_count": len(strong),
         "window_hours": hours,
         "min_reports": min_reports,
@@ -234,7 +287,123 @@ def corroboration(now=None, ward=None):
         "reason": reason,
         "indicators": sorted({report.indicator.name_en for report in reports}),
         "report_ids": [report.pk for report in reports],
-        "qualifying_report_ids": [report.pk for report in qualifying],
+        "qualifying_report_ids": representative_ids,
+        "qualifying_reporter_refs": [
+            {"report_id": report_id, "reporter_ref": ref}
+            for people in grouped.values()
+            if len(people) >= max(min_reports, 1)
+            for report_id, ref in people
+        ],
+    }
+
+
+def explain_report_effect(report, now=None):
+    """Current eligibility versus any saved decision that named this report.
+
+    Current eligibility is not a claim that an alert already changed.
+    """
+
+    moment = now or timezone.now()
+    hours = float(getattr(settings, "IKS_CORROBORATION_HOURS", 12))
+    min_reports = int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2))
+    min_confidence = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
+    since = moment - timedelta(hours=hours)
+    blocking = []
+    notes = []
+    key = _reporter_key(report)
+    ward = (report.ward or "").strip()
+    in_window = report.reported_at is not None and report.reported_at >= since
+    if report.indicator_id is None:
+        blocking.append({
+            "code": "unclassified",
+            "text": "No classified indicator is stored, so this report cannot corroborate.",
+        })
+    if report.media_type == "audio" and report.audio_review == "awaiting":
+        blocking.append({
+            "code": "unreviewed_audio",
+            "text": "The voice note is waiting for a person to classify it. Audio alone does not count.",
+        })
+    if not key:
+        blocking.append({
+            "code": "missing_identity",
+            "text": "No registered phone identity is stored, so this report is not counted as an independent reporter.",
+        })
+    if not in_window:
+        blocking.append({
+            "code": "outside_window",
+            "text": f"The report time is outside the {hours:g} hour corroboration window.",
+        })
+    if report.indicator_id and int(report.confidence or 0) < min_confidence:
+        blocking.append({
+            "code": "confidence",
+            "text": f"Confidence {report.confidence} is below {min_confidence}.",
+        })
+    if not ward:
+        blocking.append({
+            "code": "ward_missing",
+            "text": "No ward is stored, so the report cannot join a station's corroboration.",
+        })
+    counts = not blocking
+    if counts:
+        peers = [
+            other
+            for other in IksReport.objects.filter(
+                reported_at__gte=since,
+                indicator__isnull=False,
+                ward=ward,
+                reporter_phone_hash=key,
+                confidence__gte=min_confidence,
+            ).exclude(audio_review="awaiting")
+        ]
+        peers.sort(key=lambda other: (-int(other.confidence or 0), other.reported_at, other.pk))
+        chosen = peers[0] if peers else report
+        if chosen.pk != report.pk:
+            counts = False
+            blocking.append({
+                "code": "duplicate_reporter",
+                "text": "This registered number is already counted on another report in the same ward. A repeat does not add a person.",
+            })
+        else:
+            notes.append({
+                "code": "ward_scope",
+                "text": (
+                    f"Eligible as one registered reporter in ward {ward}. "
+                    "Another ward does not add to this count. "
+                    "The same sign from a different registered number can count. "
+                    "This is not proof against two SIM cards."
+                ),
+            })
+    historical = []
+    try:
+        from apps.forecasting.models import RiskAssessment
+
+        saved = RiskAssessment.objects.filter(contributing_report_ids__contains=[report.pk]).order_by("-created_at")[:8]
+        for row in saved:
+            historical.append({
+                "device_id": row.device_id,
+                "evaluated_at": row.created_at.isoformat(),
+                "sensor_level": row.sensor_risk_level or None,
+                "resulting_level": row.risk_level or None,
+                "step_applied": bool(row.corroboration_applied),
+            })
+    except Exception:
+        historical = []
+    if counts:
+        summary = (
+            f"Could count now as one of the {min_reports} registered reporters needed in this ward. "
+            "That does not by itself mean an alert was raised."
+        )
+    else:
+        summary = "Does not count as an independent reporter for a decision made now."
+    return {
+        "current_eligibility": "counts" if counts else "does_not_count",
+        "summary": summary,
+        "blocking_reasons": blocking,
+        "notes": notes,
+        "historical": historical,
+        "window_hours": hours,
+        "min_reporters": min_reports,
+        "min_confidence": min_confidence,
     }
 
 
@@ -716,6 +885,7 @@ def ingest_whatsapp_message(
     media_mime_type="",
     location=None,
     message_id="",
+    submitted_at=None,
 ):
     """Save a WhatsApp observation.
 
@@ -754,6 +924,9 @@ def ingest_whatsapp_message(
         when = parse_datetime(when)
 
     try:
+        if kind_media == IksReport.MEDIA_AUDIO:
+            indicators = []
+            mode = "unclassified"
         report = create_report(
             indicator=indicators[0] if indicators else None,
             matched_indicators=indicators,
@@ -768,6 +941,7 @@ def ingest_whatsapp_message(
             media_caption=media_caption or clean_text,
             media_mime_type=media_mime_type,
             whatsapp_message_id=wamid or None,
+            submitted_at=submitted_at,
         )
     except IntegrityError:
         existing = IksReport.objects.filter(whatsapp_message_id=wamid).first() if wamid else None
@@ -880,10 +1054,20 @@ def whatsapp_messages_from_payload(payload):
                         loc = Point(float(location_obj["longitude"]), float(location_obj["latitude"]), srid=4326)
                     text = ""
 
+                submitted_at = None
+                raw_stamp = message.get("timestamp")
+                if raw_stamp not in (None, ""):
+                    try:
+                        from datetime import datetime, timezone as dt_timezone
+
+                        submitted_at = datetime.fromtimestamp(int(raw_stamp), tz=dt_timezone.utc)
+                    except (TypeError, ValueError, OSError):
+                        submitted_at = None
                 messages.append(
                     {
                         "phone": phone,
                         "text": text,
+                        "submitted_at": submitted_at,
                         "reported_at": None,
                         "message_type": msg_type,
                         "media_type": media_type,

@@ -6,6 +6,8 @@ import {
   Cpu,
   LogOut,
   MapPin,
+  PanelLeftClose,
+  PanelLeftOpen,
   Radio,
   Users,
   Waves,
@@ -21,6 +23,8 @@ interface SidebarProps {
   unreadIksCount: number;
   onLogout: () => void;
   open?: boolean;
+  collapsed?: boolean;
+  onToggleCollapse?: () => void;
   onClose?: () => void;
   showDirectory?: boolean;
 }
@@ -33,6 +37,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   unreadIksCount,
   onLogout,
   open = false,
+  collapsed = false,
+  onToggleCollapse,
   onClose,
   showDirectory = false,
 }) => {
@@ -51,6 +57,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <span className="eoc-title">MuzaGuard</span>
           <span className="eoc-subtitle">Chadereka Ward 1</span>
         </div>
+        <button
+          type="button"
+          className="nav-collapse-btn"
+          onClick={onToggleCollapse}
+          aria-expanded={!collapsed}
+          aria-controls="app-sidebar"
+          aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
+        >
+          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+        </button>
         <button type="button" className="sidebar-close" onClick={onClose} aria-label="Close menu">
           <X size={18} />
         </button>

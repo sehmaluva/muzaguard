@@ -79,6 +79,10 @@ class IksReport(models.Model):
     ward = models.CharField(max_length=32, blank=True, default="")
     location = models.PointField(srid=4326)
     reported_at = models.DateTimeField()
+    # Provider or form time, only when the sender actually supplied one.
+    submitted_at = models.DateTimeField(null=True, blank=True)
+    # Voice notes stay out of corroboration until a person classifies them.
+    audio_review = models.CharField(max_length=16, blank=True, default="")
     confidence = models.PositiveSmallIntegerField()
     reporter_phone_hash = models.CharField(max_length=64, blank=True, db_index=True)
     reporter_phone_ciphertext = models.TextField(blank=True, default="")

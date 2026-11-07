@@ -55,16 +55,17 @@ class ForecastingTests(APITestCase):
         now = timezone.now()
         created = []
         for index in range(count):
-            created.append(
-                IksReport.objects.create(
-                    indicator=indicator,
-                    source=IksReport.SOURCE_USSD,
-                    location=Point(31.05, -16.40, srid=4326),
-                    reported_at=now - timedelta(minutes=index + 1),
-                    confidence=confidence,
-                    ward=ward,
-                )
+            report = IksReport(
+                indicator=indicator,
+                source=IksReport.SOURCE_USSD,
+                location=Point(31.05, -16.40, srid=4326),
+                reported_at=now - timedelta(minutes=index + 1),
+                confidence=confidence,
+                ward=ward,
             )
+            report.set_reporter_phone(f"+26377002{index:04d}")
+            report.save()
+            created.append(report)
         return created
 
     def test_rate_of_rise_is_the_only_decision_status(self):

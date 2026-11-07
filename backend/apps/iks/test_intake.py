@@ -188,6 +188,7 @@ class IntakeApiTests(APITestCase):
         self.assertTrue(second.data["replies"][0]["saved"])
         self.assertTrue(noise.data["replies"][0]["saved"])
         self.assertEqual(IksReport.objects.filter(indicator__isnull=True).count(), 1)
+        IksReport.objects.exclude(indicator__isnull=True).update(ward="ward_1")
         summary = corroboration()
         self.assertEqual(summary["priority"], "raised")
         self.assertEqual(summary["qualifying_report_count"], 2)

@@ -145,6 +145,7 @@ class AlertSerializer(serializers.ModelSerializer):
             "reading_id", "assessment_id", "reading_received_at", "assessment_created_at",
             "breach_detected_at", "queued_at", "approved_at", "rejected_at",
             "created_at", "sent_at", "acknowledged_at", "escalated_at",
+            "attention_status", "attention_acknowledged_at", "attention_escalated_at", "routing_note",
             "total_recipients", "succeeded_count", "failed_count",
         )
         read_only_fields = fields

@@ -113,6 +113,29 @@ class Alert(models.Model):
     total_recipients = models.PositiveIntegerField(default=0)
     succeeded_count = models.PositiveIntegerField(default=0)
     failed_count = models.PositiveIntegerField(default=0)
+    # Staff attention is separate from public approval. Blank on older rows.
+    ATTENTION_UNACKNOWLEDGED = "unacknowledged"
+    ATTENTION_ACKNOWLEDGED = "acknowledged"
+    ATTENTION_ESCALATED = "escalated"
+    ATTENTION_UNROUTED = "unrouted"
+    ATTENTION_CHOICES = (
+        (ATTENTION_UNACKNOWLEDGED, "Waiting for acknowledgement"),
+        (ATTENTION_ACKNOWLEDGED, "Acknowledged, approval still required"),
+        (ATTENTION_ESCALATED, "Backup notified, approval still required"),
+        (ATTENTION_UNROUTED, "No duty contact configured"),
+    )
+    attention_status = models.CharField(max_length=20, blank=True, default="")
+    attention_version = models.PositiveIntegerField(default=1)
+    attention_acknowledged_at = models.DateTimeField(null=True, blank=True)
+    attention_acknowledged_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="acknowledged_alert_attention",
+    )
+    attention_escalated_at = models.DateTimeField(null=True, blank=True)
+    routing_note = models.TextField(blank=True, default="")
 
     objects = phone_lookup_manager({"recipient_phone": "recipient_phone_hash"})
 
@@ -353,3 +376,101 @@ class AlertRecipient(models.Model):
     def __str__(self):
         masked = self.phone_masked or "no phone"
         return f"{self.name} ({masked} - {self.role})"
+
+
+class DutyContact(models.Model):
+    """One duty coordinator or one backup for a ward. Admin-configured. Not a public recipient."""
+
+    SLOT_DUTY = "duty"
+    SLOT_BACKUP = "backup"
+    SLOT_CHOICES = (
+        (SLOT_DUTY, "Duty coordinator"),
+        (SLOT_BACKUP, "Backup coordinator"),
+    )
+
+    ward = models.CharField(max_length=32, choices=WARD_CHOICES)
+    slot = models.CharField(max_length=16, choices=SLOT_CHOICES)
+    name = models.CharField(max_length=150)
+    phone_ciphertext = models.TextField(blank=True, default="")
+    phone_hash = models.CharField(max_length=64, blank=True, default="")
+    is_active = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ward", "slot"],
+                condition=models.Q(is_active=True),
+                name="alerts_one_active_duty_slot",
+            )
+        ]
+        ordering = ["ward", "slot", "pk"]
+
+    def set_phone(self, raw: str) -> str:
+        normalized = require_e164(raw)
+        self.phone_ciphertext = encrypt_phone(normalized)
+        self.phone_hash = hash_phone(normalized)
+        return normalized
+
+    @property
+    def phone_number(self) -> str:
+        if not self.phone_ciphertext:
+            return ""
+        try:
+            return decrypt_phone(self.phone_ciphertext)
+        except Exception:
+            return ""
+
+    @property
+    def phone_masked(self) -> str:
+        return mask_stored_phone(self.phone_ciphertext)
+
+
+class StaffNotice(models.Model):
+    """A staff SMS about a pending warning. Provider acceptance is not handset delivery."""
+
+    KIND_DUTY = "duty"
+    KIND_BACKUP = "backup"
+    KIND_CHOICES = ((KIND_DUTY, "Duty"), (KIND_BACKUP, "Backup"))
+
+    STATUS_ACCEPTED = "accepted"
+    STATUS_FAILED = "failed"
+    STATUS_SKIPPED = "skipped"
+    STATUS_CHOICES = (
+        (STATUS_ACCEPTED, "Provider accepted"),
+        (STATUS_FAILED, "Failed"),
+        (STATUS_SKIPPED, "Not sent"),
+    )
+
+    alert = models.ForeignKey(Alert, on_delete=models.CASCADE, related_name="staff_notices")
+    kind = models.CharField(max_length=16, choices=KIND_CHOICES)
+    version = models.PositiveIntegerField(default=1)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES)
+    recipient_name = models.CharField(max_length=150, blank=True, default="")
+    phone_ciphertext = models.TextField(blank=True, default="")
+    phone_hash = models.CharField(max_length=64, blank=True, default="")
+    provider_message_id = models.CharField(max_length=255, blank=True, default="")
+    accepted_at = models.DateTimeField(null=True, blank=True)
+    error_message = models.TextField(blank=True, default="")
+    note = models.TextField(blank=True, default="")
+    attempts = models.PositiveSmallIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["alert", "kind", "version"],
+                name="alerts_one_staff_notice_per_version",
+            )
+        ]
+        ordering = ["-created_at", "-pk"]
+
+    def set_phone(self, raw: str) -> None:
+        if not raw:
+            self.phone_ciphertext = ""
+            self.phone_hash = ""
+            return
+        normalized = require_e164(raw)
+        self.phone_ciphertext = encrypt_phone(normalized)
+        self.phone_hash = hash_phone(normalized)

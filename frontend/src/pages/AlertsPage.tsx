@@ -468,6 +468,28 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                           Station Node: <strong>{group.deviceId}</strong>
                         </span>
                         <StatusBadge type="risk" value={group.riskLevel} />
+                        <span className="node-pill">
+                          {group.alerts[0]?.attention_status === "acknowledged"
+                            ? "Acknowledged · approval still required"
+                            : group.alerts[0]?.attention_status === "escalated"
+                              ? "Backup notified · approval still required"
+                              : group.alerts[0]?.attention_status === "unrouted"
+                                ? "No duty contact"
+                                : "Awaiting acknowledgement"}
+                        </span>
+                        {canDecide && group.alerts[0]?.attention_status !== "acknowledged" ? (
+                          <button
+                            type="button"
+                            className="btn btn-secondary btn-sm"
+                            onClick={() => {
+                              const id = group.alerts[0]?.id;
+                              if (!token || !id) return;
+                              void api.acknowledgeAlert(token, id).then(() => onRefresh());
+                            }}
+                          >
+                            Acknowledge
+                          </button>
+                        ) : null}
                         <span className="broadcast-audience-pill">
                           <Users size={13} />
                           Audience: {totalReceivers.toLocaleString()} Registered{" "}

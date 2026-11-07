@@ -9,6 +9,26 @@
   min-height: 100vh;
 }
 
+.eoc-root.is-nav-collapsed {
+  grid-template-columns: 76px minmax(0, 1fr);
+}
+
+.eoc-root.is-nav-collapsed .nav-label,
+.eoc-root.is-nav-collapsed .eoc-nav-section-label,
+.eoc-root.is-nav-collapsed .eoc-brand-text,
+.eoc-root.is-nav-collapsed .eoc-user-info,
+.eoc-root.is-nav-collapsed .eoc-signout-btn span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* Sidebar Navigation Rail */
 .eoc-sidebar {
   background-color: var(--bg-sidebar);
@@ -93,6 +113,7 @@
 }
 
 .eoc-nav-item {
+  min-height: 44px;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -934,6 +955,20 @@
   padding: 3px;
   border-radius: 8px;
   gap: 3px;
+  max-width: 100%;
+  overflow-x: auto;
+}
+
+.table-responsive {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
+.cell-indicator,
+.indicator-title-wrap {
+  max-width: 240px;
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 .pill-tab {
@@ -2468,6 +2503,152 @@
   display: none;
 }
 
+.nav-collapse-btn {
+  margin-left: auto;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: transparent;
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.eoc-topbar {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin: 0 0 8px;
+  min-width: 0;
+}
+
+.harare-clock {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-shrink: 0;
+  padding: 6px 10px;
+  border-radius: 999px;
+  background: #fff;
+  border: 1px solid var(--border-color);
+  color: var(--text-main);
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+
+.harare-clock-zone {
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+}
+
+.iks-summary {
+  margin-bottom: 16px;
+  padding: 16px;
+}
+
+.iks-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.iks-summary-grid > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.iks-summary-count {
+  font-size: 1.6rem;
+  line-height: 1.1;
+}
+
+.iks-summary-reason {
+  margin: 12px 0 0;
+  color: var(--text-main);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.report-drawer-root {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+}
+
+.report-drawer-backdrop {
+  position: absolute;
+  inset: 0;
+  border: 0;
+  background: rgba(8, 28, 48, 0.46);
+}
+
+.report-drawer {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: min(440px, 100%);
+  height: 100%;
+  overflow: auto;
+  background: var(--bg-card);
+  padding: 16px;
+  box-shadow: -12px 0 32px rgba(15, 23, 42, 0.16);
+}
+
+.report-drawer-head,
+.report-detail-grid {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.report-detail-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 12px 0;
+}
+
+.report-detail-grid dt {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.report-description,
+.report-effect p {
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+
+.report-effect-label {
+  font-weight: 700;
+}
+
+.eoc-stage,
+.eoc-main-stage,
+.eoc-page {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.eoc-panel:has(table),
+.table-responsive {
+  overflow-x: auto;
+  max-width: 100%;
+}
+
 .icon-btn {
   width: 42px;
   height: 42px;
@@ -2548,8 +2729,23 @@
 }
 
 @media (max-width: 960px) {
-  .eoc-root {
+  .eoc-root,
+  .eoc-root.is-nav-collapsed {
     grid-template-columns: 1fr;
+  }
+
+  .nav-collapse-btn {
+    display: none;
+  }
+
+  .iks-summary-grid,
+  .report-detail-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .report-drawer {
+    left: 0;
+    width: 100%;
   }
 
   .eoc-sidebar {
@@ -2571,8 +2767,8 @@
   .sidebar-close {
     display: inline-flex;
     margin-left: auto;
-    width: 36px;
-    height: 36px;
+    width: 44px;
+    height: 44px;
     border-radius: 10px;
     border: 1px solid rgba(255, 255, 255, 0.12);
     background: transparent;
@@ -2770,8 +2966,11 @@
   z-index: 2;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin: 0 0 10px;
+  margin: 0;
+  min-width: 0;
+  flex: 1 1 180px;
   font-size: 0.75rem;
   color: var(--text-muted);
 }

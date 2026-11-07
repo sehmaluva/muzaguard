@@ -11,6 +11,7 @@ import {
 import "./App.css";
 
 import { POLL_INTERVAL_MS, usePolling } from "./hooks/usePolling";
+import { HarareClock } from "./components/HarareClock";
 import { Sidebar } from "./components/Sidebar";
 import { RiverFlowBackground } from "./components/RiverFlowBackground";
 import { AlertsPage } from "./pages/AlertsPage";
@@ -55,6 +56,10 @@ export default function App() {
   const [corroboration, setCorroboration] = useState<IksCorroboration | null>(null);
   const [globalError, setGlobalError] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [navCollapsed, setNavCollapsed] = useState(false);
+  const [isDesktopNav, setIsDesktopNav] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 961px)").matches : true
+  );
   const [unreadIks, setUnreadIks] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [alertToast, setAlertToast] = useState("");
@@ -169,6 +174,29 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [alertToast]);
 
+  useEffect(() => {
+    const media = window.matchMedia("(min-width: 961px)");
+    const apply = () => {
+      setIsDesktopNav(media.matches);
+      if (media.matches) setMenuOpen(false);
+    };
+    apply();
+    media.addEventListener("change", apply);
+    return () => media.removeEventListener("change", apply);
+  }, []);
+
+  useEffect(() => {
+    if (!menuOpen || isDesktopNav) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+        document.getElementById("open-navigation")?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [menuOpen, isDesktopNav]);
+
   if (!token || !user) {
     return (
       <LoginPage
@@ -184,7 +212,6 @@ export default function App() {
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
   const navigate = (next: NavScreen) => {
     setScreen(next);
-    setMenuOpen(false);
   };
 
   const bottomNav: Array<{ id: NavScreen; label: string; icon: typeof Activity; count?: number }> = [
@@ -197,8 +224,8 @@ export default function App() {
   ];
 
   return (
-    <div className="eoc-root">
-      {menuOpen ? (
+    <div className={`eoc-root ${navCollapsed ? "is-nav-collapsed" : ""}`}>
+      {menuOpen && !isDesktopNav ? (
         <button
           type="button"
           className="eoc-nav-backdrop"
@@ -213,7 +240,12 @@ export default function App() {
         pendingAlertsCount={pendingAlerts.length}
         unreadIksCount={unreadIks}
         open={menuOpen}
-        onClose={() => setMenuOpen(false)}
+        collapsed={navCollapsed}
+        onToggleCollapse={() => setNavCollapsed((value) => !value)}
+        onClose={() => {
+          setMenuOpen(false);
+          document.getElementById("open-navigation")?.focus();
+        }}
         showDirectory={isAdmin}
         onLogout={async () => {
           await api.logout();
@@ -227,10 +259,11 @@ export default function App() {
           <button
             type="button"
             className="icon-btn"
-            aria-label="Open navigation"
+            id="open-navigation"
+            aria-label={menuOpen ? "Close navigation" : "Open navigation"}
             aria-controls="app-sidebar"
             aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(true)}
+            onClick={() => setMenuOpen((open) => !open)}
           >
             <Menu size={20} />
           </button>
@@ -240,15 +273,18 @@ export default function App() {
           </div>
         </header>
         <RiverFlowBackground />
-        <p className="live-update-note" role="status">
-          <span className="live-dot" aria-hidden="true" />
-          {updatedAt
-            ? `Updated ${updatedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
-            : "Waiting for the first update"}
-          <span className="live-update-hint">
-            Refreshes every {POLL_INTERVAL_MS / 1000} seconds while in use
-          </span>
-        </p>
+        <div className="eoc-topbar">
+          <p className="live-update-note" role="status">
+            <span className="live-dot" aria-hidden="true" />
+            {updatedAt
+              ? `Data refreshed ${updatedAt.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}`
+              : "Waiting for the first data refresh"}
+            <span className="live-update-hint">
+              Refreshes every {POLL_INTERVAL_MS / 1000} seconds while in use
+            </span>
+          </p>
+          <HarareClock />
+        </div>
         {alertToast ? (
           <div className="live-toast" role="status">
             {alertToast}
