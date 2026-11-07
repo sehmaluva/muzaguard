@@ -22,7 +22,8 @@ from .services import (
     approve_alert,
     check_and_escalate_unacknowledged_alerts,
     get_whatsapp_client,
-    recipients_for_broadcast,
+    recipients_for_station,
+    station_is_simulated,
     reject_alert,
     retry_failed_deliveries,
     trigger_alert_for_device,
@@ -48,6 +49,13 @@ class AlertTriggerView(APIView):
         except NoActivePrimaryRecipients as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_409_CONFLICT)
         if not alerts:
+            if station_is_simulated(device_id):
+                return Response(
+                    {
+                        "detail": "This station is simulated, so no warning was queued and no SMS was sent.",
+                        "alerts": [],
+                    }
+                )
             assessment = assess_flood_risk(device_id)
             if assessment.risk_level in ("moderate", "high"):
                 detail = (
@@ -239,6 +247,10 @@ class AlertBroadcastView(APIView):
                     status=status.HTTP_404_NOT_FOUND,
                 )
 
+        scoped_recipients, block = recipients_for_station(alert.device_id)
+        if alert.status == Alert.STATUS_PENDING and block:
+            return Response({"detail": block}, status=status.HTTP_400_BAD_REQUEST)
+
         if alert.status != Alert.STATUS_PENDING:
             if alert.status in (Alert.STATUS_SENT, Alert.STATUS_FAILED) and alert.approved_by == request.user:
                 return Response({
@@ -263,7 +275,7 @@ class AlertBroadcastView(APIView):
         if message_shona is not None and str(message_shona).strip():
             alert.message_shona = str(message_shona).strip()
 
-        recipients_count = recipients_for_broadcast().count()
+        recipients_count = scoped_recipients.count()
         alert.total_recipients = recipients_count
         alert.save()
 
@@ -474,7 +486,7 @@ class WhatsAppTestSendView(APIView):
 
     def post(self, request):
         phone = (request.data.get("phone") or "").strip()
-        message = (request.data.get("message") or "").strip() or "Muzaguard Test: Early warning broadcast test."
+        message = (request.data.get("message") or "").strip() or "MuzaGuard Test: Early warning broadcast test."
         if not phone:
             return Response({"detail": "Phone number is required."}, status=status.HTTP_400_BAD_REQUEST)
 

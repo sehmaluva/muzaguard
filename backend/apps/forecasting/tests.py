@@ -12,6 +12,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 from apps.alerts.models import Alert
 from apps.core.models import Profile
 from apps.iks.models import IksReport, Indicator
+from apps.monitoring.models import MonitoringNode
 from apps.sensors.models import SensorReading
 
 from .decision import assess_flood_risk
@@ -43,7 +44,13 @@ class ForecastingTests(APITestCase):
             recorded_at=recorded_at,
         )
 
-    def _reports(self, count, confidence=4):
+    def _link(self, device_id, ward="ward_1"):
+        MonitoringNode.objects.update_or_create(
+            device_id=device_id,
+            defaults={"name": device_id, "ward": ward, "is_simulated": False},
+        )
+
+    def _reports(self, count, confidence=4, ward="ward_1"):
         indicator = Indicator.objects.get(code="river_muddy")
         now = timezone.now()
         created = []
@@ -55,6 +62,7 @@ class ForecastingTests(APITestCase):
                     location=Point(31.05, -16.40, srid=4326),
                     reported_at=now - timedelta(minutes=index + 1),
                     confidence=confidence,
+                    ward=ward,
                 )
             )
         return created
@@ -189,6 +197,7 @@ class ForecastingTests(APITestCase):
 
     def test_agreeing_reports_raise_a_rising_normal_level_to_moderate(self):
         latest = timezone.now()
+        self._link("RAISE-N")
         self._reading("RAISE-N", latest - timedelta(minutes=30), 10.0)
         self._reading("RAISE-N", latest, 13.0)
         reports = self._reports(2, confidence=4)
@@ -204,6 +213,7 @@ class ForecastingTests(APITestCase):
 
     def test_agreeing_reports_raise_moderate_to_high(self):
         latest = timezone.now()
+        self._link("RAISE-M")
         self._reading("RAISE-M", latest - timedelta(minutes=30), 10.0)
         self._reading("RAISE-M", latest, 19.0)
         self._reports(2, confidence=3)
@@ -217,6 +227,7 @@ class ForecastingTests(APITestCase):
 
     def test_high_stays_high_when_reports_agree(self):
         latest = timezone.now()
+        self._link("STAY")
         self._reading("STAY", latest - timedelta(minutes=10), 10.0)
         self._reading("STAY", latest, 25.0)
         self._reports(2)
@@ -230,6 +241,7 @@ class ForecastingTests(APITestCase):
 
     def test_flat_sensor_is_not_raised_by_agreeing_reports(self):
         latest = timezone.now()
+        self._link("FLAT")
         self._reading("FLAT", latest - timedelta(minutes=30), 10.0)
         self._reading("FLAT", latest, 10.0)
         self._reports(3, confidence=5)
@@ -244,6 +256,7 @@ class ForecastingTests(APITestCase):
         self.assertEqual(Alert.objects.filter(device_id="FLAT").count(), 0)
 
     def test_reports_alone_never_create_an_alert(self):
+        self._link("REPORTS-ONLY")
         self._reports(3, confidence=5)
 
         assessment = assess_flood_risk("REPORTS-ONLY")
@@ -255,6 +268,7 @@ class ForecastingTests(APITestCase):
 
     def test_too_few_reports_do_not_raise_a_rising_trend(self):
         latest = timezone.now()
+        self._link("ONE")
         self._reading("ONE", latest - timedelta(minutes=30), 10.0)
         self._reading("ONE", latest, 13.0)
         self._reports(1, confidence=5)
@@ -284,3 +298,43 @@ class ForecastingTests(APITestCase):
         self.assertEqual(response.data["status"], "unknown")
         self.assertIsNone(response.data["risk_level"])
         self.assertEqual(response.data["corroboration_status"], "none")
+
+    def test_another_stations_readings_do_not_set_this_rate(self):
+        latest = timezone.now()
+        self._reading("NODE-A", latest - timedelta(minutes=10), 10.0)
+        self._reading("NODE-A", latest, 40.0)
+        self._reading("NODE-B", latest - timedelta(minutes=10), 10.0)
+        self._reading("NODE-B", latest, 11.0)
+
+        high = assess_flood_risk("NODE-A")
+        calm = assess_flood_risk("NODE-B")
+
+        self.assertEqual(high.sensor_risk_level, "high")
+        self.assertEqual(calm.sensor_risk_level, "normal")
+        self.assertFalse(set(high.based_on_reading_ids) & set(calm.based_on_reading_ids))
+
+    def test_reports_from_another_ward_do_not_raise_this_station(self):
+        latest = timezone.now()
+        self._link("WARD-A", ward="ward_1")
+        self._reading("WARD-A", latest - timedelta(minutes=30), 10.0)
+        self._reading("WARD-A", latest, 13.0)
+        self._reports(2, confidence=4, ward="other")
+
+        assessment = assess_flood_risk("WARD-A")
+
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "normal")
+        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(assessment.contributing_report_ids, [])
+
+    def test_unassigned_station_does_not_use_community_reports(self):
+        latest = timezone.now()
+        self._reading("NO-WARD", latest - timedelta(minutes=30), 10.0)
+        self._reading("NO-WARD", latest, 13.0)
+        self._reports(2, confidence=5, ward="ward_1")
+
+        assessment = assess_flood_risk("NO-WARD")
+
+        self.assertEqual(assessment.risk_level, "normal")
+        self.assertFalse(assessment.corroboration_applied)
+        self.assertIn("not linked to a ward", assessment.corroboration_reason)

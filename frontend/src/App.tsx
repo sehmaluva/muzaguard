@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   BookOpen,
   Cpu,
+  MapPin,
   Menu,
   Waves,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { ChannelsPage } from "./pages/ChannelsPage";
 import { CommunityPage } from "./pages/CommunityPage";
 import { ForecastPage } from "./pages/ForecastPage";
 import { HydrologyPage } from "./pages/HydrologyPage";
+import { NodesPage } from "./pages/NodesPage";
 import { IksPage } from "./pages/IksPage";
 import LoginPage from "./pages/LoginPage";
 import { SituationDashboard } from "./pages/SituationDashboard";
@@ -43,7 +45,7 @@ export default function App() {
   const [token, setToken] = useState<string | null>(() => initialSession.token);
   const [user, setUser] = useState<SessionUser | null>(() => initialSession.user);
   const [screen, setScreen] = useState<NavScreen>(() => loadStoredScreen());
-  const [deviceId, setDeviceId] = useState("ESP32-SIM-001");
+  const [deviceId, setDeviceId] = useState("ESP32-STATION-01");
 
   const [review, setReview] = useState<ReviewPacket | null>(null);
   const [readings, setReadings] = useState<Reading[]>([]);
@@ -188,6 +190,7 @@ export default function App() {
   const bottomNav: Array<{ id: NavScreen; label: string; icon: typeof Activity; count?: number }> = [
     { id: "situation", label: "Overview", icon: Activity },
     { id: "hydrology", label: "River", icon: Waves },
+    { id: "nodes", label: "Nodes", icon: MapPin },
     { id: "forecast", label: "Decision", icon: Cpu },
     { id: "iks", label: "IKS", icon: BookOpen, count: unreadIks },
     { id: "alerts", label: "Alerts", icon: AlertTriangle, count: pendingAlerts.length },
@@ -232,7 +235,7 @@ export default function App() {
             <Menu size={20} />
           </button>
           <div className="eoc-mobile-brand">
-            <strong>Muzaguard</strong>
+            <strong>MuzaGuard</strong>
             <span>Chadereka Ward 1</span>
           </div>
         </header>
@@ -291,6 +294,16 @@ export default function App() {
               token={token}
               deviceId={deviceId}
               onDeviceChange={setDeviceId}
+            />
+          ) : null}
+
+          {screen === "nodes" ? (
+            <NodesPage
+              token={token}
+              deviceId={deviceId}
+              onDeviceChange={setDeviceId}
+              refreshToken={updatedAt ? updatedAt.toISOString() : ""}
+              canEdit={canDecide}
             />
           ) : null}
 

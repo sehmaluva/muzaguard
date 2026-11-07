@@ -2,7 +2,7 @@
 
 The firmware is the Arduino sketch `src/sketch_oct27a/sketch_oct27a.ino`. It reads sensors and posts JSON to `POST /api/sensors/readings/`. It does not decide the flood level and it does not send SMS or WhatsApp.
 
-The backend flood rule uses `water_level_cm` only, over a 60-minute window, with thresholds 0.2 and 0.5 cm/min. Rain, soil moisture, temperature, and humidity are stored with the reading and do not change that level. A buzzer in the sketch (140 cm, or a local rain reading) is a noise on the node. It is not a Muzaguard warning.
+The backend flood rule uses `water_level_cm` only, over a 60-minute window, with thresholds 0.2 and 0.5 cm/min. Rain, soil moisture, temperature, and humidity are stored with the reading and do not change that level. A buzzer in the sketch (140 cm, or a local rain reading) is a noise on the node. It is not a MuzaGuard warning.
 
 ## Before you flash
 

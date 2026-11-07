@@ -24,6 +24,13 @@ WHATSAPP_TEST_SECRET = "test-whatsapp-app-secret"
     WHATSAPP_VERIFY_TOKEN="muzaguard-dev",
 )
 class IksReportingTests(APITestCase):
+    def test_ussd_language_screen_uses_the_product_name(self):
+        from apps.iks.services import handle_ussd
+
+        screen = handle_ussd("", "0771234567")
+        self.assertIn("MuzaGuard", screen)
+        self.assertNotIn("Muzaguard", screen)
+
     def setUp(self):
         seed_indicators()
         self.coordinator = self._user("focal", Profile.ROLE_RESCUE_COORDINATOR)

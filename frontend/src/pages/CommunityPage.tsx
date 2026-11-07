@@ -1245,7 +1245,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
             <div>
               <h2 style={{ fontSize: "1.15rem", margin: "0 0 6px 0" }}>Emergency Operations Center Staff & Roles</h2>
               <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", margin: 0 }}>
-                Authorized system operators who have secure credentialed login to the Muzaguard early warning dashboard.
+                Authorized system operators who have secure credentialed login to the MuzaGuard early warning dashboard.
               </p>
             </div>
             {canManage && (

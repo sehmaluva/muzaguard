@@ -272,12 +272,16 @@ class RegistrationFlowTests(APITestCase):
 
     @patch("apps.alerts.services.AfricasTalkingClient")
     def test_broadcast_reaches_only_complete_active_recipients(self, client_class):
+        from apps.monitoring.models import MonitoringNode
+
+        MonitoringNode.objects.create(device_id="NODE-REG", name="NODE-REG", ward="ward_1")
         ready = AlertRecipient.objects.create(
             name="Ready Person",
             phone_number="+263771200040",
             preferred_channel=AlertRecipient.CHANNEL_SMS,
             registration_status=AlertRecipient.STATUS_COMPLETE,
             is_active=True,
+            ward="ward_1",
         )
         AlertRecipient.objects.create(
             name="Still Typing",
@@ -285,6 +289,7 @@ class RegistrationFlowTests(APITestCase):
             preferred_channel=AlertRecipient.CHANNEL_SMS,
             registration_status=AlertRecipient.STATUS_IN_PROGRESS,
             is_active=True,
+            ward="ward_1",
         )
         AlertRecipient.objects.create(
             name="Paused Person",
@@ -292,6 +297,7 @@ class RegistrationFlowTests(APITestCase):
             preferred_channel=AlertRecipient.CHANNEL_SMS,
             registration_status=AlertRecipient.STATUS_COMPLETE,
             is_active=False,
+            ward="ward_1",
         )
         alert = Alert.objects.create(
             device_id="NODE-REG",

@@ -2,12 +2,11 @@
 
 from datetime import timedelta
 
-from apps.iks.services import corroboration
 from apps.sensors.models import SensorReading
 from apps.sensors.serializers import SensorReadingSerializer
 
 from .baselines import persistence_baseline, threshold_baseline
-from .decision import assess_flood_risk
+from .decision import assess_flood_risk, corroboration_summary_for_device
 from .fallback import rate_window_minutes
 
 
@@ -35,5 +34,5 @@ def build_review(device_id: str):
         "gated_decision": assessment.to_dict(),
         "threshold_baseline": threshold_baseline(readings),
         "persistence_baseline": persistence_baseline(readings),
-        "iks_corroboration": corroboration(),
+        "iks_corroboration": corroboration_summary_for_device(device_id),
     }

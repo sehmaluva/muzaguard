@@ -6,9 +6,9 @@
 #include <time.h>
 
 /* ====================================================================
-   MUZAGUARD - ESP32 RIVER-LEVEL NODE (Chadereka Ward 1)
+   MuzaGuard - ESP32 RIVER-LEVEL NODE (Chadereka Ward 1)
    ====================================================================
-   Reads the ultrasonic river level and posts it to the Muzaguard API.
+   Reads the ultrasonic river level and posts it to the MuzaGuard API.
    The operational send interval is 15 minutes so a one-hour rate window
    contains several samples. Override at build time with
    -D TRANSMIT_INTERVAL_MINUTES=5 (or 60). A shorter interval wakes the
@@ -28,6 +28,12 @@ const char* WIFI_PASSWORD = "YOUR_WIFI_PASSWORD";
 const char* API_ENDPOINT  = "https://snorkel-strenuous-spruce.ngrok-free.dev/api/sensors/readings/";
 const char* DEVICE_API_KEY = "change-me"; // Must match MUZAGUARD_DEVICE_API_KEY in backend .env
 const char* DEVICE_ID      = "ESP32-STATION-01";
+// Optional per-station secret. Leave empty until the station is registered
+// with register_monitoring_node --node-key. When this is set, the backend
+// rejects a post that uses another station's id. Override with -D NODE_API_KEY=\"...\".
+#ifndef NODE_API_KEY
+#define NODE_API_KEY ""
+#endif
 
 // ---- 2. Transmission Timing Configuration ----
 // Minutes between posts. Default 15. Change the number, or pass
@@ -39,12 +45,27 @@ const unsigned long TRANSMIT_INTERVAL_MS =
     (unsigned long)TRANSMIT_INTERVAL_MINUTES * 60000UL;
 
 // ---- 3. Hardware Pin Assignments ----
+// GPS module model and wiring are NOT verified. The defaults below are the
+// previous sketch's UART2 cross-over (module TX to the ESP32 RX pin) at
+// 9600 baud, which is common and may be wrong for the module you own.
+// Confirm the datasheet before flashing. Override without editing logic:
+//   -D GPS_RX_PIN=16 -D GPS_TX_PIN=17 -D GPS_BAUD=9600 -D GPS_FIX_MAX_AGE_MS=120000
 #define DHT_PIN     4   // D4  - DHT11 Temperature & Humidity
 #define BUZZER_PIN 23   // D23 - Buzzer Alarm
 #define RAIN_AO    34   // D34 - Rain Sensor Analog
 #define RAIN_DO    35   // D35 - Rain Sensor Digital
-#define GPS_RX     16   // RX2 <- GPS TX
-#define GPS_TX     17   // TX2 -> GPS RX
+#ifndef GPS_RX_PIN
+#define GPS_RX_PIN 16  // ESP32 RX2 <- GPS module TX. Unverified.
+#endif
+#ifndef GPS_TX_PIN
+#define GPS_TX_PIN 17  // ESP32 TX2 -> GPS module RX. Unverified.
+#endif
+#ifndef GPS_BAUD
+#define GPS_BAUD 9600
+#endif
+#ifndef GPS_FIX_MAX_AGE_MS
+#define GPS_FIX_MAX_AGE_MS 120000UL
+#endif
 
 // Optional Ultrasonic Water Level Sensor (JSN-SR04T / HC-SR04)
 #define TRIG_PIN    5   // D5  - Ultrasonic Trigger
@@ -111,11 +132,12 @@ void beep(int times, int onMs, int offMs) {
   }
 }
 
-// Read distance to water surface (in cm) via Ultrasonic sensor
-float readWaterLevelCm() {
+// Distance to the water surface, in centimetres. Returns false when the
+// ultrasonic sensor does not answer. A missing echo is not stored as 35 cm.
+bool readWaterLevelCm(float &waterLevelCm) {
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
-  
+
   digitalWrite(TRIG_PIN, LOW);
   delayMicroseconds(2);
   digitalWrite(TRIG_PIN, HIGH);
@@ -124,12 +146,12 @@ float readWaterLevelCm() {
 
   long duration = pulseIn(ECHO_PIN, HIGH, 30000); // 30ms timeout (~5m max range)
   if (duration <= 0) {
-    // If no ultrasonic sensor is plugged in, return a baseline value for testing
-    return 35.0;
+    return false;
   }
   float distanceCm = (duration * 0.0343) / 2.0;
   float waterDepth = SENSOR_INSTALL_HEIGHT_CM - distanceCm;
-  return max(0.0f, waterDepth);
+  waterLevelCm = max(0.0f, waterDepth);
+  return true;
 }
 
 void connectToWiFi() {
@@ -156,7 +178,7 @@ void setup() {
   Serial.begin(115200);
   delay(1000);
   Serial.println("\n==============================================");
-  Serial.println("  MUZAGUARD - ESP32 FLOOD MONITORING NODE     ");
+  Serial.println("  MuzaGuard - ESP32 FLOOD MONITORING NODE      ");
   Serial.println("==============================================");
 
   pinMode(BUZZER_PIN, OUTPUT);
@@ -165,7 +187,8 @@ void setup() {
   pinMode(ECHO_PIN, INPUT);
 
   dht.begin();
-  gpsSerial.begin(9600, SERIAL_8N1, GPS_RX, GPS_TX);
+  gpsSerial.begin(GPS_BAUD, SERIAL_8N1, GPS_RX_PIN, GPS_TX_PIN);
+  Serial.println("[GPS] Module and wiring are not verified. Using the configured UART pins.");
 
   connectToWiFi();
   beep(1, 150, 0); // Startup beep
@@ -198,27 +221,35 @@ void loop() {
 
   float temp = dht.readTemperature();
   float hum  = dht.readHumidity();
-  if (isnan(temp)) temp = 26.5;
-  if (isnan(hum))  hum  = 65.0;
+  bool tempValid = !isnan(temp);
+  bool humValid = !isnan(hum);
 
-  float waterLevelCm = readWaterLevelCm();
+  float waterLevelCm = 0.0f;
+  bool waterValid = readWaterLevelCm(waterLevelCm);
 
   // Soil moisture (analog reading normalized 0-100%)
   int soilRaw = analogRead(SOIL_AO);
   float soilMoisturePct = map(constrain(soilRaw, 1200, 3500), 3500, 1200, 15, 95);
 
-  // GPS coordinates with Chadereka Ward 1 fallback
-  double lat = gps.location.isValid() ? gps.location.lat() : -16.123456;
-  double lng = gps.location.isValid() ? gps.location.lng() : 31.456789;
-  int sats   = gps.satellites.isValid() ? gps.satellites.value() : 7;
-  bool gpsFix = gps.location.isValid();
+  // A missing or stale fix is not replaced with a village coordinate or (0, 0).
+  bool gpsSeen = gps.location.isValid();
+  uint32_t gpsAgeMs = gpsSeen ? gps.location.age() : 0xFFFFFFFFUL;
+  double lat = gpsSeen ? gps.location.lat() : 0.0;
+  double lng = gpsSeen ? gps.location.lng() : 0.0;
+  bool coordsInRange = gpsSeen && lat >= -90.0 && lat <= 90.0 && lng >= -180.0 && lng <= 180.0;
+  bool nullIsland = coordsInRange && lat == 0.0 && lng == 0.0;
+  bool gpsFresh = coordsInRange && !nullIsland && gpsAgeMs <= (uint32_t)GPS_FIX_MAX_AGE_MS;
+  bool gpsStale = coordsInRange && !nullIsland && !gpsFresh;
+  bool sendPoint = gpsFresh || gpsStale;
+  bool satsKnown = gps.satellites.isValid();
+  int sats = satsKnown ? (int)gps.satellites.value() : -1;
 
-  bool buzzerActive = (waterLevelCm >= 140.0) || (rainfallMm > 25.0);
+  bool buzzerActive = (waterValid && waterLevelCm >= 140.0) || (rainfallMm > 25.0);
   if (buzzerActive) {
     beep(1, 200, 0); // Audible warning for critical water level
   }
 
-  // 2. Format JSON Payload matching Muzaguard API.
+  // 2. Format JSON Payload matching the MuzaGuard API.
   // recorded_at is included only after NTP sync. Otherwise it is omitted
   // and the backend stamps the reading with the server arrival time.
   postCounter++;
@@ -233,39 +264,80 @@ void loop() {
     Serial.println("  [NTP] Clock not synced; omitting recorded_at");
   }
 
-  char jsonPayload[640];
+  char locationField[96];
+  locationField[0] = '\0';
+  if (sendPoint) {
+    snprintf(locationField, sizeof(locationField),
+             "\"location\":{\"lat\":%.6f,\"lng\":%.6f},", lat, lng);
+  }
+  char waterField[48];
+  waterField[0] = '\0';
+  if (waterValid) {
+    snprintf(waterField, sizeof(waterField), "\"water_level_cm\":%.1f,", waterLevelCm);
+  }
+  char tempField[40];
+  tempField[0] = '\0';
+  if (tempValid) {
+    snprintf(tempField, sizeof(tempField), "\"temperature_c\":%.1f,", temp);
+  }
+  char humField[40];
+  humField[0] = '\0';
+  if (humValid) {
+    snprintf(humField, sizeof(humField), "\"humidity_pct\":%.1f,", hum);
+  }
+  char ageField[40];
+  ageField[0] = '\0';
+  if (sendPoint) {
+    snprintf(ageField, sizeof(ageField), "\"gps_fix_age_ms\":%lu,", (unsigned long)gpsAgeMs);
+  }
+  char satField[24];
+  satField[0] = '\0';
+  if (sats >= 0) {
+    snprintf(satField, sizeof(satField), "\"satellites\":%d,", sats);
+  }
+
+  // No battery divider is defined on this sketch, so voltage is omitted
+  // instead of sending a constant 4.15 V.
+  char jsonPayload[768];
   int written = snprintf(jsonPayload, sizeof(jsonPayload),
     "{"
       "\"device_id\":\"%s\","
       "%s"
-      "\"location\":{\"lat\":%.6f,\"lng\":%.6f},"
-      "\"water_level_cm\":%.1f,"
+      "%s"
+      "%s"
       "\"rainfall_mm\":%.1f,"
-      "\"temperature_c\":%.1f,"
-      "\"humidity_pct\":%.1f,"
+      "%s"
+      "%s"
       "\"soil_moisture_pct\":%.1f,"
-      "\"battery_voltage\":4.15,"
       "\"is_simulated\":false,"
       "\"data_quality_flags\":{"
-        "\"water_level_valid\":true,"
+        "\"water_level_valid\":%s,"
         "\"rainfall_valid\":true,"
         "\"soil_moisture_valid\":true,"
-        "\"dht_valid\":true,"
+        "\"dht_valid\":%s,"
+        "\"battery_valid\":false,"
         "\"gps_fix\":%s,"
-        "\"satellites\":%d,"
+        "\"gps_fix_stale\":%s,"
+        "%s"
+        "%s"
         "\"rain_detected\":%s,"
         "\"buzzer_active\":%s"
       "}"
     "}",
     DEVICE_ID,
     recordedAtField,
-    lat, lng,
-    waterLevelCm,
+    locationField,
+    waterField,
     rainfallMm,
-    temp, hum,
+    tempField,
+    humField,
     soilMoisturePct,
-    gpsFix ? "true" : "false",
-    sats,
+    waterValid ? "true" : "false",
+    (tempValid && humValid) ? "true" : "false",
+    sendPoint ? "true" : "false",
+    gpsStale ? "true" : "false",
+    ageField,
+    satField,
     rainDetected ? "true" : "false",
     buzzerActive ? "true" : "false"
   );
@@ -276,8 +348,13 @@ void loop() {
 
   // 3. Transmit HTTP POST
   Serial.printf("\n[#%02d] Transmitting to %s\n", postCounter, API_ENDPOINT);
-  Serial.printf("  Payload: Water=%.1fcm | Rain=%.1fmm | Temp=%.1fC | Hum=%.0f%%\n",
-                waterLevelCm, rainfallMm, temp, hum);
+  if (waterValid) {
+    Serial.printf("  Payload: Water=%.1fcm | Rain=%.1fmm | GPS=%s\n",
+                  waterLevelCm, rainfallMm, gpsFresh ? "fix" : (gpsStale ? "stale" : "none"));
+  } else {
+    Serial.printf("  Payload: Water=no echo | Rain=%.1fmm | GPS=%s\n",
+                  rainfallMm, gpsFresh ? "fix" : (gpsStale ? "stale" : "none"));
+  }
 
   HTTPClient http;
   bool isHttps = strncmp(API_ENDPOINT, "https://", 8) == 0;
@@ -293,6 +370,9 @@ void loop() {
 
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-API-Key", DEVICE_API_KEY);
+  if (NODE_API_KEY[0] != '\0') {
+    http.addHeader("X-Node-Key", NODE_API_KEY);
+  }
   http.setTimeout(5000); // 5-second HTTP timeout
 
   int httpCode = http.POST(jsonPayload);

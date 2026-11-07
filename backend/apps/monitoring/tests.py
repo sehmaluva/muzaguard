@@ -1,3 +1,216 @@
-from django.test import TestCase
+from datetime import timedelta
 
-# Create your tests here.
+from django.contrib.auth import get_user_model
+from django.contrib.gis.geos import Point
+from django.core.management import call_command
+from django.core.management.base import CommandError
+from django.test import override_settings
+from django.utils import timezone
+from io import StringIO
+from rest_framework import status
+from rest_framework.test import APITestCase
+from rest_framework_simplejwt.tokens import RefreshToken
+
+from apps.alerts.models import Alert, AlertDelivery, AlertRecipient
+from apps.alerts.services import ApprovalError, approve_alert
+from apps.core.models import Profile
+from apps.iks.models import IksReport, Indicator
+from apps.monitoring.models import MonitoringNode
+from apps.sensors.models import SensorReading
+
+
+@override_settings(MUZAGUARD_DEVICE_API_KEY="test-device-key", NODE_READING_STALE_MINUTES=45)
+class MonitoringNodeTests(APITestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username="map_viewer", password="ViewerPassword123!")
+        Profile.objects.update_or_create(user=self.user, defaults={"role": Profile.ROLE_VIEWER})
+        self.coordinator = get_user_model().objects.create_user(
+            username="map_coord", password="CoordPassword123!"
+        )
+        Profile.objects.update_or_create(
+            user=self.coordinator, defaults={"role": Profile.ROLE_RESCUE_COORDINATOR}
+        )
+
+    def _auth(self, user):
+        token = RefreshToken.for_user(user).access_token
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+
+    def _reading(self, device_id, water, minutes_ago, location=None, gps_status="no_fix"):
+        return SensorReading.objects.create(
+            device_id=device_id,
+            location=location,
+            water_level_cm=water,
+            gps_status=gps_status,
+            gps_fix_at=None if location is None else timezone.now() - timedelta(minutes=minutes_ago),
+            recorded_at=timezone.now() - timedelta(minutes=minutes_ago),
+            is_simulated=False,
+        )
+
+    def test_nodes_require_a_dashboard_user(self):
+        response = self.client.get("/api/monitoring/nodes/")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_summary_has_no_marker_without_a_fix_and_marks_last_known(self):
+        MonitoringNode.objects.create(device_id="ESP32-STATION-01", name="River gauge")
+        MonitoringNode.objects.create(device_id="NODE-OLD", name="Old gauge", ward="ward_1")
+        self._reading("ESP32-STATION-01", 33.0, 5)
+        self._reading(
+            "NODE-OLD",
+            20.0,
+            80,
+            location=Point(31.15, -16.35, srid=4326),
+            gps_status=SensorReading.GPS_FIX,
+        )
+        self._reading("NODE-OLD", 21.0, 70)
+        self._auth(self.user)
+        response = self.client.get("/api/monitoring/nodes/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        by_id = {item["device_id"]: item for item in response.data["nodes"]}
+        self.assertIsNone(by_id["ESP32-STATION-01"]["map_point"])
+        self.assertEqual(by_id["ESP32-STATION-01"]["gps"]["status"], "no_fix")
+        self.assertEqual(by_id["ESP32-STATION-01"]["contact"], "reporting")
+        self.assertNotEqual(by_id["ESP32-STATION-01"]["alert_level"], "normal")
+        last = by_id["NODE-OLD"]
+        self.assertEqual(last["contact"], "stale")
+        self.assertTrue(last["gps"]["is_last_known"])
+        self.assertEqual(last["map_point"]["lat"], -16.35)
+        self.assertNotEqual(last["map_point"]["lat"], 0)
+        self.assertIn("stale", response.data["counts"])
+        self.assertIn("reporting", response.data["counts"])
+        self.assertIn("alert", response.data["counts"])
+
+    def test_viewer_cannot_assign_a_ward(self):
+        MonitoringNode.objects.create(device_id="ESP32-STATION-01", name="River gauge")
+        self._auth(self.user)
+        response = self.client.patch(
+            "/api/monitoring/nodes/ESP32-STATION-01/",
+            {"ward": "ward_1"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(MonitoringNode.objects.get(device_id="ESP32-STATION-01").ward, "")
+
+    def test_coordinator_can_set_a_known_ward_and_cannot_invent_one(self):
+        MonitoringNode.objects.create(device_id="ESP32-STATION-01", name="River gauge")
+        self._auth(self.coordinator)
+        bad = self.client.patch(
+            "/api/monitoring/nodes/ESP32-STATION-01/",
+            {"ward": "ward_9"},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        good = self.client.patch(
+            "/api/monitoring/nodes/ESP32-STATION-01/",
+            {"ward": "ward_1", "village": "Chadereka", "is_simulated": True},
+            format="json",
+        )
+        self.assertEqual(good.status_code, status.HTTP_200_OK, good.data)
+        node = MonitoringNode.objects.get(device_id="ESP32-STATION-01")
+        self.assertEqual(node.ward, "ward_1")
+        self.assertFalse(node.is_simulated)
+        self.assertEqual(good.data["association"], "ward")
+
+    def test_approval_messages_only_the_stations_ward(self):
+        MonitoringNode.objects.create(device_id="GAUGE", name="Gauge", ward="ward_1")
+        here = AlertRecipient.objects.create(
+            name="Here",
+            phone_number="+263771010101",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            ward="ward_1",
+        )
+        elsewhere = AlertRecipient.objects.create(
+            name="Elsewhere",
+            phone_number="+263771020202",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            ward="other",
+        )
+        alert = Alert.objects.create(
+            device_id="GAUGE",
+            risk_level=Alert.RISK_HIGH,
+            forecast_status=Alert.FORECAST_RATE,
+            explanation="Rising.",
+            message_sent="English.",
+            message_english="English.",
+            message_shona="Shona.",
+            status=Alert.STATUS_PENDING,
+        )
+        approved = approve_alert(alert.pk, self.coordinator, "Gauge confirmed.")
+        phones = {row.recipient_phone for row in AlertDelivery.objects.filter(alert=approved)}
+        self.assertIn(here.phone_number, phones)
+        self.assertNotIn(elsewhere.phone_number, phones)
+
+    def test_unassigned_station_does_not_send(self):
+        MonitoringNode.objects.create(device_id="GAUGE", name="Gauge", ward="")
+        AlertRecipient.objects.create(
+            name="Here",
+            phone_number="+263771030303",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            ward="ward_1",
+        )
+        alert = Alert.objects.create(
+            device_id="GAUGE",
+            risk_level=Alert.RISK_HIGH,
+            forecast_status=Alert.FORECAST_RATE,
+            explanation="Rising.",
+            message_sent="English.",
+            message_english="English.",
+            message_shona="Shona.",
+            status=Alert.STATUS_PENDING,
+        )
+        with self.assertRaises(ApprovalError):
+            approve_alert(alert.pk, self.coordinator, "Gauge confirmed.")
+        alert.refresh_from_db()
+        self.assertEqual(alert.status, Alert.STATUS_PENDING)
+        self.assertEqual(AlertDelivery.objects.count(), 0)
+
+    def test_other_ward_reports_do_not_raise_this_station(self):
+        indicator = Indicator.objects.get(code="river_muddy")
+        now = timezone.now()
+        MonitoringNode.objects.create(device_id="GAUGE", name="Gauge", ward="ward_1")
+        for offset in (20, 0):
+            SensorReading.objects.create(
+                device_id="GAUGE",
+                water_level_cm=10.0 + offset / 20.0,
+                recorded_at=now - timedelta(minutes=20 - offset),
+                gps_status=SensorReading.GPS_NO_FIX,
+            )
+        for index in range(2):
+            IksReport.objects.create(
+                indicator=indicator,
+                source=IksReport.SOURCE_USSD,
+                location=Point(31.05, -16.40, srid=4326),
+                reported_at=now,
+                confidence=5,
+                ward="other",
+            )
+        from apps.forecasting.decision import assess_flood_risk
+
+        assessment = assess_flood_risk("GAUGE")
+        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(assessment.risk_level, assessment.sensor_risk_level)
+
+    def test_simulated_seed_is_explicit_and_does_not_queue_sms(self):
+        with self.assertRaises(CommandError):
+            call_command("seed_demo_nodes", stdout=StringIO())
+        call_command("seed_demo_nodes", "--confirm-simulated", stdout=StringIO())
+        node = MonitoringNode.objects.get(device_id="SIMULATED-DEMO-01")
+        self.assertTrue(node.is_simulated)
+        self.assertEqual(node.ward, "")
+        end = timezone.now()
+        for minutes_ago, water in ((10, 10.0), (0, 40.0)):
+            response = self.client.post(
+                "/api/sensors/readings/",
+                {
+                    "device_id": "SIMULATED-DEMO-01",
+                    "location": {"lat": -16.35, "lng": 31.15},
+                    "water_level_cm": water,
+                    "data_quality_flags": {"gps_fix": True, "gps_fix_age_ms": 1000},
+                    "recorded_at": (end - timedelta(minutes=minutes_ago)).isoformat(),
+                },
+                format="json",
+                HTTP_X_DEVICE_API_KEY="test-device-key",
+                HTTP_X_NODE_KEY="simulated-demo-only",
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+            self.assertTrue(response.data["is_simulated"])
+        self.assertEqual(Alert.objects.filter(device_id="SIMULATED-DEMO-01").count(), 0)

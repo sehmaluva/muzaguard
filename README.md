@@ -1,4 +1,4 @@
-# Muzaguard
+# MuzaGuard
 
 Flood early warning for Chadereka Ward 1, Muzarabani, Zimbabwe. A river-level node, community reports, and a coordinator-approved warning in Shona and English.
 

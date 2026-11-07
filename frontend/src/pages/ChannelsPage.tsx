@@ -23,7 +23,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
   // WhatsApp Tester State
   const [waModeTab, setWaModeTab] = useState<"outbound" | "inbound">("outbound");
   const [waOutPhone, setWaOutPhone] = useState("+263771234567");
-  const [waOutMsg, setWaOutMsg] = useState("🚨 Muzaguard Early Warning Test: River level test broadcast. System operational.");
+  const [waOutMsg, setWaOutMsg] = useState("🚨 MuzaGuard Early Warning Test: River level test broadcast. System operational.");
   const [waOutLoading, setWaOutLoading] = useState(false);
   const [waOutResponse, setWaOutResponse] = useState<string | null>(null);
   const [waOutSuccess, setWaOutSuccess] = useState<boolean | null>(null);

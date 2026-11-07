@@ -5,7 +5,7 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .models import Alert, AlertDelivery, AlertRecipient
-from .services import _message_id, get_sms_client, get_whatsapp_client, recipients_for_broadcast
+from .services import _message_id, get_sms_client, get_whatsapp_client, recipients_for_station
 
 logger = logging.getLogger(__name__)
 
@@ -20,6 +20,22 @@ def execute_alert_broadcast_task(
     """Asynchronous Celery task to execute multi-channel warning dispatches in the background."""
     logger.info("Starting background broadcast task for Alert #%s", alert_id)
     alert = get_object_or_404(Alert, pk=alert_id)
+    if broadcast:
+        recipients, block = recipients_for_station(alert.device_id)
+    else:
+        recipients, block = recipients_for_station(alert.device_id, role=AlertRecipient.ROLE_PRIMARY)
+    if block:
+        logger.info(
+            "Broadcast for alert %s was not sent because the station has no ward or is simulated.",
+            alert_id,
+        )
+        return {
+            "alert_id": alert.id,
+            "succeeded_count": 0,
+            "failed_count": 0,
+            "total_recipients": 0,
+        }
+    recipients = list(recipients.order_by("role", "name"))
 
     if user_id and not alert.approved_by_id:
         User = get_user_model()
@@ -33,11 +49,6 @@ def execute_alert_broadcast_task(
 
     sms_client = get_sms_client()
     wa_client = None
-
-    if broadcast:
-        recipients = list(recipients_for_broadcast().order_by("role", "name"))
-    else:
-        recipients = list(recipients_for_broadcast(role=AlertRecipient.ROLE_PRIMARY).order_by("role", "name"))
 
     succeeded_count = 0
     failed_count = 0

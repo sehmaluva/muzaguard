@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-# Muzaguard- Containerized Application Stack
+# MuzaGuard- Containerized Application Stack
 # PostGIS + Redis + Django Backend + Celery Worker + React Frontend + Nginx
 # ─────────────────────────────────────────────────────────────
 

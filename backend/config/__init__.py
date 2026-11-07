@@ -1,4 +1,4 @@
-"""Muzaguard backend- Django project package (``config``)."""
+"""MuzaGuard backend- Django project package (``config``)."""
 from .celery import app as celery_app
 
 __all__ = ("celery_app",)

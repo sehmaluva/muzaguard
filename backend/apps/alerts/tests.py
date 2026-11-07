@@ -10,6 +10,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.core.models import Profile
 from apps.forecasting.decision import FloodAssessment
+from apps.monitoring.models import MonitoringNode
 
 from .africastalking_client import MockAfricasTalkingClient
 from .models import Alert, AlertRecipient
@@ -33,6 +34,13 @@ class AlertsTests(APITestCase):
         token = RefreshToken.for_user(user).access_token
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
+    def _link(self, device_id, ward="ward_1"):
+        MonitoringNode.objects.update_or_create(
+            device_id=device_id,
+            defaults={"name": device_id, "ward": ward, "is_simulated": False},
+        )
+        AlertRecipient.objects.filter(ward="").update(ward=ward)
+
     def _assessment(self, risk="high", assessment_status="ml_prediction"):
         return FloodAssessment(assessment_status, risk, 0.91, "Rapid water-level rise detected.", [1, 2, 3])
 
@@ -40,6 +48,7 @@ class AlertsTests(APITestCase):
     @patch("apps.alerts.services.assess_flood_risk")
     def test_high_risk_queues_warning_until_a_person_approves(self, assess, client_class):
         assess.return_value = self._assessment()
+        self._link("SIM-001")
         alerts = trigger_alert_for_device("SIM-001")
         self.assertEqual(len(alerts), 1)
         self.assertEqual(alerts[0].status, Alert.STATUS_PENDING)
@@ -59,10 +68,18 @@ class AlertsTests(APITestCase):
 
     @patch("apps.alerts.services.assess_flood_risk")
     def test_non_high_and_unknown_create_no_alert(self, assess):
-        for risk, assessment_status in (("low", "ml_prediction"), ("moderate", "fallback"), (None, "unknown")):
+        # Low and unknown do not queue. Moderate does: the rate rule's moderate
+        # band is a real warning and waits for a coordinator. The station must
+        # be linked to a ward or the queue refuses to pick recipients.
+        self._link("SIM-001")
+        for risk, assessment_status in (("low", "ml_prediction"), (None, "unknown")):
             assess.return_value = self._assessment(risk, assessment_status)
             self.assertEqual(trigger_alert_for_device("SIM-001"), [])
-        self.assertEqual(Alert.objects.count(), 0)
+        assess.return_value = self._assessment("moderate", "rate_of_rise")
+        queued = trigger_alert_for_device("SIM-001")
+        self.assertEqual(len(queued), 1)
+        self.assertEqual(queued[0].status, Alert.STATUS_PENDING)
+        self.assertEqual(queued[0].risk_level, Alert.RISK_MODERATE)
 
     @patch("apps.alerts.services.AfricasTalkingClient")
     @patch("apps.alerts.services.assess_flood_risk")
@@ -72,7 +89,13 @@ class AlertsTests(APITestCase):
         assess.return_value = self._assessment()
         client = client_class.return_value
         client.send_sms.side_effect = [RuntimeError("network"), {"sandbox_message_id": "AT-OK"}]
-        AlertRecipient.objects.create(name="Primary 2", phone_number="+263773333333", role=AlertRecipient.ROLE_PRIMARY)
+        AlertRecipient.objects.create(
+            name="Primary 2",
+            phone_number="+263773333333",
+            role=AlertRecipient.ROLE_PRIMARY,
+            ward="ward_1",
+        )
+        self._link("SIM-001")
         alerts = trigger_alert_for_device("SIM-001")
         self.assertEqual({alert.status for alert in alerts}, {Alert.STATUS_PENDING})
         results = [approve_alert(alert.pk, self.rescue, "Confirmed on the gauge.") for alert in alerts]
@@ -93,11 +116,12 @@ class AlertsTests(APITestCase):
     @patch("apps.alerts.services.assess_flood_risk")
     def test_high_risk_without_primary_recipient_is_reported(self, assess):
         assess.return_value = self._assessment()
-        AlertRecipient.objects.filter(role=AlertRecipient.ROLE_PRIMARY).delete()
+        self._link("SIM-001")
+        AlertRecipient.objects.all().delete()
         self._auth(self.rescue)
         response = self.client.post("/api/alerts/trigger/SIM-001/", format="json")
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
-        self.assertIn("no active primary", response.data["detail"].lower())
+        self.assertIn("ward", response.data["detail"].lower())
 
     def test_list_and_detail_require_viewer_or_above(self):
         alert = Alert.objects.create(device_id="SIM-001", risk_level="high", forecast_status="fallback", confidence=0.4, explanation="reason", message_sent="message", recipient_phone=self.primary.phone_number, status=Alert.STATUS_SENT, sandbox_message_id="AT-1", sent_at=timezone.now())
@@ -125,6 +149,8 @@ class AlertsTests(APITestCase):
     @override_settings(ALERTS_ESCALATION_MINUTES=15)
     @patch("apps.alerts.services.AfricasTalkingClient")
     def test_escalation_only_processes_old_unacknowledged_alerts(self, client_class):
+        self._link("OLD")
+        self._link("RECENT")
         old = Alert.objects.create(device_id="OLD", risk_level="high", forecast_status="fallback", confidence=0.4, explanation="old reason", message_sent="old message", recipient_phone=self.primary.phone_number, status=Alert.STATUS_SENT, sent_at=timezone.now() - timedelta(minutes=20))
         recent = Alert.objects.create(device_id="RECENT", risk_level="high", forecast_status="fallback", confidence=0.4, explanation="recent reason", message_sent="recent message", recipient_phone=self.primary.phone_number, status=Alert.STATUS_SENT, sent_at=timezone.now() - timedelta(minutes=5))
         client_class.return_value.send_sms.return_value = {"sandbox_message_id": "AT-ESC"}
@@ -213,6 +239,7 @@ class AlertsTests(APITestCase):
         from .services import approve_alert
 
         # Seed two community recipients in database: one Shona, one WhatsApp
+        self._link("NODE-TEST")
         community_sms = AlertRecipient.objects.create(
             name="Shona Resident",
             phone_number="+263771000111",
@@ -220,6 +247,7 @@ class AlertsTests(APITestCase):
             preferred_language=AlertRecipient.LANG_SHONA,
             preferred_channel=AlertRecipient.CHANNEL_SMS,
             is_active=True,
+            ward="ward_1",
         )
         community_wa = AlertRecipient.objects.create(
             name="WhatsApp Resident",
@@ -228,6 +256,7 @@ class AlertsTests(APITestCase):
             preferred_language=AlertRecipient.LANG_ENGLISH,
             preferred_channel=AlertRecipient.CHANNEL_WHATSAPP,
             is_active=True,
+            ward="ward_1",
         )
 
         # Trigger queued alert for primary coordinator

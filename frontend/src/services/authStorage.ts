@@ -104,6 +104,7 @@ export function clearStoredSession(): void {
 const VALID_SCREENS: readonly NavScreen[] = [
   "situation",
   "hydrology",
+  "nodes",
   "forecast",
   "iks",
   "alerts",

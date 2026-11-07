@@ -1,0 +1,402 @@
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import { MapPin, Radio, Search, TriangleAlert } from "lucide-react";
+import { NodeMap } from "../components/NodeMap";
+import { HydroChart } from "../components/charts/HydroChart";
+import { api } from "../services/api";
+import { MonitoringNodeSummary, MonitoringOverview, Reading } from "../types";
+
+const WARDS = [
+  { value: "", label: "Not set — do not guess" },
+  { value: "ward_1", label: "Ward 1 Chadereka" },
+  { value: "other", label: "Other" },
+];
+
+interface NodesPageProps {
+  token: string;
+  deviceId: string;
+  onDeviceChange: (id: string) => void;
+  refreshToken: string;
+  canEdit: boolean;
+}
+
+function formatWhen(iso: string | null | undefined) {
+  if (!iso) return "No timestamp";
+  return new Date(iso).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function levelLabel(level: MonitoringNodeSummary["alert_level"]) {
+  if (level === "high") return "High";
+  if (level === "moderate") return "Moderate";
+  if (level === "normal") return "Normal";
+  return "Unknown";
+}
+
+function contactLabel(contact: string) {
+  if (contact === "reporting") return "Reporting";
+  if (contact === "stale") return "Stale";
+  if (contact === "silent") return "No contact";
+  return contact;
+}
+
+export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEdit }: NodesPageProps) {
+  const [overview, setOverview] = useState<MonitoringOverview | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const [offline, setOffline] = useState(() => (typeof navigator !== "undefined" ? !navigator.onLine : false));
+  const [tilesFailed, setTilesFailed] = useState(false);
+  const [query, setQuery] = useState("");
+  const [selectedId, setSelectedId] = useState(deviceId);
+  const [history, setHistory] = useState<Reading[]>([]);
+  const [historyError, setHistoryError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [ward, setWard] = useState("");
+  const [village, setVillage] = useState("");
+  const [name, setName] = useState("");
+  const [saveError, setSaveError] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    const on = () => setOffline(false);
+    const off = () => setOffline(true);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => {
+      window.removeEventListener("online", on);
+      window.removeEventListener("offline", off);
+    };
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    api
+      .monitoringNodes(token)
+      .then((body) => {
+        if (cancelled) return;
+        setOverview(body);
+        setError("");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        setError(err instanceof Error ? err.message : "The node list could not be loaded.");
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, refreshToken]);
+
+  const nodes = useMemo(() => overview?.nodes ?? [], [overview]);
+  const filtered = useMemo(() => {
+    const needle = query.trim().toLowerCase();
+    if (!needle) return nodes;
+    return nodes.filter((node) =>
+      [node.name, node.device_id, node.ward_label, node.village].join(" ").toLowerCase().includes(needle)
+    );
+  }, [nodes, query]);
+
+  useEffect(() => {
+    if (!nodes.length) return;
+    if (selectedId && nodes.some((node) => node.device_id === selectedId)) return;
+    const preferred = nodes.find((node) => node.device_id === deviceId) ?? nodes[0];
+    setSelectedId(preferred.device_id);
+  }, [nodes, selectedId, deviceId]);
+
+  const selected = nodes.find((node) => node.device_id === selectedId) ?? null;
+  const selectedWard = selected?.ward ?? "";
+  const selectedVillage = selected?.village ?? "";
+  const selectedName = selected?.name ?? "";
+
+  useEffect(() => {
+    if (!selectedId) return;
+    setWard(selectedWard);
+    setVillage(selectedVillage);
+    setName(selectedName);
+    setSaveError("");
+  }, [selectedId, selectedWard, selectedVillage, selectedName]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setHistory([]);
+      return;
+    }
+    let cancelled = false;
+    setHistoryLoading(true);
+    setHistoryError("");
+    api
+      .readingsHistory(token, selectedId, 240)
+      .then((page) => {
+        if (!cancelled) setHistory([...(page.results || [])].reverse());
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) {
+          setHistory([]);
+          setHistoryError(err instanceof Error ? err.message : "This station's history could not be loaded.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setHistoryLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [token, selectedId, selected?.last_reading_at]);
+
+  const choose = (id: string) => {
+    setSelectedId(id);
+    onDeviceChange(id);
+  };
+
+  const saveAssociation = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selected || !canEdit) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const updated = await api.updateMonitoringNode(token, selected.device_id, {
+        name,
+        ward,
+        village,
+      });
+      setOverview((current) =>
+        current
+          ? { ...current, nodes: current.nodes.map((node) => (node.device_id === updated.device_id ? updated : node)) }
+          : current
+      );
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "The ward could not be saved.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const counts = overview?.counts;
+
+  return (
+    <div className="eoc-page nodes-page">
+      <header className="eoc-page-header">
+        <div>
+          <span className="eoc-eyebrow">STATIONS · GPS</span>
+          <h1 className="eoc-page-title">Monitoring Nodes</h1>
+          <p className="nodes-lead">
+            Each marker is a GPS fix from that station. A station with no fix stays in the list and is not given a position.
+          </p>
+        </div>
+      </header>
+
+      {offline ? (
+        <div className="eoc-banner banner-warning" role="status">
+          <TriangleAlert size={18} />
+          <span>This browser is offline. New map tiles and node updates cannot load until the connection returns.</span>
+        </div>
+      ) : null}
+      {tilesFailed ? (
+        <div className="eoc-banner banner-warning" role="status">
+          <TriangleAlert size={18} />
+          <span>Map tiles failed to load. Pan and zoom still work, and every station remains in the list.</span>
+        </div>
+      ) : null}
+      {error ? (
+        <div className="eoc-banner banner-warning" role="alert">
+          <TriangleAlert size={18} />
+          <span>{error}</span>
+        </div>
+      ) : null}
+
+      <div className="node-counts" aria-label="Station counts">
+        <span><strong>{counts?.reporting ?? 0}</strong> Reporting</span>
+        <span><strong>{counts?.stale ?? 0}</strong> Stale</span>
+        <span><strong>{counts?.alert ?? 0}</strong> Alert</span>
+        <span><strong>{counts?.silent ?? 0}</strong> No contact</span>
+        <span><strong>{counts?.simulated ?? 0}</strong> Simulated</span>
+      </div>
+      <p className="nodes-count-note">
+        Alert can overlap stale. A missing or insufficient rate is unknown, not normal.
+        {overview ? ` A reading older than ${overview.stale_after_minutes} minutes is stale.` : ""}
+      </p>
+
+      <div className="nodes-layout">
+        <section className="nodes-list-card" aria-label="Stations">
+          <label className="nodes-search">
+            <Search size={16} aria-hidden="true" />
+            <input
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search name, id, or ward"
+              aria-label="Search stations"
+            />
+          </label>
+          {loading && !overview ? <p className="nodes-empty">Loading monitoring nodes…</p> : null}
+          {!loading && !error && nodes.length === 0 ? (
+            <p className="nodes-empty">
+              No monitoring nodes yet. The physical station appears here after it posts a reading. This page does not invent a position.
+            </p>
+          ) : null}
+          {!loading && nodes.length > 0 && filtered.length === 0 ? (
+            <p className="nodes-empty">No station matches that search.</p>
+          ) : null}
+          <ul className="nodes-list">
+            {filtered.map((node) => {
+              const selectedRow = node.device_id === selectedId;
+              return (
+                <li key={node.device_id}>
+                  <button
+                    type="button"
+                    className={`node-row ${selectedRow ? "is-selected" : ""}`}
+                    onClick={() => choose(node.device_id)}
+                    aria-current={selectedRow ? "true" : undefined}
+                  >
+                    <span className="node-row-title">
+                      <MapPin size={15} aria-hidden="true" />
+                      {node.name}
+                      {node.is_simulated ? <em className="sim-flag">Simulated</em> : null}
+                    </span>
+                    <span className="node-row-id">{node.device_id}</span>
+                    <span className="node-row-badges">
+                      <em className={`node-pill tone-${node.contact}`}>{contactLabel(node.contact)}</em>
+                      <em className={`node-pill tone-${node.alert_state === "alert" ? node.alert_level : "unknown"}`}>
+                        {levelLabel(node.alert_level)}
+                      </em>
+                      <em className="node-pill">{node.gps.label}</em>
+                    </span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+
+        <section className="nodes-map-card" aria-label="Station map">
+          <NodeMap
+            nodes={filtered}
+            selectedId={selectedId}
+            onSelect={choose}
+            onTileError={() => setTilesFailed(true)}
+            onTileLoad={() => setTilesFailed(false)}
+          />
+          <p className="nodes-attribution">
+            Map tiles © OpenStreetMap contributors. The opening view of Zimbabwe is only the camera.
+            It is not a station. Tiles are from the OpenStreetMap standard layer. Their use policy asks for this attribution and for light traffic.
+          </p>
+          {nodes.length > 0 && nodes.every((node) => !node.map_point) ? (
+            <p className="nodes-empty">No station has a GPS fix, so the map has no marker.</p>
+          ) : null}
+        </section>
+
+        <section className="nodes-detail-card" aria-live="polite">
+          {!selected ? (
+            <p className="nodes-empty">Select a station to see its latest reading.</p>
+          ) : (
+            <>
+              <header className="nodes-detail-head">
+                <div>
+                  <h2>{selected.name}</h2>
+                  <p>{selected.device_id}</p>
+                </div>
+                {selected.is_simulated ? <strong className="sim-banner">Simulated — not a field node</strong> : null}
+              </header>
+              <dl className="nodes-facts">
+                <div>
+                  <dt>Water level</dt>
+                  <dd>{selected.water_level_cm == null ? "No water reading" : `${selected.water_level_cm.toFixed(1)} cm`}</dd>
+                </div>
+                <div>
+                  <dt>Rate of rise</dt>
+                  <dd>
+                    {selected.rate_cm_per_min == null
+                      ? "Not calculated"
+                      : `${selected.rate_cm_per_min.toFixed(3)} cm/min`}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Alert level</dt>
+                  <dd>
+                    <span className={`node-pill tone-${selected.alert_state === "alert" ? selected.alert_level : "unknown"}`}>
+                      <Radio size={13} aria-hidden="true" /> {levelLabel(selected.alert_level)}
+                    </span>
+                  </dd>
+                </div>
+                <div>
+                  <dt>Contact</dt>
+                  <dd>
+                    {contactLabel(selected.contact)}
+                    {selected.reading_age_minutes != null ? ` · ${selected.reading_age_minutes} min ago` : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>GPS</dt>
+                  <dd>
+                    {selected.gps.label}
+                    {selected.gps.lat != null && selected.gps.lng != null
+                      ? ` · ${selected.gps.lat.toFixed(5)}, ${selected.gps.lng.toFixed(5)}`
+                      : ""}
+                    {selected.gps.is_last_known ? " · last known, not a live fix" : ""}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Fix time</dt>
+                  <dd>{selected.gps.fix_at ? formatWhen(selected.gps.fix_at) : "No fix time"}</dd>
+                </div>
+                <div>
+                  <dt>Last reading</dt>
+                  <dd>{formatWhen(selected.last_reading_at)}</dd>
+                </div>
+                <div>
+                  <dt>Satellites</dt>
+                  <dd>{selected.gps.satellites == null ? "Not reported" : selected.gps.satellites}</dd>
+                </div>
+              </dl>
+              <p className="nodes-note">{selected.association_note}</p>
+              <p className="nodes-note">{selected.decision_explanation}</p>
+              {selected.corroboration_reason ? <p className="nodes-note">{selected.corroboration_reason}</p> : null}
+              <p className="nodes-note">{selected.hardware_note}</p>
+              <p className="nodes-thresholds">
+                Rate rule: normal below 0.2 cm/min, moderate from 0.2 and below 0.5, high at 0.5 and above.
+                Two classified reports at confidence 3 or more in 12 hours can raise a rising level by one step, and high stays high.
+              </p>
+              {canEdit && !selected.is_simulated ? (
+                <form className="nodes-ward-form" onSubmit={saveAssociation}>
+                  <h3>Ward link</h3>
+                  <label>
+                    Name
+                    <input value={name} onChange={(event) => setName(event.target.value)} maxLength={150} />
+                  </label>
+                  <label>
+                    Ward
+                    <select value={ward} onChange={(event) => setWard(event.target.value)}>
+                      {WARDS.map((option) => (
+                        <option key={option.value || "unset"} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label>
+                    Village
+                    <input value={village} onChange={(event) => setVillage(event.target.value)} maxLength={100} />
+                  </label>
+                  <button type="submit" className="btn btn-primary" disabled={saving}>
+                    {saving ? "Saving…" : "Save ward"}
+                  </button>
+                  {saveError ? <p role="alert">{saveError}</p> : null}
+                </form>
+              ) : null}
+              <h3 className="nodes-history-title">Water level for this station</h3>
+              {historyLoading ? <p className="nodes-empty">Loading this station's history…</p> : null}
+              {historyError ? <p className="nodes-empty" role="alert">{historyError}</p> : null}
+              {!historyLoading && !historyError ? <HydroChart readings={history} /> : null}
+            </>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}

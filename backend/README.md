@@ -1,4 +1,4 @@
-# Muzaguard backend
+# MuzaGuard backend
 
 Django 5.2 and Django REST Framework. The flood decision, community reports, registration, and outbound warnings all live here. There is no trained model in this service.
 

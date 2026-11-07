@@ -117,16 +117,22 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="station-meta-pill">
               <MapPin size={13} style={{ color: "#38bdf8" }} />
               <span>
-                {latestReading?.location
-                  ? `GPS: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
-                  : "GPS: Searching for lock"}
+                {latestReading?.gps_status === "fix" && latestReading.location
+                  ? `GPS fix: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
+                  : latestReading?.gps_status === "stale" && latestReading.location
+                    ? `Last known GPS: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
+                    : latestReading?.gps_status === "unspecified" && latestReading.location
+                      ? `Stored location: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
+                      : "GPS: no fix on the latest reading"}
               </span>
-              <span className={`badge badge-sm ${latestReading?.data_quality_flags?.gps_fix !== false ? "badge-risk-low" : "badge-risk-moderate"}`}>
-                {latestReading?.data_quality_flags?.satellites != null
-                  ? `${latestReading.data_quality_flags.satellites} Sats`
-                  : latestReading?.location
-                    ? "Fix OK"
-                    : "Acquiring"}
+              <span className={`badge badge-sm ${latestReading?.gps_status === "fix" ? "badge-risk-low" : "badge-risk-moderate"}`}>
+                {latestReading?.gps_status === "fix"
+                  ? "Live fix"
+                  : latestReading?.gps_status === "stale"
+                    ? "Stale fix"
+                    : latestReading?.gps_status === "unspecified"
+                      ? "Validity unknown"
+                      : "No fix"}
               </span>
             </span>
             <span className="station-meta-pill">

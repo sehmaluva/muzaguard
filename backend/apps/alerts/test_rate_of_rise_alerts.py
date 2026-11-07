@@ -13,6 +13,7 @@ from rest_framework_simplejwt.tokens import RefreshToken
 
 from apps.core.models import Profile
 from apps.forecasting.models import RiskAssessment
+from apps.monitoring.models import MonitoringNode
 from apps.iks.models import IksReport, Indicator
 from apps.sensors.models import SensorReading
 
@@ -42,6 +43,7 @@ class PendingAlertAndLatencyTests(APITestCase):
             name="Primary",
             phone_number="+263771111111",
             role=AlertRecipient.ROLE_PRIMARY,
+            ward="ward_1",
         )
 
     def _post(self, device_id, recorded_at, water):
@@ -102,6 +104,7 @@ class PendingAlertAndLatencyTests(APITestCase):
         # later flat pair can record a normal level and close the event.
         start = timezone.now() - timedelta(minutes=180)
         self._high_pair("NODE-C", start)
+        MonitoringNode.objects.filter(device_id="NODE-C").update(ward="ward_1")
         with patch("apps.alerts.services.AfricasTalkingClient", return_value=MockAfricasTalkingClient()):
             approve_alert(Alert.objects.get(device_id="NODE-C").pk, self.rescue, "Gauge confirmed.")
         # Keep every sample at or before the server clock. The gaps are unchanged:
@@ -125,6 +128,7 @@ class PendingAlertAndLatencyTests(APITestCase):
 
     def test_flat_readings_and_reports_do_not_queue_an_alert(self):
         indicator = Indicator.objects.get(code="river_muddy")
+        MonitoringNode.objects.create(device_id="NODE-FLAT", name="NODE-FLAT", ward="ward_1")
         now = timezone.now()
         for confidence in (4, 5):
             IksReport.objects.create(
@@ -133,6 +137,7 @@ class PendingAlertAndLatencyTests(APITestCase):
                 location=Point(31.05, -16.40, srid=4326),
                 reported_at=now,
                 confidence=confidence,
+                ward="ward_1",
             )
         end = timezone.now()
         self._post("NODE-FLAT", end - timedelta(minutes=15), 12.0)
@@ -180,6 +185,7 @@ class PendingAlertAndLatencyTests(APITestCase):
         self.assertEqual(alert.assessment_created_at, assessment.created_at)
         self.assertEqual(alert.assessment_id, assessment.pk)
 
+        MonitoringNode.objects.filter(device_id="NODE-TIME").update(ward="ward_1")
         with patch("apps.alerts.services.AfricasTalkingClient", return_value=MockAfricasTalkingClient()):
             approved = approve_alert(alert.pk, self.rescue, "Community and gauge agree.")
 

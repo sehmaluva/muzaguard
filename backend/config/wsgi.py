@@ -1,5 +1,5 @@
 """
-WSGI config for the Muzaguard backend.
+WSGI config for the MuzaGuard backend.
 
 Exposes the WSGI callable as a module-level variable named ``application``.
 """

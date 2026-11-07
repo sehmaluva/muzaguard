@@ -9,6 +9,7 @@ and a level that is already high stays high.
 from dataclasses import asdict, dataclass
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
 from apps.iks.services import corroboration
@@ -143,6 +144,47 @@ def _compose(rate_explanation: str, corroboration_reason: str) -> str:
     return " ".join(parts)
 
 
+def corroboration_summary_for_device(device_id: str, now=None) -> dict:
+    """Reports for this station's ward only.
+
+    A station with no ward does not borrow another ward's reports, and it does
+    not treat every report in the database as local. The IKS inbox still lists
+    every report; this summary is the one the alert decision uses.
+    """
+
+    from apps.monitoring.models import MonitoringNode
+
+    moment = now or timezone.now()
+    node = MonitoringNode.objects.filter(device_id=device_id).only("ward").first()
+    ward = (node.ward or "").strip() if node is not None else ""
+    if not ward:
+        hours = float(getattr(settings, "IKS_CORROBORATION_HOURS", 12))
+        min_reports = int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2))
+        min_confidence = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
+        return {
+            "priority": "none",
+            "report_count": 0,
+            "qualifying_report_count": 0,
+            "strong_report_count": 0,
+            "window_hours": hours,
+            "min_reports": min_reports,
+            "min_confidence": min_confidence,
+            "reason": (
+                "This station is not linked to a ward, so community reports were not used "
+                "to raise the level. A coordinator can set the ward. MuzaGuard does not guess one."
+            ),
+            "indicators": [],
+            "report_ids": [],
+            "qualifying_report_ids": [],
+            "association": "unassigned",
+            "ward": "",
+        }
+    summary = corroboration(moment, ward=ward)
+    summary["association"] = "ward"
+    summary["ward"] = ward
+    return summary
+
+
 def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
     """Assess one station from the rate-of-rise rule and current IKS reports.
 
@@ -152,7 +194,7 @@ def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
     """
 
     moment = now or timezone.now()
-    summary = corroboration(moment)
+    summary = corroboration_summary_for_device(device_id, moment)
     window = rate_window_minutes()
     latest = (
         SensorReading.objects.filter(device_id=device_id, water_level_cm__isnull=False)

@@ -36,7 +36,8 @@ def record_reading_assessment(reading) -> RiskAssessment:
 
     assessment = assess_flood_risk(reading.device_id)
     record = persist_assessment(reading.device_id, assessment, reading)
-    from apps.alerts.services import queue_pending_alert_for_assessment
+    from apps.alerts.services import queue_pending_alert_for_assessment, station_is_simulated
 
-    queue_pending_alert_for_assessment(record, require_recipients=False)
+    if not station_is_simulated(reading.device_id):
+        queue_pending_alert_for_assessment(record, require_recipients=False)
     return record

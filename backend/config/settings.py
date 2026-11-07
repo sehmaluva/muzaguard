@@ -1,5 +1,5 @@
 """
-Django settings for the Muzaguard backend.
+Django settings for the MuzaGuard backend.
 
 Configuration is intentionally lean: it wires up GeoDjango (PostGIS), Django
 REST Framework, JWT dashboard authentication (``core``), and CORS, and
@@ -349,6 +349,12 @@ FORECASTING_RATE_MODERATE_CM_PER_MIN = float(
 FORECASTING_RATE_HIGH_CM_PER_MIN = float(
     os.environ.get("FORECASTING_RATE_HIGH_CM_PER_MIN", "0.5")
 )
+# Map contact state only. A node is stale when its newest reading is older
+# than this. It does not change the 60-minute rate-of-rise rule, and a stale
+# or unknown rate is not reported as normal. Default is three 15-minute posts.
+NODE_READING_STALE_MINUTES = float(os.environ.get("NODE_READING_STALE_MINUTES", "45"))
+# A fix older than this is kept and shown as last-known, not as a live fix.
+GPS_FIX_MAX_AGE_SECONDS = float(os.environ.get("GPS_FIX_MAX_AGE_SECONDS", "180"))
 
 # Phone numbers at rest. Do not commit real values.
 # PHONE_ENCRYPTION_KEY may be a Fernet key or any long secret (a Fernet key is

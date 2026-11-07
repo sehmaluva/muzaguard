@@ -2,8 +2,27 @@ from django.contrib.gis.db import models
 
 
 class SensorReading(models.Model):
+    GPS_FIX = "fix"
+    GPS_STALE = "stale"
+    GPS_NO_FIX = "no_fix"
+    GPS_UNSPECIFIED = "unspecified"
+    GPS_STATUS_CHOICES = (
+        (GPS_FIX, "Live fix"),
+        (GPS_STALE, "Last known fix"),
+        (GPS_NO_FIX, "No fix"),
+        (GPS_UNSPECIFIED, "Stored before GPS validity was recorded"),
+    )
+
     device_id = models.CharField(max_length=100, db_index=True)
-    location = models.PointField(srid=4326)
+    # Null when the node has no fix. A missing fix is not stored as (0, 0).
+    location = models.PointField(srid=4326, null=True, blank=True)
+    gps_status = models.CharField(
+        max_length=16,
+        choices=GPS_STATUS_CHOICES,
+        default=GPS_UNSPECIFIED,
+    )
+    gps_fix_at = models.DateTimeField(null=True, blank=True)
+    gps_satellite_count = models.PositiveSmallIntegerField(null=True, blank=True)
     water_level_cm = models.FloatField(null=True, blank=True)
     rainfall_mm = models.FloatField(null=True, blank=True)
     temperature_c = models.FloatField(null=True, blank=True)
