@@ -55,6 +55,7 @@ class IksReportSerializer(serializers.ModelSerializer):
             "indicator_code",
             "classification",
             "source",
+            "ward",
             "location",
             "reported_at",
             "confidence",
@@ -78,6 +79,7 @@ class IksReportSerializer(serializers.ModelSerializer):
             "matched_indicators",
             "classification",
             "source",
+            "ward",
             "recorded_by",
             "read_at",
             "read_by",
@@ -101,6 +103,14 @@ class IksReportSerializer(serializers.ModelSerializer):
 
     def get_classification(self, obj):
         return "classified" if obj.indicator_id else "unclassified"
+
+    def validate_ward(self, value):
+        from apps.alerts.registration import WARD_CHOICES
+
+        cleaned = (value or "").strip()
+        if cleaned and cleaned not in dict(WARD_CHOICES):
+            raise serializers.ValidationError("Choose a known ward or leave it unset.")
+        return cleaned
 
     def validate_confidence(self, value):
         if not 1 <= value <= 5:

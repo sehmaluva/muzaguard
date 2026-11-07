@@ -5,8 +5,8 @@ import {
   BookOpen,
   Cpu,
   LogOut,
+  MapPin,
   Radio,
-  Shield,
   Users,
   Waves,
   X,
@@ -46,11 +46,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className={`eoc-sidebar ${open ? "is-open" : ""}`} id="app-sidebar">
       <div className="eoc-brand">
-        <div className="eoc-logo-mark">
-          <Shield size={22} className="logo-shield" />
-        </div>
+        <img src="/favicon.svg" alt="" width={38} height={38} className="brand-mark" />
         <div className="eoc-brand-text">
-          <span className="eoc-title">Muzaguard EOC</span>
+          <span className="eoc-title">MuzaGuard</span>
           <span className="eoc-subtitle">Chadereka Ward 1</span>
         </div>
         <button type="button" className="sidebar-close" onClick={onClose} aria-label="Close menu">
@@ -79,6 +77,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
         >
           <Waves size={18} className="nav-icon" />
           <span className="nav-label">Water Level & Graphs</span>
+        </button>
+
+        <button
+          type="button"
+          className={`eoc-nav-item ${currentScreen === "nodes" ? "active" : ""}`}
+          onClick={() => onNavigate("nodes")}
+          aria-current={currentScreen === "nodes" ? "page" : undefined}
+        >
+          <MapPin size={18} className="nav-icon" />
+          <span className="nav-label">Monitoring Nodes</span>
         </button>
 
         <button

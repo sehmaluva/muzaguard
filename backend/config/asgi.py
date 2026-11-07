@@ -1,5 +1,5 @@
 """
-ASGI config for the Muzaguard backend.
+ASGI config for the MuzaGuard backend.
 
 Exposes the ASGI callable as a module-level variable named ``application``.
 """

@@ -428,7 +428,7 @@ def save_completed_registration(
 
 def _stop_reply() -> str:
     return (
-        "Muzaguard: Unsubscribed from flood warnings. "
+        "MuzaGuard: Unsubscribed from flood warnings. "
         "Reply REG or NYORESA to join again. "
         "Nhamba yenyu yadzimwa. Tumirai REG kana NYORESA kunyoresa zvakare."
     )

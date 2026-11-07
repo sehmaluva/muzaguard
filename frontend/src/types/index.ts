@@ -79,7 +79,11 @@ export interface Reading {
     [key: string]: any;
   };
   recorded_at: string;
-  location: { lat: number; lng: number };
+  location: { lat: number; lng: number } | null;
+  gps_status?: "fix" | "stale" | "no_fix" | "unspecified" | string;
+  gps_fix_at?: string | null;
+  gps_satellite_count?: number | null;
+  is_simulated?: boolean;
 }
 
 export interface ShapExplanation {
@@ -226,9 +230,66 @@ export interface AlertRecipientRecord {
   updated_at?: string;
 }
 
+export interface NodeGps {
+  status: "fix" | "stale" | "no_fix" | "unspecified" | "none" | string;
+  lat: number | null;
+  lng: number | null;
+  fix_at: string | null;
+  satellites: number | null;
+  from_reading_at: string | null;
+  is_last_known: boolean;
+  label: string;
+}
+
+export interface MapPoint {
+  lat: number;
+  lng: number;
+  kind: string;
+  label: string;
+}
+
+export interface MonitoringNodeSummary {
+  device_id: string;
+  name: string;
+  ward: string;
+  ward_label: string;
+  village: string;
+  is_simulated: boolean;
+  has_node_key: boolean;
+  hardware_note: string;
+  association: "unassigned" | "ward" | "simulated" | string;
+  association_note: string;
+  contact: "reporting" | "stale" | "silent" | string;
+  alert_level: "normal" | "moderate" | "high" | null;
+  alert_state: "alert" | "none" | string;
+  decision_status: string;
+  rate_cm_per_min: number | null;
+  decision_explanation: string;
+  corroboration_status: string;
+  corroboration_reason: string;
+  water_level_cm: number | null;
+  last_reading_at: string | null;
+  reading_age_minutes: number | null;
+  gps: NodeGps;
+  map_point: MapPoint | null;
+}
+
+export interface MonitoringOverview {
+  counts: {
+    reporting: number;
+    stale: number;
+    alert: number;
+    silent: number;
+    simulated: number;
+  };
+  stale_after_minutes: number;
+  nodes: MonitoringNodeSummary[];
+}
+
 export type NavScreen =
   | "situation"
   | "hydrology"
+  | "nodes"
   | "forecast"
   | "iks"
   | "alerts"

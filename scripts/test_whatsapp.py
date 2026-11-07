@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Interactive diagnostic and test utility for Meta WhatsApp Cloud API in Muzaguard.
+"""Interactive diagnostic and test utility for Meta WhatsApp Cloud API in MuzaGuard.
 
 Usage:
     python scripts/test_whatsapp.py check
@@ -34,7 +34,7 @@ except Exception as e:
 
 def check_meta_account():
     print("=" * 65)
-    print("Muzaguard: Meta WhatsApp Business Cloud API Diagnostic")
+    print("MuzaGuard: Meta WhatsApp Business Cloud API Diagnostic")
     print("=" * 65)
 
     token = getattr(settings, "WHATSAPP_ACCESS_TOKEN", "")
@@ -97,7 +97,7 @@ def send_test_message(phone_number: str, message: str = ""):
     from apps.core.phone_crypto import mask_phone
 
     text = message or (
-        "🚨 Muzaguard Early Warning Test:\n"
+        "🚨 MuzaGuard Early Warning Test:\n"
         "River level test alert from Chadereka EOC. System operational."
     )
     print(f"\nAttempting outbound WhatsApp to {mask_phone(phone_number) or '[redacted-phone]'} ...")

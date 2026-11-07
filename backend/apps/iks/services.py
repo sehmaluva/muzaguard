@@ -159,6 +159,20 @@ def create_report(
                 report.set_reporter_phone(phone)
             except InvalidPhone:
                 pass
+        if report.reporter_phone_hash:
+            from apps.alerts.models import AlertRecipient
+
+            recipient = (
+                AlertRecipient.objects.filter(phone_hash=report.reporter_phone_hash)
+                .only("ward", "registration_status")
+                .first()
+            )
+            if (
+                recipient is not None
+                and recipient.registration_status == AlertRecipient.STATUS_COMPLETE
+                and recipient.ward
+            ):
+                report.ward = recipient.ward
         report.save()
         if resolved:
             report.matched_indicators.set(resolved)
@@ -169,7 +183,7 @@ def create_report(
         return None
 
 
-def corroboration(now=None):
+def corroboration(now=None, ward=None):
     """Summarise resident reports in the corroboration window.
 
     ``priority`` is ``raised`` when enough reports meet the confidence bar.
@@ -185,11 +199,10 @@ def corroboration(now=None):
     since = moment - timedelta(hours=hours)
     # Unclassified reports (no matched indicator) are kept for review and
     # do not count toward the corroboration step.
-    reports = list(
-        IksReport.objects.filter(reported_at__gte=since, indicator__isnull=False).select_related(
-            "indicator"
-        )
-    )
+    reports_qs = IksReport.objects.filter(reported_at__gte=since, indicator__isnull=False)
+    if ward is not None:
+        reports_qs = reports_qs.filter(ward=ward)
+    reports = list(reports_qs.select_related("indicator"))
     qualifying = [report for report in reports if report.confidence >= min_confidence]
     strong = [report for report in reports if report.confidence >= 4]
     if len(qualifying) >= max(min_reports, 1):
@@ -262,7 +275,7 @@ def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
     # Level 0: Language selection (Strict language separation: English or Shona up to the end)
     if not parts:
         return (
-            "CON Muzaguard Early Warning / Yambiro\n"
+            "CON MuzaGuard Early Warning / Yambiro\n"
             "1 English\n"
             "2 ChiShona"
         )
@@ -308,7 +321,7 @@ def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
     if first == "1":
         if len(parts) == 1:
             return (
-                "CON Muzaguard Flood Warning (English)\n"
+                "CON MuzaGuard Flood Warning (English)\n"
                 "1 Register for flood SMS alerts\n"
                 "2 Report flood sign (IKS)\n"
                 "3 Check status / Unsubscribe"
@@ -325,7 +338,7 @@ def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
             if not indicators:
                 return "END The indicator register is empty."
             if len(parts) == 2:
-                lines = ["CON Muzaguard Flood Signs (English)"]
+                lines = ["CON MuzaGuard Flood Signs (English)"]
                 for idx, ind in enumerate(indicators, start=1):
                     lines.append(f"{idx} {ind.name_en}")
                 return "\n".join(lines)
@@ -365,7 +378,7 @@ def handle_ussd(text: str, phone: str, service_code: str = "") -> str:
                     )
                 if parts[2] == "1":
                     deactivate_recipient(phone)
-                    return "END You have successfully unsubscribed from Muzaguard alerts."
+                    return "END You have successfully unsubscribed from MuzaGuard alerts."
                 if parts[2] == "2":
                     register_or_update_recipient(phone=phone, language=AlertRecipient.LANG_SHONA)
                     return "END Language preference updated to Shona. Maita basa."
@@ -519,7 +532,7 @@ def unclassified_reply(media_kind="", media_note=""):
         media_sn = "Tawana izwi renyu. "
     note = f" {media_note}" if media_note else ""
     return (
-        "Muzaguard: Thank you. Your message is saved for a coordinator to review. "
+        "MuzaGuard: Thank you. Your message is saved for a coordinator to review. "
         "It did not match a known flood sign. "
         f"{media_en}"
         "You can type what you see, or send a code and a confidence from 1 to 5, "
@@ -538,7 +551,7 @@ def whatsapp_help_message():
     codes = [indicator.code for indicator in active_indicators()[:4]]
     listed = ", ".join(codes) if codes else "river_muddy"
     return (
-        "Muzaguard: Send an indicator code and a confidence from 1 to 5, "
+        "MuzaGuard: Send an indicator code and a confidence from 1 to 5, "
         "for example river_muddy 4. "
         "Tumirai chiratidzo nechivimbo kubva pa 1 kusvika pa 5, semuenzaniso river_muddy 4. "
         f"Codes / zviratidzo: {listed}."
@@ -763,7 +776,7 @@ def ingest_whatsapp_message(
         raise
     if report is None:
         raise ReportError(
-            "Muzaguard could not save that report. Please send it again. "
+            "MuzaGuard could not save that report. Please send it again. "
             "Hatina kukwanisa kuchengeta chirevo. Tumirai zvakare."
         )
 

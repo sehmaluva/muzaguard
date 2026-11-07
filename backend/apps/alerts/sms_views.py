@@ -95,7 +95,7 @@ class IncomingSmsWebhookView(APIView):
             action = "unregister"
             deactivate_recipient(phone)
             reply_message = (
-                "Muzaguard: Nhamba yenyu yadzimwa kubva muyambiro dze mafashamo. "
+                "MuzaGuard: Nhamba yenyu yadzimwa kubva muyambiro dze mafashamo. "
                 "Tumirai REGISTER kunyoresa zvakare. / Unsubscribed. Reply REGISTER to rejoin."
             )
             reply_parts = [reply_message]
@@ -104,7 +104,7 @@ class IncomingSmsWebhookView(APIView):
         elif first_token in ("HELP", "RUBATSIRO", "INFO"):
             action = "help"
             reply_message = (
-                "Muzaguard: Tumirai REG Zita, Ward, Musha (semuenzaniso REG Tendai Moyo, Ward 1, Mapurazi village). "
+                "MuzaGuard: Tumirai REG Zita, Ward, Musha (semuenzaniso REG Tendai Moyo, Ward 1, Mapurazi village). "
                 "STOP kurega. Kana nyorai zvamunoona."
             )
             reply_parts = [reply_message]
@@ -117,7 +117,7 @@ class IncomingSmsWebhookView(APIView):
             if not report_text.strip():
                 action = "fallback"
                 reply_message = (
-                    "Muzaguard: Send REG Name, Ward, Village to join, STOP to leave, "
+                    "MuzaGuard: Send REG Name, Ward, Village to join, STOP to leave, "
                     "or describe what you see. Muenzaniso: REG Tendai Moyo, Ward 1, Mapurazi village."
                 )
                 reply_parts = [reply_message]
@@ -143,7 +143,7 @@ class IncomingSmsWebhookView(APIView):
                     if created is None:
                         action = "fallback"
                         reply_message = (
-                            "Muzaguard could not save that report. Please send it again. "
+                            "MuzaGuard could not save that report. Please send it again. "
                             "Hatina kukwanisa kuchengeta chirevo. Tumirai zvakare."
                         )
                     elif mode == "unclassified":

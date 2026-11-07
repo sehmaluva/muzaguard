@@ -1,6 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="MuzaGuard">
   <rect width="32" height="32" rx="8" fill="#0e3354"/>
-  <path d="M5 20.5c2.4-2.2 4.2-2.2 6.6 0s4.2 2.2 6.6 0 4.2-2.2 6.6 0" fill="none" stroke="#e8f2fb" stroke-width="1.7" stroke-linecap="round"/>
-  <path d="M7 15.2c1.6 2.8 3 2.8 4.6 0" fill="none" stroke="#7dd3fc" stroke-width="1.5" stroke-linecap="round"/>
-  <circle cx="22.5" cy="11" r="1.4" fill="#f7f9fc"/>
+  <path d="M4.4 25.4V7L11.2 16.6 18 7v18.4h-3.1V14.2l-3.7 4.6-3.7-4.6v11.2z" fill="#f8fafc"/>
+  <mask id="g">
+    <circle cx="24.2" cy="17" r="7.3" fill="#fff"/>
+    <circle cx="24.2" cy="17" r="4.4" fill="#000"/>
+    <rect x="23.6" y="8.6" width="8" height="6.6" fill="#000"/>
+    <rect x="22.4" y="15.6" width="8.2" height="2.8" fill="#fff"/>
+  </mask>
+  <rect x="16" y="8" width="16" height="18" fill="#38bdf8" mask="url(#g)"/>
 </svg>

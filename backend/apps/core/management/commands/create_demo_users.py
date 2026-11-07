@@ -46,7 +46,7 @@ class Command(BaseCommand):
             },
         ]
 
-        self.stdout.write("Muzaguard dashboard default user provisioning:")
+        self.stdout.write("MuzaGuard dashboard default user provisioning:")
         for spec in demo_users:
             user, created = user_model.objects.get_or_create(
                 username=spec["username"],

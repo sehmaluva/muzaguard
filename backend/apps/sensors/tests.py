@@ -237,3 +237,123 @@ class SensorReadingAPITests(APITestCase):
             self.assertTrue(
                 Alert.objects.filter(device_id=device_id, risk_level=expected_level).exists()
             )
+
+    def test_missing_gps_stores_no_point(self):
+        payload = {key: value for key, value in self.payload.items() if key != "location"}
+        payload["device_id"] = "ESP32-NO-GPS"
+        payload["data_quality_flags"] = {"gps_fix": False}
+        response = self._post_reading(payload)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        reading = SensorReading.objects.get(device_id="ESP32-NO-GPS")
+        self.assertIsNone(reading.location)
+        self.assertEqual(reading.gps_status, SensorReading.GPS_NO_FIX)
+        self.assertIsNone(response.data["location"])
+
+    def test_false_fix_drops_placeholder_coordinates(self):
+        payload = {
+            **self.payload,
+            "device_id": "ESP32-PLACEHOLDER",
+            "location": {"lat": -16.123456, "lng": 31.456789},
+            "data_quality_flags": {"gps_fix": False, "satellites": 0},
+        }
+        response = self._post_reading(payload)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        reading = SensorReading.objects.get(device_id="ESP32-PLACEHOLDER")
+        self.assertIsNone(reading.location)
+        self.assertEqual(reading.gps_status, SensorReading.GPS_NO_FIX)
+
+    def test_null_island_is_rejected(self):
+        payload = {**self.payload, "device_id": "ESP32-ZERO", "location": {"lat": 0, "lng": 0}}
+        response = self._post_reading(payload)
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(SensorReading.objects.filter(device_id="ESP32-ZERO").exists())
+
+    def test_fresh_fix_keeps_coordinates_and_age(self):
+        payload = {
+            **self.payload,
+            "device_id": "ESP32-FIX",
+            "location": {"lat": -16.35, "lng": 31.15},
+            "data_quality_flags": {"gps_fix": True, "gps_fix_age_ms": 1000, "satellites": 8},
+        }
+        response = self._post_reading(payload)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        reading = SensorReading.objects.get(device_id="ESP32-FIX")
+        self.assertEqual(reading.gps_status, SensorReading.GPS_FIX)
+        self.assertEqual(reading.gps_satellite_count, 8)
+        self.assertEqual(reading.location.y, -16.35)
+        self.assertIsNotNone(reading.gps_fix_at)
+        self.assertFalse(reading.is_simulated)
+
+    def test_old_fix_is_stored_as_stale(self):
+        payload = {
+            **self.payload,
+            "device_id": "ESP32-STALE-FIX",
+            "location": {"lat": -16.36, "lng": 31.16},
+            "data_quality_flags": {"gps_fix": True, "gps_fix_age_ms": 30 * 60 * 1000, "satellites": 4},
+        }
+        response = self._post_reading(payload)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        reading = SensorReading.objects.get(device_id="ESP32-STALE-FIX")
+        self.assertEqual(reading.gps_status, SensorReading.GPS_STALE)
+        self.assertIsNotNone(reading.location)
+
+    def test_legacy_row_without_gps_status_stays_unspecified(self):
+        reading = SensorReading.objects.create(
+            device_id="LEGACY-GAUGE",
+            location=Point(31.2, -16.4, srid=4326),
+            water_level_cm=12.0,
+            recorded_at=timezone.now(),
+        )
+        self.assertEqual(reading.gps_status, SensorReading.GPS_UNSPECIFIED)
+        self._authenticate_viewer()
+        response = self.client.get(self.post_url, {"device_id": "LEGACY-GAUGE"})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data["results"][0]["gps_status"], "unspecified")
+        self.assertEqual(response.data["results"][0]["location"]["lat"], -16.4)
+
+    def test_node_key_cannot_post_as_another_station(self):
+        from apps.monitoring.identity import hash_node_key
+        from apps.monitoring.models import MonitoringNode
+
+        MonitoringNode.objects.create(
+            device_id="OWNED-NODE",
+            name="OWNED-NODE",
+            node_key_hash=hash_node_key("station-secret"),
+        )
+        owned = {**self.payload, "device_id": "OWNED-NODE"}
+        shared_only = self._post_reading(owned)
+        self.assertEqual(shared_only.status_code, status.HTTP_403_FORBIDDEN)
+        wrong = self.client.post(
+            self.post_url,
+            owned,
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+            HTTP_X_NODE_KEY="other-secret",
+        )
+        self.assertEqual(wrong.status_code, status.HTTP_403_FORBIDDEN)
+        stolen = self.client.post(
+            self.post_url,
+            {**self.payload, "device_id": "SOMEONE-ELSE"},
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+            HTTP_X_NODE_KEY="station-secret",
+        )
+        self.assertEqual(stolen.status_code, status.HTTP_403_FORBIDDEN)
+        accepted = self.client.post(
+            self.post_url,
+            owned,
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+            HTTP_X_NODE_KEY="station-secret",
+        )
+        self.assertEqual(accepted.status_code, status.HTTP_201_CREATED, accepted.data)
+        self.assertFalse(SensorReading.objects.filter(device_id="SOMEONE-ELSE").exists())
+        self.assertEqual(SensorReading.objects.filter(device_id="OWNED-NODE").count(), 1)
+
+    def test_payload_cannot_mark_a_real_station_simulated(self):
+        payload = {**self.payload, "device_id": "ESP32-REAL", "is_simulated": True}
+        response = self._post_reading(payload)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        reading = SensorReading.objects.get(device_id="ESP32-REAL")
+        self.assertFalse(reading.is_simulated)
+        self.assertFalse(response.data["is_simulated"])

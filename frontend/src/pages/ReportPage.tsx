@@ -169,7 +169,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
             posts the same body.
           </p>
           <form className="chat" onSubmit={sendWhatsapp}>
-            <div className="chat-bar">Muzaguard</div>
+            <div className="chat-bar">MuzaGuard</div>
             <label>
               Sender number
               <input value={phone} onChange={(event) => setPhone(event.target.value)} required />

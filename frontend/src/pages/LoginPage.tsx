@@ -1,5 +1,5 @@
 import { FormEvent, useState } from "react";
-import { Lock, Shield, User } from "lucide-react";
+import { Lock, User } from "lucide-react";
 import { api, SessionUser } from "../services/api";
 import { OrbitingEarthBackground } from "../components/OrbitingEarthBackground";
 
@@ -44,10 +44,8 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
       <OrbitingEarthBackground />
       <div className="eoc-gate-card">
         <div className="gate-header">
-          <div className="gate-icon-circle">
-            <Shield size={32} />
-          </div>
-          <h2>Muzaguard EOC</h2>
+          <img src="/favicon.svg" alt="" width={56} height={56} className="brand-mark brand-mark-lg" />
+          <h2>MuzaGuard</h2>
           <p className="gate-subtitle">
             Chadereka Ward 1 Flood Early Warning System
           </p>

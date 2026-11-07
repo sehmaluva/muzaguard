@@ -9,6 +9,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from apps.core.permissions import IsViewerOrAbove
+from apps.monitoring.identity import bind_node_for_submission
 from apps.sensors.models import SensorReading
 from apps.sensors.serializers import SensorReadingSerializer
 
@@ -31,7 +32,14 @@ class SensorReadingListCreateView(APIView):
 
         serializer = SensorReadingSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
-        reading = serializer.save()
+        device_id = serializer.validated_data["device_id"]
+        node, error = bind_node_for_submission(
+            device_id,
+            request.headers.get("X-Node-Key", ""),
+        )
+        if error:
+            return Response({"detail": error}, status=status.HTTP_403_FORBIDDEN)
+        reading = serializer.save(is_simulated=node.is_simulated)
         from apps.forecasting.recording import record_reading_assessment
 
         record_reading_assessment(reading)

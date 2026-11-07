@@ -33,8 +33,12 @@ def get_whatsapp_client():
 _MISSING = object()
 
 
-def recipients_for_broadcast(role: str | None = None):
-    """Active recipients who finished registration. Incomplete rows are excluded."""
+def recipients_for_broadcast(role: str | None = None, ward: str | None = None):
+    """Active recipients who finished registration. Incomplete rows are excluded.
+
+    ``ward`` limits the query to that ward. Callers that send a warning pass
+    the station's ward. A missing ward is not treated as every ward.
+    """
 
     filters = {
         "is_active": True,
@@ -42,7 +46,40 @@ def recipients_for_broadcast(role: str | None = None):
     }
     if role:
         filters["role"] = role
+    if ward is not None:
+        filters["ward"] = ward
     return AlertRecipient.objects.filter(**filters)
+
+
+def station_alert_scope(device_id: str) -> tuple[str, str]:
+    """Return ``(ward, block_reason)``. A block reason means nobody is messaged."""
+
+    from apps.monitoring.models import MonitoringNode
+
+    node = MonitoringNode.objects.filter(device_id=device_id).first()
+    if node is None or not (node.ward or "").strip():
+        return "", (
+            "This station is not linked to a ward, so nobody was messaged. "
+            "Set the ward on Monitoring Nodes. Other wards are not used, and "
+            "MuzaGuard does not guess a destination."
+        )
+    if node.is_simulated:
+        return "", "This station is simulated, so the warning was not sent by SMS."
+    return node.ward, ""
+
+
+def station_is_simulated(device_id: str) -> bool:
+    from apps.monitoring.models import MonitoringNode
+
+    node = MonitoringNode.objects.filter(device_id=device_id).only("is_simulated").first()
+    return bool(node and node.is_simulated)
+
+
+def recipients_for_station(device_id: str, role: str | None = None):
+    ward, block = station_alert_scope(device_id)
+    if block:
+        return AlertRecipient.objects.none(), block
+    return recipients_for_broadcast(role=role, ward=ward), ""
 
 
 def register_or_update_recipient(
@@ -282,15 +319,19 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
     if _event_already_open(device_id, getattr(assessment, "pk", None)):
         return []
 
-    recipients_count = recipients_for_broadcast().count()
+    scoped_recipients, block = recipients_for_station(device_id)
+    recipients_count = 0 if block else scoped_recipients.count()
     if require_recipients and recipients_count == 0:
         raise NoActivePrimaryRecipients(
-            "Flood threat detected, but no registered recipients are in the database."
+            block
+            or "Flood threat detected, but no registered recipient in this station's ward is subscribed."
         )
 
     reason = (assessment.explanation or "").strip() or (
         f"River level rate of rise is {risk_level} at station {device_id}."
     )
+    if block and block not in reason:
+        reason = f"{reason} {block}"
     shona, english, default_msg = bilingual_warning(device_id, risk_level=risk_level, explanation=reason)
     now = timezone.now()
     reading = getattr(assessment, "reading", None)
@@ -318,7 +359,9 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
         failed_count=0,
     )
 
-    primary_recipients = recipients_for_broadcast(role=AlertRecipient.ROLE_PRIMARY)
+    primary_recipients = [] if block else list(
+        recipients_for_station(device_id, role=AlertRecipient.ROLE_PRIMARY)[0]
+    )
     for recipient in primary_recipients:
         AlertDelivery.objects.create(
             alert=alert,
@@ -342,6 +385,8 @@ def trigger_alert_for_device(device_id: str) -> list[Alert]:
     from apps.forecasting.recording import persist_assessment
     from apps.sensors.models import SensorReading
 
+    if station_is_simulated(device_id):
+        return []
     assessment = assess_flood_risk(device_id)
     if assessment.risk_level not in (Alert.RISK_MODERATE, Alert.RISK_HIGH):
         return []
@@ -376,6 +421,16 @@ def approve_alert(
     if not cleaned:
         raise ApprovalError("Say why this warning is being approved.")
     alert = get_object_or_404(Alert, pk=alert_id)
+    if alert.status == Alert.STATUS_PENDING:
+        scoped_role = None if broadcast else AlertRecipient.ROLE_PRIMARY
+        scoped_recipients, block = recipients_for_station(alert.device_id, role=scoped_role)
+        if block:
+            raise ApprovalError(block)
+        if not scoped_recipients.exists():
+            raise ApprovalError(
+                "No registered recipient in this station's ward is subscribed. "
+                "Other wards were not messaged."
+            )
     if alert.status != Alert.STATUS_PENDING:
         if alert.status in (Alert.STATUS_SENT, Alert.STATUS_FAILED) and alert.approved_by == user:
             return alert
@@ -397,9 +452,13 @@ def approve_alert(
 
     # Fetch recipients: if broadcast=True, send to all active community members & coordinators
     if broadcast:
-        recipients = list(recipients_for_broadcast().order_by("role", "name"))
+        recipients = list(recipients_for_station(alert.device_id)[0].order_by("role", "name"))
     else:
-        recipients = list(recipients_for_broadcast(role=AlertRecipient.ROLE_PRIMARY).order_by("role", "name"))
+        recipients = list(
+            recipients_for_station(alert.device_id, role=AlertRecipient.ROLE_PRIMARY)[0].order_by(
+                "role", "name"
+            )
+        )
 
     succeeded_count = 0
     failed_count = 0
@@ -571,11 +630,13 @@ def check_and_escalate_unacknowledged_alerts() -> list[Alert]:
             acknowledged_at__isnull=True,
         )
     )
-    secondary = list(recipients_for_broadcast(role=AlertRecipient.ROLE_SECONDARY))
     client = get_sms_client()
     for original in originals:
+        secondary, _block = recipients_for_station(
+            original.device_id, role=AlertRecipient.ROLE_SECONDARY
+        )
         message = (
-            f"Muzaguard ESCALATION: Alert for device {original.device_id} remains unacknowledged. "
+            f"MuzaGuard ESCALATION: Alert for device {original.device_id} remains unacknowledged. "
             f"Risk: {original.risk_level.upper()}. Reason: {original.explanation}"
         )
         for recipient in secondary:

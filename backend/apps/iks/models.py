@@ -74,6 +74,9 @@ class IksReport(models.Model):
         related_name="matched_reports",
     )
     source = models.CharField(max_length=32, choices=SOURCE_CHOICES)
+    # Copied from the reporter's completed registration. Blank means the
+    # report is not tied to a ward and cannot raise a station's level.
+    ward = models.CharField(max_length=32, blank=True, default="")
     location = models.PointField(srid=4326)
     reported_at = models.DateTimeField()
     confidence = models.PositiveSmallIntegerField()

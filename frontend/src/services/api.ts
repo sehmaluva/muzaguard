@@ -5,6 +5,8 @@ import {
   IksCorroboration,
   IksReport,
   Indicator,
+  MonitoringNodeSummary,
+  MonitoringOverview,
   Reading,
   ReviewPacket,
   SessionUser,
@@ -175,6 +177,21 @@ export const api = {
 
   latestReadings(token: string): Promise<Reading[]> {
     return request<Reading[]>("/sensors/readings/latest/", token);
+  },
+
+  monitoringNodes(token: string): Promise<MonitoringOverview> {
+    return request<MonitoringOverview>("/monitoring/nodes/", token);
+  },
+
+  updateMonitoringNode(
+    token: string,
+    deviceId: string,
+    body: { name?: string; ward?: string; village?: string }
+  ): Promise<MonitoringNodeSummary> {
+    return request<MonitoringNodeSummary>(`/monitoring/nodes/${encodeURIComponent(deviceId)}/`, token, {
+      method: "PATCH",
+      body: JSON.stringify(body),
+    });
   },
 
   readingsHistory(

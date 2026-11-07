@@ -1,4 +1,4 @@
-# Muzaguard frontend
+# MuzaGuard frontend
 
 React, TypeScript, and Vite. This is the coordinator dashboard. It does not decide the flood level and it does not send a warning by itself.
 

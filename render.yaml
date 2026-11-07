@@ -1,5 +1,5 @@
 # ─────────────────────────────────────────────────────────────
-# Render Infrastructure as Code (Blueprint) for Muzaguard
+# Render Infrastructure as Code (Blueprint) for MuzaGuard
 # Neon PostgreSQL/PostGIS + Redis + Django Backend + Celery Worker + React SPA
 # ─────────────────────────────────────────────────────────────
 

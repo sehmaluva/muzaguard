@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Post simulated Muzaguard sensor readings as an external device.
+"""Post sensor readings as an external device.
 
-Ideal for live hackathon presentations and short demonstrations (<20 minutes)
-where real-time stream reactivity and rapid flood surge modeling are needed.
+The server ignores is_simulated on this payload. A station posts as a real
+node unless it was created with `manage.py seed_demo_nodes --confirm-simulated`.
+That command is the only simulated-node seed, and those nodes do not send SMS.
 """
 
 import argparse
@@ -140,7 +141,7 @@ def main():
     endpoint = f"{base_url}/api/sensors/readings/"
 
     print("=" * 68)
-    print(f"🚀 MUZAGUARD TELEMETRY DEMO SIMULATOR")
+    print("MuzaGuard telemetry demo simulator")
     print(f" Target Endpoint : {endpoint}")
     print(f" Device ID       : {device_id}")
     print(f" Scenario        : {args.scenario} (Interval: {args.effective_interval:g}s / {args.effective_interval/3600.0:.2f}h)")
