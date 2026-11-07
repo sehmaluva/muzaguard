@@ -622,6 +622,7 @@ def reject_alert(alert_id: int, user, reason: str) -> Alert:
         status=Alert.STATUS_PENDING,
     ).exclude(pk=alert.pk)
     for companion in companion_alerts:
+        close_attention(companion)
         companion.status = Alert.STATUS_REJECTED
         companion.approval_reason = cleaned
         companion.approved_by = user

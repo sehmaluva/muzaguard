@@ -52,7 +52,7 @@ class AlertsTests(APITestCase):
         alerts = trigger_alert_for_device("SIM-001")
         self.assertEqual(len(alerts), 1)
         self.assertEqual(alerts[0].status, Alert.STATUS_PENDING)
-        self.assertIn("Endai panzvimbo yakakwirira", alerts[0].message_shona)
+        self.assertIn("BVAIPO PA RWIZI", alerts[0].message_shona)
         self.assertIn("higher ground", alerts[0].message_english)
         client_class.assert_not_called()
 
@@ -61,10 +61,12 @@ class AlertsTests(APITestCase):
         client_class.return_value = MockAfricasTalkingClient()
         approved = approve_alert(alerts[0].pk, self.rescue, "River gauge and reports agree.")
         self.assertEqual(approved.status, Alert.STATUS_SENT)
-        self.assertTrue(approved.sandbox_message_id.startswith("AT-MOCK-"))
+        self.assertTrue(
+            approved.deliveries.filter(sandbox_message_id__startswith="AT-MOCK-").exists()
+        )
         self.assertEqual(approved.approved_by, self.rescue)
-        self.assertIn("Endai panzvimbo yakakwirira", approved.message_sent)
-        self.assertIn("higher ground", approved.message_sent)
+        self.assertIn("BVAIPO PA RWIZI", approved.message_shona)
+        self.assertIn("higher ground", approved.message_english)
 
     @patch("apps.alerts.services.assess_flood_risk")
     def test_non_high_and_unknown_create_no_alert(self, assess):
@@ -88,7 +90,15 @@ class AlertsTests(APITestCase):
 
         assess.return_value = self._assessment()
         client = client_class.return_value
-        client.send_sms.side_effect = [RuntimeError("network"), {"sandbox_message_id": "AT-OK"}]
+
+        def send_sms(_phone, _message):
+            send_sms.calls += 1
+            if send_sms.calls == 1:
+                raise RuntimeError("network")
+            return {"sandbox_message_id": "AT-OK"}
+
+        send_sms.calls = 0
+        client.send_sms.side_effect = send_sms
         AlertRecipient.objects.create(
             name="Primary 2",
             phone_number="+263773333333",
@@ -97,9 +107,18 @@ class AlertsTests(APITestCase):
         )
         self._link("SIM-001")
         alerts = trigger_alert_for_device("SIM-001")
-        self.assertEqual({alert.status for alert in alerts}, {Alert.STATUS_PENDING})
-        results = [approve_alert(alert.pk, self.rescue, "Confirmed on the gauge.") for alert in alerts]
-        self.assertEqual({alert.status for alert in results}, {Alert.STATUS_FAILED, Alert.STATUS_SENT})
+        self.assertEqual(len(alerts), 1)
+        self.assertEqual(alerts[0].status, Alert.STATUS_PENDING)
+        approved = approve_alert(alerts[0].pk, self.rescue, "Confirmed on the gauge.")
+        self.assertEqual(approved.status, Alert.STATUS_SENT)
+        self.assertEqual(approved.failed_count, 1)
+        self.assertGreaterEqual(approved.succeeded_count, 1)
+        from .models import AlertDelivery
+
+        delivery_states = set(
+            AlertDelivery.objects.filter(alert=approved).values_list("status", flat=True)
+        )
+        self.assertEqual(delivery_states, {AlertDelivery.STATUS_FAILED, AlertDelivery.STATUS_SENT})
 
     def test_trigger_endpoint_authentication_and_roles(self):
         url = "/api/alerts/trigger/SIM-001/"
@@ -295,15 +314,15 @@ class AlertsTests(APITestCase):
             approved = approve_alert(alert.pk, self.rescue, "Corroborated by sensor and reports.")
             self.assertEqual(approved.status, Alert.STATUS_SENT)
 
-            # Check that database recipients were dispatched and logged
-            sms_dispatches = Alert.objects.filter(recipient_phone=community_sms.phone_number)
-            self.assertEqual(sms_dispatches.count(), 1)
-            self.assertEqual(sms_dispatches[0].status, Alert.STATUS_SENT)
-            self.assertEqual(sms_dispatches[0].message_sent, "Yambiro yeRwizi.")
+            from .models import AlertDelivery
 
-            wa_dispatches = Alert.objects.filter(recipient_phone=community_wa.phone_number)
-            self.assertEqual(wa_dispatches.count(), 1)
-            self.assertEqual(wa_dispatches[0].status, Alert.STATUS_SENT)
-            self.assertEqual(wa_dispatches[0].channel, Alert.CHANNEL_WHATSAPP)
-            self.assertEqual(wa_dispatches[0].message_sent, "River flood warning.")
+            sms_dispatch = AlertDelivery.objects.get(alert=approved, recipient_phone=community_sms.phone_number)
+            self.assertEqual(sms_dispatch.status, AlertDelivery.STATUS_SENT)
+            self.assertEqual(sms_dispatch.channel, "sms")
+            self.assertEqual(sms_dispatch.message_text, "Yambiro yeRwizi.")
+
+            wa_dispatch = AlertDelivery.objects.get(alert=approved, recipient_phone=community_wa.phone_number)
+            self.assertEqual(wa_dispatch.status, AlertDelivery.STATUS_SENT)
+            self.assertEqual(wa_dispatch.channel, "whatsapp")
+            self.assertEqual(wa_dispatch.message_text, "River flood warning.")
 

@@ -11,7 +11,7 @@ from rest_framework.views import APIView
 from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
 from apps.core.phone_crypto import hash_phone, mask_phone, record_phone_audit, redact_gateway_payload
 
-from .models import Alert, AlertDelivery, AlertRecipient
+from .models import Alert, AlertDelivery, AlertRecipient, DutyContact
 from .serializers import AlertDeliverySerializer, AlertRecipientSerializer, AlertSerializer
 from apps.forecasting.decision import assess_flood_risk
 
@@ -509,5 +509,54 @@ class WhatsAppTestSendView(APIView):
                 "phone": masked,
                 "error": sanitize_error(str(exc)),
             }, status=status.HTTP_400_BAD_REQUEST)
+
+
+def _duty_payload(contact: DutyContact) -> dict:
+    return {
+        "id": contact.pk,
+        "ward": contact.ward,
+        "slot": contact.slot,
+        "name": contact.name,
+        "phone_masked": contact.phone_masked,
+        "is_active": contact.is_active,
+    }
+
+
+class DutyContactListCreateView(APIView):
+    """Admin-only duty and backup contacts. The response never includes the full number."""
+
+    permission_classes = [IsAdmin]
+
+    def get(self, request):
+        return Response([_duty_payload(row) for row in DutyContact.objects.all()])
+
+    def post(self, request):
+        from apps.alerts.registration import WARD_CHOICES
+        from apps.core.phone_crypto import InvalidPhone
+
+        ward = str(request.data.get("ward") or "").strip()
+        slot = str(request.data.get("slot") or "").strip()
+        name = str(request.data.get("name") or "").strip()
+        if ward not in dict(WARD_CHOICES) or slot not in (DutyContact.SLOT_DUTY, DutyContact.SLOT_BACKUP) or not name:
+            return Response({"detail": "Ward, slot, and name are required."}, status=status.HTTP_400_BAD_REQUEST)
+        contact = DutyContact(ward=ward, slot=slot, name=name, is_active=True)
+        try:
+            contact.set_phone(request.data.get("phone_number") or "")
+        except InvalidPhone:
+            return Response({"detail": "Enter a valid Zimbabwe mobile number."}, status=status.HTTP_400_BAD_REQUEST)
+        DutyContact.objects.filter(ward=ward, slot=slot, is_active=True).update(is_active=False)
+        contact.save()
+        return Response(_duty_payload(contact), status=status.HTTP_201_CREATED)
+
+
+class DutyContactDetailView(APIView):
+    permission_classes = [IsAdmin]
+
+    def patch(self, request, pk):
+        contact = get_object_or_404(DutyContact, pk=pk)
+        if request.data.get("is_active") is False:
+            contact.is_active = False
+            contact.save(update_fields=["is_active", "updated_at"])
+        return Response(_duty_payload(contact))
 
 

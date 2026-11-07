@@ -112,6 +112,48 @@ class DistinctReporterTests(APITestCase):
         self.assertIsNotNone(first.data["submitted_at"])
         self.assertNotIn("+263770030051", str(first.data))
 
+    def test_manual_audio_review_is_required_before_a_voice_note_can_count(self):
+        audio = self._report("+263770030071", audio="awaiting")
+        self.assertEqual(explain_report_effect(audio, self.now)["current_eligibility"], "does_not_count")
+        token = RefreshToken.for_user(self.viewer).access_token
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        denied = self.client.post(
+            f"/api/iks/reports/{audio.pk}/review-audio/",
+            {"indicator_code": "river_muddy", "confidence": 4},
+            format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        coordinator = get_user_model().objects.create_user(username="audio_coord", password="ViewerPassword123!")
+        Profile.objects.update_or_create(user=coordinator, defaults={"role": Profile.ROLE_RESCUE_COORDINATOR})
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(coordinator).access_token}")
+        reviewed = self.client.post(
+            f"/api/iks/reports/{audio.pk}/review-audio/",
+            {"indicator_code": "river_muddy", "confidence": 4},
+            format="json",
+        )
+        self.assertEqual(reviewed.status_code, status.HTTP_200_OK)
+        self.assertEqual(reviewed.data["audio_review"], "classified")
+        audio.refresh_from_db()
+        self.assertEqual(explain_report_effect(audio, self.now)["current_eligibility"], "counts")
+        text = self._report("+263770030072")
+        refused = self.client.post(
+            f"/api/iks/reports/{text.pk}/review-audio/",
+            {"decision": "not_a_sign"},
+            format="json",
+        )
+        self.assertEqual(refused.status_code, status.HTTP_409_CONFLICT)
+        rejected = self._report("+263770030073", audio="awaiting")
+        cleared = self.client.post(
+            f"/api/iks/reports/{rejected.pk}/review-audio/",
+            {"decision": "not_a_sign"},
+            format="json",
+        )
+        self.assertEqual(cleared.status_code, status.HTTP_200_OK)
+        rejected.refresh_from_db()
+        self.assertEqual(rejected.audio_review, "not_a_sign")
+        self.assertIsNone(rejected.indicator_id)
+        self.assertEqual(corroboration(self.now, ward="ward_1")["qualifying_reporter_count"] >= 1, True)
+
     def test_detail_requires_a_dashboard_user(self):
         report = self._report("+263770030061")
         response = self.client.post(f"/api/iks/reports/{report.pk}/read/")

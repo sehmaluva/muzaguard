@@ -4,6 +4,7 @@ from .views import (
     CorroborationView,
     IksMediaDownloadView,
     IksReportListCreateView,
+    IksAudioReviewView,
     IksReportMarkReadView,
     IksUnreadCountView,
     IndicatorListView,
@@ -18,6 +19,7 @@ urlpatterns = [
     path("reports/", IksReportListCreateView.as_view(), name="reports"),
     path("reports/unread-count/", IksUnreadCountView.as_view(), name="reports-unread"),
     path("reports/<int:pk>/read/", IksReportMarkReadView.as_view(), name="report-read"),
+    path("reports/<int:pk>/review-audio/", IksAudioReviewView.as_view(), name="report-audio-review"),
     path(
         "reports/<int:report_id>/media/<int:media_id>/",
         IksMediaDownloadView.as_view(),
