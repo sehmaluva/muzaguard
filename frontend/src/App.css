@@ -3306,8 +3306,47 @@
   font-weight: 700;
 }
 
+.nodes-setup-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  align-items: end;
+  margin-top: 12px;
+}
+
+.nodes-setup-form h3,
+.nodes-setup-form .nodes-note,
+.nodes-setup-form .nodes-check,
+.nodes-setup-form button,
+.nodes-setup-form p {
+  grid-column: 1 / -1;
+}
+
+.nodes-setup-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.8rem;
+  font-weight: 700;
+}
+
+.nodes-check {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+}
+
+.nodes-admin-panel {
+  margin-bottom: 16px;
+}
+
 .nodes-ward-form input,
-.nodes-ward-form select {
+.nodes-ward-form select,
+.nodes-setup-form input,
+.nodes-setup-form select {
   border: 1px solid var(--border-color);
   border-radius: 10px;
   padding: 8px 10px;
@@ -3322,7 +3361,8 @@
 @media (max-width: 960px) {
   .nodes-layout,
   .nodes-facts,
-  .nodes-ward-form {
+  .nodes-ward-form,
+  .nodes-setup-form {
     grid-template-columns: 1fr;
   }
 

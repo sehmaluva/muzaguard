@@ -183,6 +183,37 @@ export const api = {
     return request<MonitoringOverview>("/monitoring/nodes/", token);
   },
 
+  createMonitoringNode(
+    token: string,
+    body: {
+      device_id: string;
+      name?: string;
+      village?: string;
+      ward?: string;
+      is_simulated?: boolean;
+      provision_node_key?: boolean;
+    }
+  ): Promise<{ node: MonitoringNodeSummary; node_key?: string; node_key_notice?: string }> {
+    return request(`/monitoring/nodes/`, token, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
+  dutyContacts(token: string): Promise<Array<{ id: number; ward: string; slot: string; name: string; phone_masked: string; is_active: boolean }>> {
+    return request("/alerts/duty-contacts/", token);
+  },
+
+  saveDutyContact(
+    token: string,
+    body: { ward: string; slot: "duty" | "backup"; name: string; phone_number: string }
+  ): Promise<{ id: number; ward: string; slot: string; name: string; phone_masked: string; is_active: boolean }> {
+    return request("/alerts/duty-contacts/", token, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+  },
+
   updateMonitoringNode(
     token: string,
     deviceId: string,
