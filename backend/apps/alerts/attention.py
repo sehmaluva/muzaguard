@@ -52,7 +52,10 @@ def _skip(alert, kind, version, note):
 def send_staff_notice(alert_id: int, version: int, kind: str) -> str:
     """Send one staff SMS, or record why nobody was messaged.
 
-    Returns a short outcome: accepted, failed, skipped, duplicate, cancelled.
+    The alert row is locked for the whole attempt, including the provider
+    call, so a second worker sees the recorded result instead of sending again.
+    Returns a short outcome: accepted, failed, skipped, duplicate, cancelled,
+    acknowledged, or missing. Provider acceptance is not handset delivery.
     """
 
     from apps.alerts.services import _message_id, get_sms_client
@@ -65,14 +68,6 @@ def send_staff_notice(alert_id: int, version: int, kind: str) -> str:
             return "cancelled"
         if kind == StaffNotice.KIND_BACKUP and alert.attention_acknowledged_at:
             return "acknowledged"
-        if StaffNotice.objects.filter(
-            alert=alert,
-            kind=kind,
-            version=version,
-            status=StaffNotice.STATUS_ACCEPTED,
-        ).exists():
-            return "duplicate"
-
         ward, block = _ward_for(alert.device_id)
         if block:
             _skip(alert, kind, version, block)
@@ -88,64 +83,59 @@ def send_staff_notice(alert_id: int, version: int, kind: str) -> str:
             )
             return "skipped"
 
-        notice, created = StaffNotice.objects.get_or_create(
-            alert=alert,
-            kind=kind,
-            version=version,
-            defaults={"status": StaffNotice.STATUS_FAILED, "attempts": 0},
+        notice = (
+            StaffNotice.objects.select_for_update()
+            .filter(alert=alert, kind=kind, version=version)
+            .first()
         )
-        if not created and notice.status == StaffNotice.STATUS_ACCEPTED:
+        if notice is not None and notice.status == StaffNotice.STATUS_ACCEPTED:
             return "duplicate"
-        if notice.attempts >= 3 and notice.status == StaffNotice.STATUS_FAILED:
+        if notice is not None and notice.attempts >= 3 and notice.status == StaffNotice.STATUS_FAILED:
             return "failed"
+        if notice is None:
+            notice = StaffNotice(alert=alert, kind=kind, version=version, status=StaffNotice.STATUS_FAILED)
         phone = contact.phone_number
-        name = contact.name
-        notice.recipient_name = name
+        notice.recipient_name = contact.name
         notice.set_phone(phone)
         notice.attempts += 1
+        notice.status = StaffNotice.STATUS_FAILED
         notice.save()
 
-    if kind == StaffNotice.KIND_BACKUP:
-        body = (
-            f"MuzaGuard backup notice, not a public warning: station {alert.device_id} "
-            f"is {alert.risk_level} and has not been acknowledged. "
-            "Approval is still required before any community SMS."
-        )
-    else:
-        body = (
-            f"MuzaGuard coordinator notice, not a public warning: station {alert.device_id} "
-            f"is {alert.risk_level} and is waiting for approval. "
-            "Please open the dashboard. This message does not warn the community."
-        )
-    try:
-        response = get_sms_client().send_sms(phone, body)
-        message_id = _message_id(response)
-    except Exception as exc:
-        logger.exception("Staff notice failed for alert %s", alert_id)
-        StaffNotice.objects.filter(pk=notice.pk).update(
-            status=StaffNotice.STATUS_FAILED,
-            error_message=sanitize_error(str(exc))[:500],
-        )
-        return "failed"
-    if not message_id:
-        StaffNotice.objects.filter(pk=notice.pk).update(
-            status=StaffNotice.STATUS_FAILED,
-            error_message="SMS gateway returned no acceptance id. Handset delivery was not confirmed.",
-        )
-        return "failed"
-    now = timezone.now()
-    StaffNotice.objects.filter(pk=notice.pk).update(
-        status=StaffNotice.STATUS_ACCEPTED,
-        provider_message_id=str(message_id)[:255],
-        accepted_at=now,
-        error_message="",
-    )
-    if kind == StaffNotice.KIND_BACKUP:
-        Alert.objects.filter(pk=alert.pk, status=Alert.STATUS_PENDING, attention_version=version).update(
-            attention_status=Alert.ATTENTION_ESCALATED,
-            attention_escalated_at=now,
-        )
-    return "accepted"
+        if kind == StaffNotice.KIND_BACKUP:
+            body = (
+                f"MuzaGuard backup notice, not a public warning: station {alert.device_id} "
+                f"is {alert.risk_level} and has not been acknowledged. "
+                "Approval is still required before any community SMS."
+            )
+        else:
+            body = (
+                f"MuzaGuard coordinator notice, not a public warning: station {alert.device_id} "
+                f"is {alert.risk_level} and is waiting for approval. "
+                "Please open the dashboard. This message does not warn the community."
+            )
+        try:
+            response = get_sms_client().send_sms(phone, body)
+            message_id = _message_id(response)
+        except Exception as exc:
+            logger.exception("Staff notice failed for alert %s", alert_id)
+            notice.error_message = sanitize_error(str(exc))[:500]
+            notice.save(update_fields=["error_message"])
+            return "failed"
+        if not message_id:
+            notice.error_message = "SMS gateway returned no acceptance id. Handset delivery was not confirmed."
+            notice.save(update_fields=["error_message"])
+            return "failed"
+        now = timezone.now()
+        notice.status = StaffNotice.STATUS_ACCEPTED
+        notice.provider_message_id = str(message_id)[:255]
+        notice.accepted_at = now
+        notice.error_message = ""
+        notice.save(update_fields=["status", "provider_message_id", "accepted_at", "error_message"])
+        if kind == StaffNotice.KIND_BACKUP:
+            alert.attention_status = Alert.ATTENTION_ESCALATED
+            alert.attention_escalated_at = now
+            alert.save(update_fields=["attention_status", "attention_escalated_at"])
+        return "accepted"
 
 
 def arm_attention(alert_id: int) -> None:

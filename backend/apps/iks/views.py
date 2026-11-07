@@ -20,7 +20,7 @@ from apps.alerts.services import get_whatsapp_client
 from apps.core.permissions import IsRescueCoordinator, IsViewerOrAbove
 from apps.core.phone_crypto import mask_phone
 
-from .models import IksMedia, IksReport
+from .models import IksMedia, IksReport, Indicator
 from .serializers import IksReportSerializer, IndicatorSerializer
 from .services import (
     DuplicateWhatsAppMessage,
@@ -319,3 +319,43 @@ class WhatsAppWebhookView(APIView):
         # Meta retries any non-200 and would send the reply again. Describe the
         # outcome in JSON, but always acknowledge a signed post.
         return Response({"replies": replies}, status=status.HTTP_200_OK)
+
+
+class IksAudioReviewView(APIView):
+    """A person classifies a stored voice note. Audio does not classify itself."""
+
+    permission_classes = [IsRescueCoordinator]
+
+    def post(self, request, pk):
+        report = get_object_or_404(IksReport.objects.select_related("indicator"), pk=pk)
+        if report.media_type != IksReport.MEDIA_AUDIO or report.audio_review != "awaiting":
+            return Response(
+                {"detail": "Only an unreviewed voice note can be classified."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        decision = str(request.data.get("decision") or "").strip()
+        if decision == "not_a_sign":
+            report.audio_review = "not_a_sign"
+            report.indicator = None
+            report.save(update_fields=["audio_review", "indicator"])
+            report.matched_indicators.clear()
+            return Response(IksReportSerializer(report, context={"request": request}).data)
+        code = str(request.data.get("indicator_code") or "").strip()
+        try:
+            confidence = int(request.data.get("confidence"))
+        except (TypeError, ValueError):
+            confidence = 0
+        if not code or not 1 <= confidence <= 5:
+            return Response(
+                {"detail": "Choose an indicator and a confidence from 1 to 5."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        indicator = Indicator.objects.filter(code=code, active=True).first()
+        if indicator is None:
+            return Response({"detail": "That indicator is not active."}, status=status.HTTP_400_BAD_REQUEST)
+        report.indicator = indicator
+        report.confidence = confidence
+        report.audio_review = "classified"
+        report.save(update_fields=["indicator", "confidence", "audio_review"])
+        report.matched_indicators.set([indicator])
+        return Response(IksReportSerializer(report, context={"request": request}).data)

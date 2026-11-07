@@ -124,7 +124,7 @@ class Alert(models.Model):
         (ATTENTION_ESCALATED, "Backup notified, approval still required"),
         (ATTENTION_UNROUTED, "No duty contact configured"),
     )
-    attention_status = models.CharField(max_length=20, blank=True, default="")
+    attention_status = models.CharField(max_length=20, blank=True, default="", choices=ATTENTION_CHOICES)
     attention_version = models.PositiveIntegerField(default=1)
     attention_acknowledged_at = models.DateTimeField(null=True, blank=True)
     attention_acknowledged_by = models.ForeignKey(
