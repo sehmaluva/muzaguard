@@ -56,16 +56,14 @@ def station_alert_scope(device_id: str) -> tuple[str, str]:
 
     from apps.monitoring.models import MonitoringNode
 
+    from apps.alerts.site import effective_real_ward
+
     node = MonitoringNode.objects.filter(device_id=device_id).first()
-    if node is None or not (node.ward or "").strip():
-        return "", (
-            "This station is not linked to a ward, so nobody was messaged. "
-            "Set the ward on Monitoring Nodes. Other wards are not used, and "
-            "MuzaGuard does not guess a destination."
-        )
+    if node is None:
+        return "", "No station record exists for this device, so nobody was messaged."
     if node.is_simulated:
         return "", "This station is simulated, so the warning was not sent by SMS."
-    return node.ward, ""
+    return effective_real_ward(node.ward)
 
 
 def station_is_simulated(device_id: str) -> bool:
@@ -116,6 +114,7 @@ def register_or_update_recipient(
             is_active=True,
             registration_status=AlertRecipient.STATUS_COMPLETE,
             registration_step=AlertRecipient.STEP_DONE,
+            ward="ward_1",
         )
         recipient.set_phone(normalized)
         recipient.save()

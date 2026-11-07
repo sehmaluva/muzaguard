@@ -26,14 +26,18 @@ def attention_minutes() -> float:
 
 
 def _ward_for(device_id: str) -> tuple[str, str]:
+    from apps.alerts.site import effective_real_ward
     from apps.monitoring.models import MonitoringNode
 
     node = MonitoringNode.objects.filter(device_id=device_id).first()
-    if node is None or not (node.ward or "").strip():
-        return "", "This station has no ward, so no duty coordinator was messaged."
+    if node is None:
+        return "", "No station record exists, so no duty coordinator was messaged."
     if node.is_simulated:
         return "", "This station is simulated, so no duty coordinator was messaged."
-    return node.ward, ""
+    ward, block = effective_real_ward(node.ward)
+    if block:
+        return "", block
+    return ward, ""
 
 
 def _skip(alert, kind, version, note):

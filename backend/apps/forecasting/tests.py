@@ -328,14 +328,24 @@ class ForecastingTests(APITestCase):
         self.assertFalse(assessment.corroboration_applied)
         self.assertEqual(assessment.contributing_report_ids, [])
 
-    def test_unassigned_station_does_not_use_community_reports(self):
+    def test_blank_real_station_uses_chadereka_reports_and_not_another_ward(self):
         latest = timezone.now()
+        MonitoringNode.objects.create(device_id="NO-WARD", name="Gauge", ward="", is_simulated=False)
         self._reading("NO-WARD", latest - timedelta(minutes=30), 10.0)
-        self._reading("NO-WARD", latest, 13.0)
+        self._reading("NO-WARD", latest, 20.0)
         self._reports(2, confidence=5, ward="ward_1")
 
         assessment = assess_flood_risk("NO-WARD")
 
-        self.assertEqual(assessment.risk_level, "normal")
-        self.assertFalse(assessment.corroboration_applied)
-        self.assertIn("not linked to a ward", assessment.corroboration_reason)
+        self.assertEqual(assessment.sensor_risk_level, "moderate")
+        self.assertEqual(assessment.risk_level, "high")
+        self.assertTrue(assessment.corroboration_applied)
+        self.assertNotIn("not linked to a ward", assessment.corroboration_reason)
+
+        isolated = timezone.now()
+        MonitoringNode.objects.create(device_id="OTHER-ONLY", name="Other", ward="other")
+        self._reading("OTHER-ONLY", isolated - timedelta(minutes=30), 10.0)
+        self._reading("OTHER-ONLY", isolated, 20.0)
+        other = assess_flood_risk("OTHER-ONLY")
+        self.assertFalse(other.corroboration_applied)
+        self.assertEqual(other.risk_level, "moderate")

@@ -155,9 +155,10 @@ def corroboration_summary_for_device(device_id: str, now=None) -> dict:
     from apps.monitoring.models import MonitoringNode
 
     moment = now or timezone.now()
-    node = MonitoringNode.objects.filter(device_id=device_id).only("ward").first()
-    ward = (node.ward or "").strip() if node is not None else ""
-    if not ward:
+    from apps.alerts.site import PROJECT_LABEL, effective_real_ward
+
+    node = MonitoringNode.objects.filter(device_id=device_id).only("ward", "is_simulated").first()
+    if node is not None and node.is_simulated:
         hours = float(getattr(settings, "IKS_CORROBORATION_HOURS", 12))
         min_reports = int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2))
         min_confidence = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
@@ -169,10 +170,27 @@ def corroboration_summary_for_device(device_id: str, now=None) -> dict:
             "window_hours": hours,
             "min_reports": min_reports,
             "min_confidence": min_confidence,
-            "reason": (
-                "This station is not linked to a ward, so community reports were not used "
-                "to raise the level. A coordinator can set the ward. MuzaGuard does not guess one."
-            ),
+            "reason": "This station is simulated, so community reports were not used and SMS is not sent.",
+            "indicators": [],
+            "report_ids": [],
+            "qualifying_report_ids": [],
+            "association": "simulated",
+            "ward": "",
+        }
+    ward, block = effective_real_ward(node.ward if node is not None else "")
+    if block or node is None:
+        hours = float(getattr(settings, "IKS_CORROBORATION_HOURS", 12))
+        min_reports = int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2))
+        min_confidence = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
+        return {
+            "priority": "none",
+            "report_count": 0,
+            "qualifying_report_count": 0,
+            "strong_report_count": 0,
+            "window_hours": hours,
+            "min_reports": min_reports,
+            "min_confidence": min_confidence,
+            "reason": block or f"No station record exists, so reports were not applied to a guess outside {PROJECT_LABEL}.",
             "indicators": [],
             "report_ids": [],
             "qualifying_report_ids": [],

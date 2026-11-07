@@ -455,15 +455,9 @@ class IntakeApiTests(APITestCase):
         shona_replies = walk_whatsapp("263771110015", "nyoresa", "2", "wamid.ONB2")
         english_notice = "\n".join(english_replies)
         shona_notice = "\n".join(shona_replies)
-        live_english = tuple(
-            "Ward 1 Chadereka" if phrase == "Chadereka Ward 1" else phrase for phrase in english_required
-        )
-        live_shona = tuple(
-            "Ward 1 Chadereka" if phrase == "Chadereka Ward 1" else phrase for phrase in shona_required
-        )
-        for phrase in live_english:
+        for phrase in english_required:
             self.assertIn(phrase.casefold(), english_notice.casefold())
-        for phrase in live_shona:
+        for phrase in shona_required:
             self.assertIn(phrase.casefold(), shona_notice.casefold())
         self.assertIn(privacy_notice_sentence("en"), english_replies[5])
         self.assertIn(iks_instruction_sentence("en"), english_replies[6])

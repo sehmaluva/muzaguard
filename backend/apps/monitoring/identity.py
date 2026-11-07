@@ -37,11 +37,13 @@ def bind_node_for_submission(device_id: str, node_key: str):
 
     if node is None:
         try:
+            from apps.alerts.site import PROJECT_WARD
+
             node = MonitoringNode.objects.create(
                 device_id=device_id,
                 name=device_id,
                 is_simulated=False,
-                ward="",
+                ward=PROJECT_WARD,
                 village="",
                 hardware_note=HARDWARE_NOTE,
             )

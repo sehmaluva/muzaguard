@@ -95,23 +95,32 @@ def summarize_node(node: MonitoringNode, now=None) -> dict:
         age = (moment - latest.recorded_at).total_seconds() / 60.0
         contact = "stale" if age > stale_after_minutes() else "reporting"
     alert_state = "alert" if level in _ALERT_LEVELS else "none"
-    ward = (node.ward or "").strip()
+    from apps.alerts.site import PROJECT_LABEL, PROJECT_WARD, classify_stored_ward
+
+    stored = (node.ward or "").strip()
+    kind = classify_stored_ward(stored)
     if node.is_simulated:
+        ward = stored
         association = "simulated"
+        association_note = "Simulated station. It is shown on the map and is not used for live SMS."
+    elif kind == "other":
+        ward = stored
+        association = "other"
         association_note = (
-            "Simulated station. It is shown on the map and is not used for SMS."
+            f"Stored as outside {PROJECT_LABEL}. It is not included in {PROJECT_LABEL} warnings."
         )
-    elif not ward:
-        association = "unassigned"
+    elif kind == "conflict":
+        ward = stored
+        association = "conflict"
         association_note = (
-            "No ward is set. Community reports are not applied, and a warning "
-            "is not sent to any phone until a coordinator chooses the ward. "
-            "MuzaGuard does not guess one."
+            f"Stored ward {stored!r} is not {PROJECT_LABEL}. It was left unchanged and is not used for SMS."
         )
     else:
+        ward = PROJECT_WARD
         association = "ward"
         association_note = (
-            f"Linked to {ward_label(ward)}. Reports and SMS stay inside this ward."
+            f"Project site {PROJECT_LABEL}. Warnings stay inside this site. "
+            "An explicit other ward and simulated stations are not included."
         )
     gps = _gps_payload(node.device_id, latest)
     map_point = None
@@ -170,9 +179,12 @@ def summarize_nodes(now=None) -> dict:
             counts["reporting"] += 1
         if node["alert_state"] == "alert":
             counts["alert"] += 1
+    from apps.alerts.site import PROJECT_LABEL, PROJECT_WARD
+
     return {
         "counts": counts,
         "stale_after_minutes": stale_after_minutes(),
+        "project_site": {"ward": PROJECT_WARD, "label": PROJECT_LABEL},
         "nodes": nodes,
     }
 

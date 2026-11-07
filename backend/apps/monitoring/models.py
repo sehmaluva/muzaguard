@@ -6,7 +6,9 @@ from apps.alerts.registration import WARD_CHOICES
 class MonitoringNode(models.Model):
     """One physical or explicitly simulated station.
 
-    Ward is blank until a coordinator sets it. A blank ward is not Ward 1.
+    A blank ward on a real station means Chadereka Ward 1, the only project
+    site. An explicit other ward is not overwritten. A simulated station is
+    not given the live recipient list.
     ``node_key_hash`` is empty until a per-station key is registered. The
     shared device API key can still post for a station that has no key of its
     own, which is how the current ESP32 keeps working before it is reflashed.

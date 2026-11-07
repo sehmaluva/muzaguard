@@ -5,12 +5,6 @@ import { HydroChart } from "../components/charts/HydroChart";
 import { api } from "../services/api";
 import { MonitoringNodeSummary, MonitoringOverview, Reading } from "../types";
 
-const WARDS = [
-  { value: "", label: "Not set — do not guess" },
-  { value: "ward_1", label: "Ward 1 Chadereka" },
-  { value: "other", label: "Other" },
-];
-
 interface NodesPageProps {
   token: string;
   deviceId: string;
@@ -162,7 +156,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
     try {
       const updated = await api.updateMonitoringNode(token, selected.device_id, {
         name,
-        ward,
+        ward: ward === "" || ward === "ward_1" ? "ward_1" : ward,
         village,
       });
       setOverview((current) =>
@@ -186,7 +180,9 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
           <span className="eoc-eyebrow">STATIONS · GPS</span>
           <h1 className="eoc-page-title">Monitoring Nodes</h1>
           <p className="nodes-lead">
-            Each marker is a GPS fix from that station. A station with no fix stays in the list and is not given a position.
+            Project site: Chadereka Ward 1. Each marker is a GPS fix from that station.
+            A station with no fix stays in the list and is not given a position.
+            {overview?.project_site ? ` Configured site: ${overview.project_site.label}.` : ""}
           </p>
         </div>
       </header>
@@ -369,16 +365,18 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                     Name
                     <input value={name} onChange={(event) => setName(event.target.value)} maxLength={150} />
                   </label>
-                  <label>
-                    Ward
-                    <select value={ward} onChange={(event) => setWard(event.target.value)}>
-                      {WARDS.map((option) => (
-                        <option key={option.value || "unset"} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
-                  </label>
+                  <p className="nodes-note">
+                    {ward === "other"
+                      ? "This station is stored outside Chadereka Ward 1 and is excluded from Ward 1 warnings."
+                      : ward && ward !== "ward_1"
+                        ? `Stored ward “${ward}” was not recognised, so it was left unchanged.`
+                        : "Project site: Chadereka Ward 1. A blank real station uses this site. Simulated stations are not sent to live recipients."}
+                  </p>
+                  {ward && ward !== "ward_1" ? (
+                    <button type="button" className="btn btn-secondary" onClick={() => setWard("ward_1")}>
+                      Use Chadereka Ward 1
+                    </button>
+                  ) : null}
                   <label>
                     Village
                     <input value={village} onChange={(event) => setVillage(event.target.value)} maxLength={100} />
