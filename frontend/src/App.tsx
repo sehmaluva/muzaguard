@@ -340,6 +340,7 @@ export default function App() {
               onDeviceChange={setDeviceId}
               refreshToken={updatedAt ? updatedAt.toISOString() : ""}
               canEdit={canDecide}
+              isAdmin={isAdmin}
             />
           ) : null}
 

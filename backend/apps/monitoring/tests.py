@@ -99,9 +99,15 @@ class MonitoringNodeTests(APITestCase):
             format="json",
         )
         self.assertEqual(bad.status_code, status.HTTP_400_BAD_REQUEST)
+        denied = self.client.patch(
+            "/api/monitoring/nodes/ESP32-STATION-01/",
+            {"is_simulated": True},
+            format="json",
+        )
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
         good = self.client.patch(
             "/api/monitoring/nodes/ESP32-STATION-01/",
-            {"ward": "ward_1", "village": "Chadereka", "is_simulated": True},
+            {"ward": "Chadereka Ward 1", "village": "Chadereka"},
             format="json",
         )
         self.assertEqual(good.status_code, status.HTTP_200_OK, good.data)
@@ -109,6 +115,109 @@ class MonitoringNodeTests(APITestCase):
         self.assertEqual(node.ward, "ward_1")
         self.assertFalse(node.is_simulated)
         self.assertEqual(good.data["association"], "ward")
+
+    def test_only_an_admin_can_create_a_station(self):
+        self._auth(self.user)
+        denied = self.client.post("/api/monitoring/nodes/", {"device_id": "GAUGE-NEW"}, format="json")
+        self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
+        self._auth(self.coordinator)
+        also = self.client.post("/api/monitoring/nodes/", {"device_id": "GAUGE-NEW"}, format="json")
+        self.assertEqual(also.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertFalse(MonitoringNode.objects.filter(device_id="GAUGE-NEW").exists())
+
+        admin = get_user_model().objects.create_user(username="map_admin", password="AdminPassword123!")
+        Profile.objects.update_or_create(user=admin, defaults={"role": Profile.ROLE_ADMIN})
+        self._auth(admin)
+        created = self.client.post(
+            "/api/monitoring/nodes/",
+            {"device_id": "GAUGE-NEW", "name": "River gauge", "village": "Mapurazi"},
+            format="json",
+        )
+        self.assertEqual(created.status_code, status.HTTP_201_CREATED, created.data)
+        self.assertEqual(created.data["node"]["device_id"], "GAUGE-NEW")
+        self.assertEqual(created.data["node"]["ward"], "ward_1")
+        self.assertNotIn("node_key", created.data)
+        self.assertIn("not verified", created.data["node"]["hardware_note"].lower())
+        self.assertIsNone(created.data["node"]["map_point"])
+        node = MonitoringNode.objects.get(device_id="GAUGE-NEW")
+        self.assertEqual(node.ward, "ward_1")
+        self.assertFalse(node.is_simulated)
+        self.assertFalse(node.node_key_hash)
+
+        again = self.client.post("/api/monitoring/nodes/", {"device_id": "GAUGE-NEW"}, format="json")
+        self.assertEqual(again.status_code, status.HTTP_409_CONFLICT)
+        moved = self.client.patch(
+            "/api/monitoring/nodes/GAUGE-NEW/",
+            {"device_id": "GAUGE-OTHER"},
+            format="json",
+        )
+        self.assertEqual(moved.status_code, status.HTTP_400_BAD_REQUEST)
+
+        outside = self.client.post(
+            "/api/monitoring/nodes/",
+            {"device_id": "GAUGE-OUT", "ward": "other"},
+            format="json",
+        )
+        self.assertEqual(outside.status_code, status.HTTP_201_CREATED, outside.data)
+        self.assertEqual(outside.data["node"]["ward"], "other")
+        renamed = self.client.patch(
+            "/api/monitoring/nodes/GAUGE-OUT/",
+            {"name": "Still outside"},
+            format="json",
+        )
+        self.assertEqual(renamed.status_code, status.HTTP_200_OK)
+        self.assertEqual(MonitoringNode.objects.get(device_id="GAUGE-OUT").ward, "other")
+
+        simulated = self.client.post(
+            "/api/monitoring/nodes/",
+            {"device_id": "GAUGE-SIM", "is_simulated": True, "provision_node_key": True},
+            format="json",
+        )
+        self.assertEqual(simulated.status_code, status.HTTP_201_CREATED, simulated.data)
+        self.assertTrue(simulated.data["node"]["is_simulated"])
+        self.assertEqual(simulated.data["node"]["ward"], "")
+        issued = simulated.data["node_key"]
+        self.assertGreaterEqual(len(issued), 8)
+        self.assertNotIn(issued, str(simulated.data["node"]))
+        listed = self.client.get("/api/monitoring/nodes/")
+        blob = str(listed.data)
+        self.assertNotIn(issued, blob)
+        self.assertTrue(
+            next(item["has_node_key"] for item in listed.data["nodes"] if item["device_id"] == "GAUGE-SIM")
+        )
+        stored = MonitoringNode.objects.get(device_id="GAUGE-SIM").node_key_hash
+        self.assertNotEqual(stored, issued)
+
+        placed = self.client.post(
+            "/api/monitoring/nodes/",
+            {"device_id": "GAUGE-GPS", "lat": -16.4, "lng": 31.05},
+            format="json",
+        )
+        self.assertEqual(placed.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertFalse(MonitoringNode.objects.filter(device_id="GAUGE-GPS").exists())
+
+        legacy = self.client.post(
+            "/api/sensors/readings/",
+            {"device_id": "GAUGE-NEW", "water_level_cm": 12.5, "recorded_at": timezone.now().isoformat()},
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+        )
+        self.assertEqual(legacy.status_code, status.HTTP_201_CREATED, legacy.data)
+        blocked = self.client.post(
+            "/api/sensors/readings/",
+            {"device_id": "GAUGE-SIM", "water_level_cm": 12.5, "recorded_at": timezone.now().isoformat()},
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+        )
+        self.assertEqual(blocked.status_code, status.HTTP_403_FORBIDDEN)
+        accepted = self.client.post(
+            "/api/sensors/readings/",
+            {"device_id": "GAUGE-SIM", "water_level_cm": 12.5, "recorded_at": timezone.now().isoformat()},
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+            HTTP_X_NODE_KEY=issued,
+        )
+        self.assertEqual(accepted.status_code, status.HTTP_201_CREATED, accepted.data)
 
     def test_approval_messages_only_the_stations_ward(self):
         MonitoringNode.objects.create(device_id="GAUGE", name="Gauge", ward="ward_1")

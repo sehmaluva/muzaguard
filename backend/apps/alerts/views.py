@@ -531,13 +531,15 @@ class DutyContactListCreateView(APIView):
         return Response([_duty_payload(row) for row in DutyContact.objects.all()])
 
     def post(self, request):
-        from apps.alerts.registration import WARD_CHOICES
+        from apps.alerts.registration import match_ward
+        from apps.alerts.site import PROJECT_WARD
         from apps.core.phone_crypto import InvalidPhone
 
-        ward = str(request.data.get("ward") or "").strip()
+        raw_ward = str(request.data.get("ward") or "").strip()
+        ward = match_ward(raw_ward) if raw_ward else PROJECT_WARD
         slot = str(request.data.get("slot") or "").strip()
         name = str(request.data.get("name") or "").strip()
-        if ward not in dict(WARD_CHOICES) or slot not in (DutyContact.SLOT_DUTY, DutyContact.SLOT_BACKUP) or not name:
+        if not ward or slot not in (DutyContact.SLOT_DUTY, DutyContact.SLOT_BACKUP) or not name:
             return Response({"detail": "Ward, slot, and name are required."}, status=status.HTTP_400_BAD_REQUEST)
         contact = DutyContact(ward=ward, slot=slot, name=name, is_active=True)
         try:
