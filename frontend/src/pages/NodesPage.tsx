@@ -541,7 +541,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
               <p className="nodes-note">{selected.hardware_note}</p>
               <p className="nodes-thresholds">
                 Rate rule: normal below 0.2 cm/min, moderate from 0.2 and below 0.5, high at 0.5 and above.
-                Two classified reports at confidence 3 or more in 12 hours can raise a rising level by one step, and high stays high.
+                Distinct registered reporters in 12 hours are counted beside that band. The count does not change it.
               </p>
               {canEdit && !selected.is_simulated ? (
                 <form className="nodes-ward-form" onSubmit={saveAssociation}>

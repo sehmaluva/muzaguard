@@ -1,9 +1,8 @@
-"""Rate-of-rise decision, with one-step IKS corroboration.
+"""Rate-of-rise decision. Community reports are support, not a second risk score.
 
-The sensor rule is the only source of a risk level. Community reports can
-raise normal to moderate, or moderate to high, when they agree with a rising
-trend. They never create or raise an alert while the river is flat or falling,
-and a level that is already high stays high.
+The sensor rule is the only source of a risk level. The count of distinct
+registered reporters is shown beside that level. It does not raise it.
+Reports never create a warning on their own.
 """
 
 from dataclasses import asdict, dataclass
@@ -16,9 +15,6 @@ from apps.iks.services import corroboration
 from apps.sensors.models import SensorReading
 
 from .fallback import (
-    HIGH,
-    MODERATE,
-    NORMAL,
     rate_of_rise_assessment,
     rate_window_minutes,
 )
@@ -52,91 +48,23 @@ class FloodAssessment:
         return payload
 
 
-def _step_up(level: str) -> str:
-    if level == NORMAL:
-        return MODERATE
-    if level == MODERATE:
-        return HIGH
-    return HIGH
-
-
 def apply_corroboration(sensor_level: str | None, rate: float | None, summary: dict):
-    """Return level, status, applied, reason, and contributing report ids.
+    """Return the sensor level unchanged, plus support report ids.
 
-    ``raised`` means the level was increased. ``noted`` means reports were in
-    the window but the level was not increased. ``none`` means the window was empty.
+    The rate is not used to decide a step. It stays in the sensor explanation.
+    ``noted`` means classified reports are on file. ``none`` means the window
+    is empty. The applied flag is false. Saved rows that already recorded a
+    step are not rewritten.
     """
 
-    qualifying_ids = [int(pk) for pk in summary.get("qualifying_report_ids") or []]
+    del rate
+    support_ids = [int(pk) for pk in summary.get("qualifying_report_ids") or []]
     report_ids = [int(pk) for pk in summary.get("report_ids") or []]
-    agrees = summary.get("priority") == "raised"
-    rising = rate is not None and rate > 0
-
-    if sensor_level is None:
-        if report_ids:
-            return (
-                None,
-                "noted",
-                False,
-                (
-                    "Community reports are on file, but there is no rising sensor trend, "
-                    "so they do not create or raise an alert. "
-                    f"Report ids: {report_ids}."
-                ),
-                report_ids,
-            )
-        return None, "none", False, summary.get("reason") or "", []
-
-    if agrees and rising and sensor_level in (NORMAL, MODERATE):
-        raised = _step_up(sensor_level)
-        return (
-            raised,
-            "raised",
-            True,
-            (
-                f"Sensor trend is rising at {rate:.3f} cm/min ({sensor_level}). "
-                f"{len(qualifying_ids)} community report(s) in the corroboration window agree, "
-                f"so the level is raised from {sensor_level} to {raised}. "
-                f"Report ids: {qualifying_ids}."
-            ),
-            qualifying_ids,
-        )
-
-    if agrees and rising and sensor_level == HIGH:
-        return (
-            HIGH,
-            "noted",
-            False,
-            (
-                "Sensor trend is already high. Agreeing community reports are noted "
-                "and do not raise the level further. "
-                f"Report ids: {qualifying_ids}."
-            ),
-            qualifying_ids,
-        )
-
-    if agrees and not rising:
-        return (
-            sensor_level,
-            "noted",
-            False,
-            (
-                "Community reports meet the corroboration bar, but the sensor shows no rising trend, "
-                "so the level was not raised and reports alone do not create an alert. "
-                f"Report ids: {qualifying_ids}."
-            ),
-            qualifying_ids,
-        )
-
-    if report_ids:
-        return (
-            sensor_level,
-            "noted",
-            False,
-            summary.get("reason") or "Community reports were noted and did not raise the level.",
-            report_ids,
-        )
-    return sensor_level, "none", False, summary.get("reason") or "", []
+    status = "noted" if (support_ids or report_ids) else "none"
+    reason = summary.get("reason") or ""
+    if sensor_level is None and report_ids:
+        reason = f"{reason} There is no sensor band, so these reports do not create a warning.".strip()
+    return sensor_level, status, False, reason, support_ids
 
 
 def _compose(rate_explanation: str, corroboration_reason: str) -> str:

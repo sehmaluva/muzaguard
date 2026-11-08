@@ -111,6 +111,8 @@ export interface ReportEffectHistory {
   sensor_level: string | null;
   resulting_level: string | null;
   step_applied: boolean;
+  rule?: string;
+  rule_note?: string;
 }
 
 export interface ReportEffect {
@@ -130,6 +132,8 @@ export interface IksCorroboration {
   strong_report_count?: number;
   qualifying_report_count?: number;
   qualifying_reporter_count?: number;
+  support_count?: number;
+  risk_adjusted?: boolean;
   window_hours?: number;
   min_reports?: number;
   min_confidence?: number;

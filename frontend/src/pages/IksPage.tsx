@@ -291,8 +291,8 @@ export const IksPage: React.FC<IksPageProps> = ({
         <section className={`eoc-panel iks-summary priority-${corroboration.priority}`} aria-label="Corroboration summary">
           <div className="iks-summary-grid">
             <div>
-              <span className="panel-kicker">Status</span>
-              <strong className={`iks-priority-pill pill-${corroboration.priority}`}>{corroboration.priority}</strong>
+              <span className="panel-kicker">Sensor risk</span>
+              <strong>Unchanged</strong>
             </div>
             <div>
               <span className="panel-kicker">Window</span>
@@ -303,8 +303,8 @@ export const IksPage: React.FC<IksPageProps> = ({
               <strong className="iks-summary-count">{corroboration.report_count}</strong>
             </div>
             <div>
-              <span className="panel-kicker">Distinct reporters</span>
-              <strong className="iks-summary-count">{corroboration.qualifying_reporter_count ?? corroboration.qualifying_report_count ?? 0}</strong>
+              <span className="panel-kicker">Reporter support</span>
+              <strong className="iks-summary-count">{corroboration.support_count ?? corroboration.qualifying_reporter_count ?? corroboration.qualifying_report_count ?? 0}</strong>
             </div>
           </div>
           <p className="iks-summary-reason">{corroboration.reason}</p>

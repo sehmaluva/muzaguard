@@ -377,11 +377,10 @@ COORDINATOR_ATTENTION_MINUTES = float(os.environ.get("COORDINATOR_ATTENTION_MINU
 # report does not carry its own coordinates.
 IKS_DEFAULT_LAT = float(os.environ.get("IKS_DEFAULT_LAT", "-16.40"))
 IKS_DEFAULT_LNG = float(os.environ.get("IKS_DEFAULT_LNG", "31.05"))
-# Reports in this window can raise a rising sensor trend by one step
-# (normal -> moderate, moderate -> high). They never create an alert when
-# the sensor is flat or falling. Defaults: 2 reports at confidence >= 3
-# inside 12 hours. Lower MIN_REPORTS to 1 if a single confident report
-# should be enough.
+# Reports in this window are counted as support beside the sensor risk.
+# They do not change that risk. MIN_REPORTS is unused and kept so an old
+# environment variable does not crash a deploy. Confidence still decides
+# whether a classified report qualifies for the count.
 IKS_CORROBORATION_HOURS = float(os.environ.get("IKS_CORROBORATION_HOURS", "12"))
 IKS_CORROBORATION_MIN_REPORTS = int(os.environ.get("IKS_CORROBORATION_MIN_REPORTS", "2"))
 IKS_CORROBORATION_MIN_CONFIDENCE = int(

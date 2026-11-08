@@ -64,7 +64,7 @@ These environment variables override the defaults. They are optional:
 - `FORECASTING_RATE_HIGH_CM_PER_MIN` (0.5)
 - `FORECASTING_EXPECTED_INTERVAL_MINUTES` (15) and `FORECASTING_GAP_TOLERANCE` (1.5), a sampling note only; they do not change the level
 - `IKS_CORROBORATION_HOURS` (12)
-- `IKS_CORROBORATION_MIN_REPORTS` (2)
+- `IKS_CORROBORATION_MIN_REPORTS` is unused. Reporter support is a count, not a gate. The variable remains so older environments still start.
 - `IKS_CORROBORATION_MIN_CONFIDENCE` (3)
 
 ```text

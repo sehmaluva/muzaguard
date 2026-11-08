@@ -190,7 +190,9 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(IksReport.objects.filter(indicator__isnull=True).count(), 1)
         IksReport.objects.exclude(indicator__isnull=True).update(ward="ward_1")
         summary = corroboration()
-        self.assertEqual(summary["priority"], "raised")
+        self.assertEqual(summary["priority"], "noted")
+        self.assertEqual(summary["support_count"], 2)
+        self.assertFalse(summary["risk_adjusted"])
         self.assertEqual(summary["qualifying_report_count"], 2)
         self.assertNotIn(
             IksReport.objects.get(whatsapp_message_id="wamid.NOISE").pk,
