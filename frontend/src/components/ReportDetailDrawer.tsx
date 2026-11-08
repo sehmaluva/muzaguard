@@ -99,9 +99,9 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
               <AudioPlayerWidget src={report.media_url} title="Voice note" caption={report.media_caption} />
             ) : null}
             <section className="report-effect">
-              <h3>Effect now</h3>
-              <p>{effect?.summary || "Effect has not been loaded."}</p>
-              <p className="report-effect-label">{effect?.current_eligibility === "counts" ? "Counts as one registered reporter" : "Does not count as another person"}</p>
+              <h3>Support now</h3>
+              <p>{effect?.summary || "Support has not been loaded."}</p>
+              <p className="report-effect-label">{effect?.current_eligibility === "counts" ? "Qualifies for the support count now" : "Does not qualify for the support count now"}</p>
               {(effect?.blocking_reasons || []).map((reason) => (
                 <p key={reason.code}>{reason.text}</p>
               ))}
@@ -116,8 +116,9 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
               ) : null}
               {(effect?.historical || []).map((row) => (
                 <p key={`${row.device_id}-${row.evaluated_at}`}>
-                  {row.device_id}: sensor {row.sensor_level || "unknown"} to {row.resulting_level || "unknown"}
-                  {row.step_applied ? ", step applied" : ", step not applied"}. Evaluated {formatHarare(row.evaluated_at)}.
+                  {row.device_id}: sensor {row.sensor_level || "unknown"} to {row.resulting_level || "unknown"}.{" "}
+                  {row.rule_note || (row.step_applied ? "Historical rule: the level was raised. That rule is no longer used." : "Evidence only. The sensor level was not adjusted.")}{" "}
+                  Evaluated {formatHarare(row.evaluated_at)}.
                 </p>
               ))}
             </section>

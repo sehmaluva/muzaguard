@@ -330,7 +330,8 @@ class IksReportingTests(APITestCase):
             report.set_reporter_phone(f"+26377005000{index}")
             report.save()
         summary = corroboration(now)
-        self.assertEqual(summary["priority"], "raised")
+        self.assertEqual(summary["priority"], "noted")
+        self.assertFalse(summary["risk_adjusted"])
         self.assertEqual(Alert.objects.count(), 0)
 
     def test_verify_token_challenge(self):
@@ -568,7 +569,8 @@ class IksReportingTests(APITestCase):
         self.assertEqual(second.status_code, status.HTTP_200_OK)
         IksReport.objects.update(ward="ward_1")
         summary = corroboration()
-        self.assertEqual(summary["priority"], "raised")
+        self.assertEqual(summary["priority"], "noted")
+        self.assertFalse(summary["risk_adjusted"])
         self.assertGreaterEqual(summary["qualifying_report_count"], 2)
         self.assertEqual(summary["min_confidence"], 3)
         self.assertEqual(Alert.objects.count(), 0)

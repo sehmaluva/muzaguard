@@ -231,21 +231,19 @@ def _distinct_reporters(reports):
 
 
 def corroboration(now=None, ward=None):
-    """Summarise resident reports in the corroboration window.
+    """Count distinct registered reporters beside the sensor risk.
 
-    ``priority`` is ``raised`` when enough reports meet the confidence bar.
-    That flag does not send an alert. The rate-of-rise decision raises the
-    sensor level by one step only when this priority is ``raised`` and the
-    river is actually rising.
+    The count is support for a coordinator to review. It does not change the
+    sensor risk and it is not a measured probability. ``min_reports`` is still
+    returned so older clients keep a field, and it is not used as a gate.
+    ``priority`` is ``noted`` when any classified report is in the window and
+    ``none`` when the window is empty. It is not ``raised``.
     """
 
     moment = now or timezone.now()
     hours = float(getattr(settings, "IKS_CORROBORATION_HOURS", 12))
-    min_reports = int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2))
     min_confidence = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
     since = moment - timedelta(hours=hours)
-    # Unclassified reports (no matched indicator) are kept for review and
-    # do not count toward the corroboration step.
     reports_qs = IksReport.objects.filter(reported_at__gte=since, indicator__isnull=False)
     if ward is not None:
         reports_qs = reports_qs.filter(ward=ward)
@@ -253,41 +251,43 @@ def corroboration(now=None, ward=None):
     qualifying = [report for report in reports if report.confidence >= min_confidence]
     strong = [report for report in reports if report.confidence >= 4]
     grouped = _distinct_reporters(qualifying)
-    reporter_count = max((len(people) for people in grouped.values()), default=0)
-    representative_ids = []
-    for people in grouped.values():
-        if len(people) >= max(min_reports, 1):
-            representative_ids.extend(report_id for report_id, _ref in people)
-    if reporter_count >= max(min_reports, 1):
-        priority = "raised"
-        reason = (
-            f"{reporter_count} distinct registered reporter(s) in one ward, "
-            f"in the last {hours:g} h, meet the minimum of {min_reports} "
-            f"at confidence {min_confidence} or higher. "
-            "Repeated messages from the same registered number count once. "
-            "If the sensor trend is rising they can raise the level by one step. "
-            "Reports alone do not create an alert. "
-            "This is a registered identity, not proof against two SIM cards."
-        )
-    elif reports:
+    if grouped:
+        strongest = max(grouped, key=lambda name: len(grouped[name]))
+        people = grouped[strongest]
+    else:
+        strongest = ""
+        people = []
+    support_count = len(people)
+    representative_ids = [report_id for report_id, _ref in people]
+    if reports:
         priority = "noted"
         reason = (
-            f"{len(reports)} classified report(s) are in the last {hours:g} h, "
-            f"from {sum(len(people) for people in grouped.values())} distinct registered reporter(s) in any one ward. "
-            f"The minimum is {min_reports} at confidence {min_confidence} or higher. "
-            "Reports without a registered identity, another ward, or a repeated sender are not extra people."
+            f"Support from {support_count} distinct registered reporter(s)"
+            f"{f' in {strongest}' if strongest else ''} "
+            f"over the last {hours:g} h, at confidence {min_confidence} or higher. "
+            "Repeated messages from the same registered number count once. "
+            "The count is additional support for review. "
+            "It does not change the sensor risk, it is not a measured probability, "
+            "and a registered phone is not proof of a different person. "
+            "Reports alone do not create a warning."
         )
     else:
         priority = "none"
-        reason = "No classified community reports have arrived in the corroboration window."
+        reason = (
+            f"No classified community reports in the last {hours:g} h. "
+            "Sensor risk is unchanged."
+        )
     return {
         "priority": priority,
         "report_count": len(reports),
-        "qualifying_report_count": reporter_count,
-        "qualifying_reporter_count": reporter_count,
+        "qualifying_report_count": support_count,
+        "qualifying_reporter_count": support_count,
+        "support_count": support_count,
+        "risk_adjusted": False,
+        "min_reports_used": False,
         "strong_report_count": len(strong),
         "window_hours": hours,
-        "min_reports": min_reports,
+        "min_reports": int(getattr(settings, "IKS_CORROBORATION_MIN_REPORTS", 2)),
         "min_confidence": min_confidence,
         "reason": reason,
         "indicators": sorted({report.indicator.name_en for report in reports}),
@@ -295,8 +295,6 @@ def corroboration(now=None, ward=None):
         "qualifying_report_ids": representative_ids,
         "qualifying_reporter_refs": [
             {"report_id": report_id, "reporter_ref": ref}
-            for people in grouped.values()
-            if len(people) >= max(min_reports, 1)
             for report_id, ref in people
         ],
     }
@@ -384,22 +382,30 @@ def explain_report_effect(report, now=None):
 
         saved = RiskAssessment.objects.filter(contributing_report_ids__contains=[report.pk]).order_by("-created_at")[:8]
         for row in saved:
+            applied = bool(row.corroboration_applied)
             historical.append({
                 "device_id": row.device_id,
                 "evaluated_at": row.created_at.isoformat(),
                 "sensor_level": row.sensor_risk_level or None,
                 "resulting_level": row.risk_level or None,
-                "step_applied": bool(row.corroboration_applied),
+                "step_applied": applied,
+                "rule": "historical_step" if applied else "evidence_only",
+                "rule_note": (
+                    "Recorded under the previous rule, which could raise the sensor level by one step. That rule is no longer used."
+                    if applied
+                    else "Recorded as evidence. The sensor level was not adjusted."
+                ),
             })
     except Exception:
         historical = []
     if counts:
         summary = (
-            f"Could count now as one of the {min_reports} registered reporters needed in this ward. "
-            "That does not by itself mean an alert was raised."
+            "Qualifies for the support count now. "
+            "It does not change the sensor risk. "
+            "The count is not a measured probability."
         )
     else:
-        summary = "Does not count as an independent reporter for a decision made now."
+        summary = "Does not qualify for the support count now. The sensor risk is unchanged."
     return {
         "current_eligibility": "counts" if counts else "does_not_count",
         "summary": summary,

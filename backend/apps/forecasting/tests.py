@@ -207,9 +207,9 @@ class ForecastingTests(APITestCase):
 
         self.assertEqual(assessment.sensor_risk_level, "normal")
         self.assertAlmostEqual(assessment.rate_cm_per_min, 0.1, places=5)
-        self.assertEqual(assessment.risk_level, "moderate")
-        self.assertEqual(assessment.corroboration_status, "raised")
-        self.assertTrue(assessment.corroboration_applied)
+        self.assertEqual(assessment.risk_level, "normal")
+        self.assertEqual(assessment.corroboration_status, "noted")
+        self.assertFalse(assessment.corroboration_applied)
         self.assertEqual(assessment.contributing_report_ids, [report.pk for report in reports])
 
     def test_agreeing_reports_raise_moderate_to_high(self):
@@ -222,9 +222,9 @@ class ForecastingTests(APITestCase):
         assessment = assess_flood_risk("RAISE-M")
 
         self.assertEqual(assessment.sensor_risk_level, "moderate")
-        self.assertEqual(assessment.risk_level, "high")
-        self.assertEqual(assessment.corroboration_status, "raised")
-        self.assertTrue(assessment.corroboration_applied)
+        self.assertEqual(assessment.risk_level, "moderate")
+        self.assertEqual(assessment.corroboration_status, "noted")
+        self.assertFalse(assessment.corroboration_applied)
 
     def test_high_stays_high_when_reports_agree(self):
         latest = timezone.now()
@@ -253,7 +253,7 @@ class ForecastingTests(APITestCase):
         self.assertEqual(assessment.risk_level, "normal")
         self.assertFalse(assessment.corroboration_applied)
         self.assertEqual(assessment.corroboration_status, "noted")
-        self.assertIn("no rising trend", assessment.corroboration_reason)
+        self.assertIn("does not change the sensor risk", assessment.corroboration_reason)
         self.assertEqual(Alert.objects.filter(device_id="FLAT").count(), 0)
 
     def test_reports_alone_never_create_an_alert(self):
@@ -338,8 +338,8 @@ class ForecastingTests(APITestCase):
         assessment = assess_flood_risk("NO-WARD")
 
         self.assertEqual(assessment.sensor_risk_level, "moderate")
-        self.assertEqual(assessment.risk_level, "high")
-        self.assertTrue(assessment.corroboration_applied)
+        self.assertEqual(assessment.risk_level, "moderate")
+        self.assertFalse(assessment.corroboration_applied)
         self.assertNotIn("not linked to a ward", assessment.corroboration_reason)
 
         isolated = timezone.now()

@@ -227,15 +227,11 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           <p className="threat-explanation">
             {review?.gated_decision.explanation || "Waiting for two water-level readings in the rate window."}
           </p>
-          {review?.gated_decision.corroboration_status ? (
-            <p className="threat-explanation">
-              Corroboration {review.gated_decision.corroboration_status}
-              {review.gated_decision.contributing_report_ids?.length
-                ? ` (reports ${review.gated_decision.contributing_report_ids.join(", ")})`
-                : ""}
-              . {review.gated_decision.corroboration_reason}
-            </p>
-          ) : null}
+          <p className="threat-explanation">
+            Sensor risk {riskLevel || "unknown"}. Registered reporter support{" "}
+            {review?.iks_corroboration.support_count ?? review?.iks_corroboration.qualifying_reporter_count ?? 0}.
+            More reporters are additional support for review, not a higher risk and not a measured probability.
+          </p>
         </div>
       </div>
 
@@ -360,14 +356,12 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
           <div className="metric-body">
             <span className="metric-big-num">
-              {review?.iks_corroboration.report_count ?? 0}
+              {review?.iks_corroboration.support_count ?? review?.iks_corroboration.qualifying_reporter_count ?? 0}
             </span>
-            <span className="metric-unit">reports</span>
+            <span className="metric-unit">reporters</span>
           </div>
           <div className="metric-footer">
-            <span className={`badge badge-${review?.iks_corroboration.priority === "raised" ? "risk-high" : "muted"} badge-sm`}>
-              IKS {review?.iks_corroboration.priority.toUpperCase() || "NONE"}
-            </span>
+            <span className="badge badge-muted badge-sm">Support, not a higher risk</span>
           </div>
         </div>
       </div>
@@ -401,9 +395,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <Cpu size={24} />
           </div>
           <div className="module-card-content">
-            <h3>Rate of rise & corroboration</h3>
+            <h3>Rate of rise and reporter support</h3>
             <p>
-              Time-window rate of rise (normal, moderate, high), indigenous-knowledge corroboration, and the pending warning it queues for approval.
+              The warning band comes from the rate of rise. Distinct registered reporters are counted beside it and do not change that band.
             </p>
             <span className="module-action-link">
               <span>View the decision</span>

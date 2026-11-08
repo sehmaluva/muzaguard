@@ -55,7 +55,8 @@ class DistinctReporterTests(APITestCase):
         self._report("+263770030012")
         summary = corroboration(self.now, ward="ward_1")
         self.assertEqual(summary["qualifying_reporter_count"], 2)
-        self.assertEqual(summary["priority"], "raised")
+        self.assertEqual(summary["priority"], "noted")
+        self.assertFalse(summary["risk_adjusted"])
         self.assertEqual(len(summary["qualifying_report_ids"]), 2)
 
     def test_low_confidence_old_reports_other_wards_and_missing_identity_do_not_count(self):
@@ -109,6 +110,9 @@ class DistinctReporterTests(APITestCase):
         self.assertEqual(first.data["effect"]["historical"][0]["sensor_level"], "normal")
         self.assertEqual(first.data["effect"]["historical"][0]["resulting_level"], "moderate")
         self.assertTrue(first.data["effect"]["historical"][0]["step_applied"])
+        self.assertEqual(first.data["effect"]["historical"][0]["rule"], "historical_step")
+        self.assertIn("no longer used", first.data["effect"]["historical"][0]["rule_note"])
+        self.assertIn("does not change the sensor risk", first.data["effect"]["summary"])
         self.assertIsNotNone(first.data["submitted_at"])
         self.assertNotIn("+263770030051", str(first.data))
 

@@ -180,7 +180,9 @@ export default function ReviewPage({
       {review ? (
         <>
           <p className={`callout callout-${review.iks_corroboration.priority}`}>
-            <span className="callout-label">IKS {review.iks_corroboration.priority}</span>
+            <span className="callout-label">
+              Reporter support {review.iks_corroboration.support_count ?? review.iks_corroboration.qualifying_reporter_count ?? 0}
+            </span>
             <span>
               {review.iks_corroboration.reason}
               {review.iks_corroboration.indicators.length

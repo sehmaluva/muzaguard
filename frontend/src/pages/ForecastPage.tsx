@@ -117,7 +117,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
         <div className="eoc-panel-header">
           <div>
             <span className="panel-kicker">OPERATIONAL RULE</span>
-            <h3>Rate of rise, then corroboration</h3>
+            <h3>Rate of rise, with reporter support beside it</h3>
           </div>
           {gated ? <StatusBadge type="risk" value={gated.risk_level} /> : null}
         </div>
@@ -134,8 +134,10 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
             Window: {gated?.window_minutes != null ? `${gated.window_minutes} min` : "—"}.
           </p>
           <p className="text-muted">
-            Corroboration: {gated?.corroboration_status || "none"}
-            {gated?.corroboration_applied ? " (level raised one step)" : ""}.
+            Reporter support is separate from this sensor level.
+            {gated?.corroboration_applied
+              ? " Historical rule: this saved decision raised the level by one step. That rule is no longer used."
+              : " This decision does not adjust the sensor risk for community reports."}
             {reportIds.length ? ` Report ids: ${reportIds.join(", ")}.` : ""}
           </p>
           {gated?.corroboration_reason ? <p>{gated.corroboration_reason}</p> : null}
