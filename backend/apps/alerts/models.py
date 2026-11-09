@@ -474,3 +474,49 @@ class StaffNotice(models.Model):
         normalized = require_e164(raw)
         self.phone_ciphertext = encrypt_phone(normalized)
         self.phone_hash = hash_phone(normalized)
+
+
+class SmsChannelSettings(models.Model):
+    """Which public SMS providers a coordinator approval uses.
+
+    Twilio is the primary path when its environment variables are set.
+    Africa's Talking can be turned on as a second send of the same warning.
+    """
+
+    PRIMARY_TWILIO = "twilio"
+    PRIMARY_AFRICASTALKING = "africastalking"
+    PRIMARY_CHOICES = (
+        (PRIMARY_TWILIO, "Twilio"),
+        (PRIMARY_AFRICASTALKING, "Africa's Talking"),
+    )
+
+    primary_provider = models.CharField(
+        max_length=32,
+        choices=PRIMARY_CHOICES,
+        default=PRIMARY_AFRICASTALKING,
+    )
+    secondary_enabled = models.BooleanField(default=False)
+
+    class Meta:
+        verbose_name = "SMS channel settings"
+
+    @classmethod
+    def load(cls):
+        from django.conf import settings
+
+        configured = bool(
+            getattr(settings, "TWILIO_ACCOUNT_SID", "")
+            and getattr(settings, "TWILIO_AUTH_TOKEN", "")
+            and (
+                getattr(settings, "TWILIO_FROM_NUMBER", "")
+                or getattr(settings, "TWILIO_MESSAGING_SERVICE_SID", "")
+            )
+        )
+        row, _created = cls.objects.get_or_create(
+            pk=1,
+            defaults={
+                "primary_provider": cls.PRIMARY_TWILIO if configured else cls.PRIMARY_AFRICASTALKING,
+                "secondary_enabled": False,
+            },
+        )
+        return row

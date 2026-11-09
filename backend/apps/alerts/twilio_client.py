@@ -31,18 +31,20 @@ class MockTwilioClient:
 
 
 class _SdkTwilioClient:
-    def __init__(self, account_sid: str, auth_token: str, from_number: str):
+    def __init__(self, account_sid: str, auth_token: str, from_number: str, messaging_service_sid: str = ""):
         from twilio.rest import Client
 
         self.client = Client(account_sid, auth_token)
         self.from_number = from_number
+        self.messaging_service_sid = messaging_service_sid
 
     def send_sms(self, phone_number: str, message: str) -> dict:
-        result = self.client.messages.create(
-            to=phone_number,
-            from_=self.from_number,
-            body=message,
-        )
+        payload = {"to": phone_number, "body": message}
+        if self.messaging_service_sid:
+            payload["messaging_service_sid"] = self.messaging_service_sid
+        else:
+            payload["from_"] = self.from_number
+        result = self.client.messages.create(**payload)
         return {
             "sid": result.sid,
             "status": result.status,
@@ -56,24 +58,25 @@ class TwilioClient:
     """Delegate to real Twilio SDK or mock based on configured credentials."""
 
     def __init__(self):
-        account_sid = getattr(settings, "TWILIO_ACCOUNT_SID", os.environ.get("TWILIO_ACCOUNT_SID", ""))
-        auth_token = getattr(settings, "TWILIO_AUTH_TOKEN", os.environ.get("TWILIO_AUTH_TOKEN", ""))
-        from_number = getattr(
-            settings,
-            "TWILIO_FROM_PHONE_NUMBER",
-            os.environ.get("TWILIO_FROM_PHONE_NUMBER", "+15550001234"),
-        )
-        if account_sid and auth_token:
+        account_sid = getattr(settings, "TWILIO_ACCOUNT_SID", "") or ""
+        auth_token = getattr(settings, "TWILIO_AUTH_TOKEN", "") or ""
+        from_number = getattr(settings, "TWILIO_FROM_NUMBER", "") or ""
+        messaging_sid = getattr(settings, "TWILIO_MESSAGING_SERVICE_SID", "") or ""
+        if account_sid and auth_token and (from_number or messaging_sid):
             try:
-                self._client = _SdkTwilioClient(account_sid, auth_token, from_number)
+                self._client = _SdkTwilioClient(account_sid, auth_token, from_number, messaging_sid)
                 self.using_mock = False
             except Exception:
-                logger.warning("Twilio SDK unavailable or connection error; using mock client.")
-                self._client = MockTwilioClient()
+                logger.warning("Twilio SDK could not start.")
+                self._client = None
                 self.using_mock = True
         else:
-            self._client = MockTwilioClient()
+            self._client = None
             self.using_mock = True
 
     def send_sms(self, phone_number: str, message: str) -> dict:
+        if self._client is None:
+            raise RuntimeError(
+                "Twilio is selected but TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and a sender are not set."
+            )
         return self._client.send_sms(phone_number, message)

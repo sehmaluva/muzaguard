@@ -72,6 +72,7 @@ class SensorReadingAPITests(APITestCase):
         self.assertEqual(reading.gps_status, SensorReading.GPS_NO_FIX)
         self.assertEqual(reading.temperature_c, 23.4)
         self.assertEqual(reading.humidity_pct, 61.0)
+        self.assertFalse(reading.rain_detected)
 
         missed = {
             "device_id": "ESP32-STATION-01",

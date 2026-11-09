@@ -55,7 +55,9 @@ The API returns a mask to admins, for example `+263 77 *** **89`. Other roles do
 
 `backend/apps/forecasting/fallback.py` computes centimetres per minute over `FORECASTING_RATE_WINDOW_MINUTES` (default 60). Thresholds default to 0.2 and 0.5 cm/min: normal, moderate, high. A flat or falling river is normal. One reading is unknown.
 
-`backend/apps/forecasting/decision.py` then applies corroboration. Two or more classified reports at confidence 3 or higher in the last 12 hours, together with a positive rate, raise normal to moderate or moderate to high. Unclassified text does not count. Reports never open an alert by themselves.
+`backend/apps/forecasting/decision.py` keeps that sensor level. Distinct registered reporters are counted beside it and do not change it. A positive rate with a wet rain plate in the same window is labelled "Local rainfall likely contributing". A positive rate with no local rain is labelled "Possible upstream inflow or dam release, check upstream reports". That label is indicative only.
+
+Public SMS uses Twilio as the primary provider when `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_FROM_NUMBER` or `TWILIO_MESSAGING_SERVICE_SID` are set. Africa's Talking can be turned on as a second send of the same approved warning. A Twilio trial account can text only verified numbers. The dashboard toggle is `GET` and `PATCH /api/alerts/sms-channels/`.
 
 These environment variables override the defaults. They are optional:
 
