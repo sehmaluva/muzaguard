@@ -11,6 +11,34 @@ from apps.sensors.models import SensorReading
 # trustworthy sample time, so the ingest rejects it instead of storing it.
 RECORDED_AT_MAX_FUTURE_SKEW = timedelta(minutes=5)
 _NULL_ISLAND = 1e-7
+# The repo sketch uses rain_detected. Older posts may use another wet/dry name.
+_RAIN_KEYS = ("rain_detected", "raining", "is_raining", "rain", "wet", "rain_wet", "rain_state")
+_BUZZER_KEYS = ("buzzer_active", "buzzer", "alarm", "flood_alarm")
+
+
+def _coerce_bool(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        text = value.strip().lower()
+        if text in ("1", "true", "yes", "wet", "rain", "raining", "on"):
+            return True
+        if text in ("0", "false", "no", "dry", "off"):
+            return False
+    return None
+
+
+def _first_bool(attrs, raw, flags, keys):
+    for source in (attrs, raw if isinstance(raw, dict) else {}, flags if isinstance(flags, dict) else {}):
+        for key in keys:
+            if key not in source:
+                continue
+            parsed = _coerce_bool(source.get(key))
+            if parsed is not None:
+                return parsed
+    return None
 
 
 class LocationField(serializers.Field):
@@ -48,6 +76,7 @@ class SensorReadingSerializer(serializers.ModelSerializer):
     # server then stamps arrival time so rate-of-rise still has a timestamp.
     recorded_at = serializers.DateTimeField(required=False, allow_null=True)
     rain_detected = serializers.BooleanField(required=False, allow_null=True)
+    buzzer_active = serializers.BooleanField(required=False, allow_null=True)
     gps_fix_at = serializers.DateTimeField(required=False, allow_null=True)
     # The station row decides this. A payload cannot mark itself simulated.
     is_simulated = serializers.BooleanField(read_only=True)
@@ -64,6 +93,7 @@ class SensorReadingSerializer(serializers.ModelSerializer):
             "water_level_cm",
             "rainfall_mm",
             "rain_detected",
+            "buzzer_active",
             "temperature_c",
             "humidity_pct",
             "soil_moisture_pct",
@@ -127,8 +157,12 @@ class SensorReadingSerializer(serializers.ModelSerializer):
         satellites = flags.get("satellites")
         if type(satellites) is int and 0 <= satellites <= 99:
             attrs["gps_satellite_count"] = satellites
-        if attrs.get("rain_detected") is None and "rain_detected" in flags:
-            attrs["rain_detected"] = bool(flags.get("rain_detected"))
+        rain = _first_bool(attrs, self.initial_data, flags, _RAIN_KEYS)
+        if rain is not None:
+            attrs["rain_detected"] = rain
+        buzzer = _first_bool(attrs, self.initial_data, flags, _BUZZER_KEYS)
+        if buzzer is not None:
+            attrs["buzzer_active"] = buzzer
         return attrs
 
     def create(self, validated_data):

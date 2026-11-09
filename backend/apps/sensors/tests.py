@@ -96,6 +96,101 @@ class SensorReadingAPITests(APITestCase):
         self.assertIsNone(echo.water_level_cm)
         self.assertIsNone(echo.rainfall_mm)
 
+    def test_two_second_posts_are_accepted(self):
+        payload = {
+            "device_id": "ESP32-STATION-01",
+            "water_level_cm": 9.0,
+            "temperature_c": 23.0,
+            "humidity_pct": 55.0,
+            "data_quality_flags": {
+                "water_level_valid": True,
+                "rainfall_valid": False,
+                "gps_fix": False,
+            },
+        }
+        for level in (9.0, 10.5, 12.0):
+            body = {**payload, "water_level_cm": level}
+            response = self.client.post(
+                self.post_url,
+                body,
+                format="json",
+                HTTP_X_DEVICE_API_KEY="test-device-key",
+                HTTP_X_NODE_KEY="",
+            )
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        self.assertEqual(SensorReading.objects.filter(device_id="ESP32-STATION-01").count(), 3)
+
+    def test_user_sketch_accepts_current_payload_and_optional_new_fields(self):
+        current = {
+            "device_id": "ESP32-STATION-01",
+            "water_level_cm": 10.0,
+            "temperature_c": 23.4,
+            "humidity_pct": 61.0,
+            "data_quality_flags": {
+                "water_level_valid": True,
+                "rainfall_valid": False,
+                "dht_valid": True,
+                "gps_fix": False,
+                "gps_fix_stale": False,
+                "satellites": 0,
+            },
+        }
+        bare = self.client.post(
+            self.post_url,
+            current,
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+            HTTP_X_NODE_KEY="",
+        )
+        self.assertEqual(bare.status_code, status.HTTP_201_CREATED, bare.data)
+        stored = SensorReading.objects.get(pk=bare.data["id"])
+        self.assertIsNone(stored.rainfall_mm)
+        self.assertIsNone(stored.rain_detected)
+        self.assertIsNone(stored.buzzer_active)
+        self.assertIsNotNone(stored.recorded_at)
+        self.assertNotIn("recorded_at", current)
+        self.assertNotIn("rainfall_mm", current)
+
+        flagged = {
+            **current,
+            "water_level_cm": 22.0,
+            "data_quality_flags": {
+                **current["data_quality_flags"],
+                "rain_detected": True,
+                "buzzer_active": True,
+            },
+        }
+        with_flags = self.client.post(
+            self.post_url,
+            flagged,
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+            HTTP_X_NODE_KEY="",
+        )
+        self.assertEqual(with_flags.status_code, status.HTTP_201_CREATED, with_flags.data)
+        wet = SensorReading.objects.get(pk=with_flags.data["id"])
+        self.assertTrue(wet.rain_detected)
+        self.assertTrue(wet.buzzer_active)
+        self.assertIsNone(wet.rainfall_mm)
+
+        named = {
+            **current,
+            "water_level_cm": 25.0,
+            "buzzer_active": False,
+            "data_quality_flags": {**current["data_quality_flags"], "rain_state": "wet"},
+        }
+        with_names = self.client.post(
+            self.post_url,
+            named,
+            format="json",
+            HTTP_X_DEVICE_API_KEY="test-device-key",
+            HTTP_X_NODE_KEY="",
+        )
+        self.assertEqual(with_names.status_code, status.HTTP_201_CREATED, with_names.data)
+        mixed = SensorReading.objects.get(pk=with_names.data["id"])
+        self.assertTrue(mixed.rain_detected)
+        self.assertFalse(mixed.buzzer_active)
+
     def test_post_with_correct_api_key_creates_reading_and_round_trips_location(self):
         response = self.client.post(
             self.post_url,

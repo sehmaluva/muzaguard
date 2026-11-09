@@ -27,6 +27,8 @@ class SensorReading(models.Model):
     rainfall_mm = models.FloatField(null=True, blank=True)
     # Wet/dry plate. Null when the sketch did not say. Not millimetres of rain.
     rain_detected = models.BooleanField(null=True, blank=True)
+    # Local buzzer. Null when the sketch did not say.
+    buzzer_active = models.BooleanField(null=True, blank=True)
     temperature_c = models.FloatField(null=True, blank=True)
     humidity_pct = models.FloatField(null=True, blank=True)
     soil_moisture_pct = models.FloatField(null=True, blank=True)
