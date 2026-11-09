@@ -368,13 +368,6 @@ SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "africastalking").strip().lower()
 AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "").strip()
 AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "").strip()
 AFRICASTALKING_SENDER_ID = os.environ.get("AFRICASTALKING_SENDER_ID")
-# Twilio is the primary public SMS path when these are set. Leave them blank
-# to keep Africa's Talking as the only provider. A trial account can text
-# only numbers you have verified in Twilio.
-TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
-TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
-TWILIO_FROM_NUMBER = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
-TWILIO_MESSAGING_SERVICE_SID = os.environ.get("TWILIO_MESSAGING_SERVICE_SID", "").strip()
 ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "15"))
 # Demo only. Not a validated duty-roster policy. One Celery countdown per
 # pending warning; the worker does not poll the database on a timer.

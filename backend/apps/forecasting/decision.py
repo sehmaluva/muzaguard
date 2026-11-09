@@ -37,8 +37,6 @@ class FloodAssessment:
     contributing_report_ids: list | None = None
     reading_received_at: object | None = None
     max_gap_minutes: float | None = None
-    rise_cause: str = ""
-    rise_cause_indicative: bool = True
 
     def to_dict(self):
         payload = asdict(self)
@@ -67,35 +65,6 @@ def apply_corroboration(sensor_level: str | None, rate: float | None, summary: d
     if sensor_level is None and report_ids:
         reason = f"{reason} There is no sensor band, so these reports do not create a warning.".strip()
     return sensor_level, status, False, reason, support_ids
-
-
-def reading_is_wet(reading) -> bool:
-    if getattr(reading, "rain_detected", None) is True:
-        return True
-    flags = getattr(reading, "data_quality_flags", None) or {}
-    return bool(flags.get("rain_detected"))
-
-
-def rise_cause_for(device_id: str, rate: float | None, latest_at, window_minutes: float | None) -> str:
-    """Indicative only. Does not change the sensor risk level.
-
-    Local rain is any wet plate in the same window the rate uses.
-    """
-
-    if rate is None or rate <= 0 or latest_at is None or not window_minutes:
-        return ""
-    since = latest_at - timedelta(minutes=float(window_minutes))
-    wet = False
-    rows = SensorReading.objects.filter(device_id=device_id, recorded_at__gte=since).only(
-        "rain_detected", "data_quality_flags"
-    )
-    for row in rows.iterator():
-        if reading_is_wet(row):
-            wet = True
-            break
-    if wet:
-        return "Local rainfall likely contributing"
-    return "Possible upstream inflow or dam release, check upstream reports"
 
 
 def _compose(rate_explanation: str, corroboration_reason: str) -> str:
@@ -192,7 +161,6 @@ def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
             corroboration_applied=applied,
             corroboration_reason=reason,
             contributing_report_ids=report_ids,
-            rise_cause="",
         )
 
     # Fetch twice the window so the one-interval grace can see the previous packet.
@@ -225,5 +193,4 @@ def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
         contributing_report_ids=report_ids,
         reading_received_at=latest.created_at,
         max_gap_minutes=rate.max_gap_minutes,
-        rise_cause=rise_cause_for(device_id, rate.rate_cm_per_min, latest.recorded_at, rate.window_minutes),
     )

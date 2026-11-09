@@ -66,19 +66,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
   const newest = series.length ? series[series.length - 1] : undefined;
   const latestReading = newest ?? readings.find((r) => r.device_id === deviceId) ?? readings[0];
-  const plateWet = (reading?: Reading | null) => {
-    if (!reading) return null;
-    if (typeof reading.rain_detected === "boolean") return reading.rain_detected;
-    const flag = reading.data_quality_flags?.rain_detected;
-    return typeof flag === "boolean" ? flag : null;
-  };
-  const rainNow = plateWet(latestReading);
-  const recentCutoff = Date.now() - 60 * 60 * 1000;
-  const recentRain = rainNow === true || series.some((reading) => {
-    if (plateWet(reading) !== true) return false;
-    const stamp = new Date(reading.recorded_at).getTime();
-    return Number.isFinite(stamp) && stamp >= recentCutoff;
-  });
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -233,11 +220,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             {review?.iks_corroboration.support_count ?? review?.iks_corroboration.qualifying_reporter_count ?? 0}.
             More reporters are additional support for review, not a higher risk and not a measured probability.
           </p>
-          {review?.gated_decision.rise_cause ? (
-            <p className="threat-explanation">
-              Indicative only: {review.gated_decision.rise_cause}. This does not change the sensor risk.
-            </p>
-          ) : null}
         </div>
       </div>
 
@@ -288,22 +270,18 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
         {/* Sensor 2: Rain Sensor (AO/DO) */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">RAIN SENSOR</span>
+            <span className="metric-title">PRECIPITATION (RAIN GAUGE)</span>
             <CloudRain size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
-            <span className="metric-big-num" style={{ fontSize: "1.6rem" }}>
-              {rainNow === true ? "Raining" : rainNow === false ? "Dry" : "—"}
+            <span className="metric-big-num">
+              {latestReading?.rainfall_mm != null ? latestReading.rainfall_mm : "—"}
             </span>
+            <span className="metric-unit">mm</span>
           </div>
-          <div className="metric-footer" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
-            <span className="metric-muted">
-              {latestReading?.recorded_at
-                ? `Last reading ${new Date(latestReading.recorded_at).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Harare" })} CAT`
-                : "No reading yet"}
-            </span>
-            <span className={recentRain ? "val-neg trend-inline" : "metric-muted"}>
-              {recentRain ? "Wet in the last 60 min" : "No wet reading in the last 60 min"}
+          <div className="metric-footer">
+            <span className={latestReading?.data_quality_flags?.rain_detected ? "val-neg trend-inline" : "metric-muted"}>
+              Plate: {latestReading?.data_quality_flags?.rain_detected ? "WET (Rain detected)" : "Dry"}
             </span>
           </div>
         </div>
