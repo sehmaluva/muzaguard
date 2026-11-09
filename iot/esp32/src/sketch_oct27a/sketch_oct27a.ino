@@ -35,14 +35,46 @@ const char* DEVICE_ID      = "ESP32-STATION-01";
 #define NODE_API_KEY ""
 #endif
 
+// Indoor bucket. Leave INDOOR_DEMO at 0 for the river node.
+// For the 30 cm container, set:
+//   #define INDOOR_DEMO 1
+//   #define SENSOR_HEIGHT_CM 30
+//   #define FLOOD_ON_CM 5
+//   #define FLOOD_OFF_CM 7
+//   #define WATCH_HEADROOM_CM 10
+//   #define SEND_EVERY_MS 2000UL
+// FLOOD_ON_CM and FLOOD_OFF_CM are distance from the sensor to the water.
+#ifndef INDOOR_DEMO
+#define INDOOR_DEMO 0
+#endif
+#ifndef SENSOR_HEIGHT_CM
+#define SENSOR_HEIGHT_CM 30.0f
+#endif
+#ifndef FLOOD_ON_CM
+#define FLOOD_ON_CM 5.0f
+#endif
+#ifndef FLOOD_OFF_CM
+#define FLOOD_OFF_CM 7.0f
+#endif
+#ifndef WATCH_HEADROOM_CM
+#define WATCH_HEADROOM_CM 10.0f
+#endif
+#ifndef SEND_EVERY_MS
+#define SEND_EVERY_MS 2000UL
+#endif
+
 // ---- 2. Transmission Timing Configuration ----
 // Minutes between posts. Default 15. Change the number, or pass
 // -D TRANSMIT_INTERVAL_MINUTES=60 for an hourly node.
 #ifndef TRANSMIT_INTERVAL_MINUTES
 #define TRANSMIT_INTERVAL_MINUTES 15
 #endif
+#if INDOOR_DEMO
+const unsigned long TRANSMIT_INTERVAL_MS = SEND_EVERY_MS;
+#else
 const unsigned long TRANSMIT_INTERVAL_MS =
     (unsigned long)TRANSMIT_INTERVAL_MINUTES * 60000UL;
+#endif
 
 // ---- 3. Hardware Pin Assignments ----
 // GPS module model and wiring are NOT verified. The defaults below are the
@@ -52,6 +84,10 @@ const unsigned long TRANSMIT_INTERVAL_MS =
 //   -D GPS_RX_PIN=16 -D GPS_TX_PIN=17 -D GPS_BAUD=9600 -D GPS_FIX_MAX_AGE_MS=120000
 #define DHT_PIN     4   // D4  - DHT11 Temperature & Humidity
 #define BUZZER_PIN 23   // D23 - Buzzer Alarm
+#define LED_OK     25
+#define LED_WATCH  26
+#define LED_DANGER 27
+#define LED_GPS    14
 #define RAIN_AO    34   // D34 - Rain Sensor Analog
 #define RAIN_DO    35   // D35 - Rain Sensor Digital
 #ifndef GPS_RX_PIN
@@ -149,7 +185,11 @@ bool readWaterLevelCm(float &waterLevelCm) {
     return false;
   }
   float distanceCm = (duration * 0.0343) / 2.0;
+#if INDOOR_DEMO
+  float waterDepth = SENSOR_HEIGHT_CM - distanceCm;
+#else
   float waterDepth = SENSOR_INSTALL_HEIGHT_CM - distanceCm;
+#endif
   waterLevelCm = max(0.0f, waterDepth);
   return true;
 }
@@ -182,6 +222,10 @@ void setup() {
   Serial.println("==============================================");
 
   pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(LED_OK, OUTPUT);
+  pinMode(LED_WATCH, OUTPUT);
+  pinMode(LED_DANGER, OUTPUT);
+  pinMode(LED_GPS, OUTPUT);
   pinMode(RAIN_DO, INPUT);
   pinMode(TRIG_PIN, OUTPUT);
   pinMode(ECHO_PIN, INPUT);
@@ -244,7 +288,17 @@ void loop() {
   bool satsKnown = gps.satellites.isValid();
   int sats = satsKnown ? (int)gps.satellites.value() : -1;
 
+#if INDOOR_DEMO
+  static bool floodLatched = false;
+  float headroomCm = waterValid ? (SENSOR_HEIGHT_CM - waterLevelCm) : 9999.0f;
+  if (waterValid && headroomCm <= FLOOD_ON_CM) floodLatched = true;
+  else if (!waterValid || headroomCm >= FLOOD_OFF_CM) floodLatched = false;
+  bool buzzerActive = floodLatched;
+  digitalWrite(LED_WATCH, (waterValid && headroomCm <= WATCH_HEADROOM_CM) ? HIGH : LOW);
+  digitalWrite(LED_DANGER, floodLatched ? HIGH : LOW);
+#else
   bool buzzerActive = (waterValid && waterLevelCm >= 140.0) || rainDetected;
+#endif
   if (buzzerActive) {
     beep(1, 200, 0); // Audible warning for critical water level
   }
@@ -306,6 +360,7 @@ void loop() {
       "%s"
       "%s"
       "\"rain_detected\":%s,"
+      "\"buzzer_active\":%s,"
       "%s"
       "%s"
       "\"soil_moisture_pct\":%.1f,"
@@ -329,6 +384,7 @@ void loop() {
     locationField,
     waterField,
     rainDetected ? "true" : "false",
+    buzzerActive ? "true" : "false",
     tempField,
     humField,
     soilMoisturePct,
