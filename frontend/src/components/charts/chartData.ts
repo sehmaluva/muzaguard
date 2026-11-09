@@ -18,6 +18,8 @@ export function formatChartTime(iso?: string) {
   });
 }
 
+export { DEMO_CHART_MINUTES, lineIsRising, recentChartReadings } from "./chartWindow";
+
 export function toChartPoints(readings: Reading[]): ChartPoint[] {
   return readings.map((reading) => ({
     t: new Date(reading.recorded_at).getTime(),
@@ -59,10 +61,43 @@ export function levelCeiling(points: ChartPoint[]) {
   return Math.max(220, Math.ceil((peak + 16) / 40) * 40);
 }
 
-export function levelTicks(max: number) {
+export function levelTicks(max: number, step = 40) {
   const ticks: number[] = [];
-  for (let value = 0; value <= max; value += 40) ticks.push(value);
+  for (let value = 0; value <= max + 0.001; value += step) ticks.push(value);
   return ticks;
+}
+
+export interface LevelScale {
+  ceiling: number;
+  watch: number;
+  danger: number;
+  watchLabel: string;
+  dangerLabel: string;
+  showTypical: boolean;
+  step: number;
+}
+
+export function chartScaleFor(node?: {
+  indoor_demo?: boolean;
+  demo_height_cm?: number;
+  demo_watch_cm?: number;
+  demo_danger_cm?: number;
+} | null): LevelScale | undefined {
+  if (!node?.indoor_demo) return undefined;
+  return indoorScale(node.demo_height_cm ?? 30, node.demo_watch_cm ?? 10, node.demo_danger_cm ?? 5);
+}
+
+export function indoorScale(height: number, watchCm: number, dangerCm: number): LevelScale {
+  const ceiling = height > 0 ? height : 30;
+  return {
+    ceiling,
+    watch: Math.max(0, ceiling - watchCm),
+    danger: Math.max(0, ceiling - dangerCm),
+    watchLabel: `Watch: ${watchCm} cm from sensor`,
+    dangerLabel: `Danger: ${dangerCm} cm from sensor`,
+    showTypical: false,
+    step: 5,
+  };
 }
 
 export const AXIS_TICK = {

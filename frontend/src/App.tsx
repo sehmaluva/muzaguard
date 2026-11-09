@@ -341,6 +341,10 @@ export default function App() {
               refreshToken={updatedAt ? updatedAt.toISOString() : ""}
               canEdit={canDecide}
               isAdmin={isAdmin}
+              onOpenOverview={(id) => {
+                setDeviceId(id);
+                navigate("situation");
+              }}
             />
           ) : null}
 

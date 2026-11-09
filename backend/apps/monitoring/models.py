@@ -21,6 +21,13 @@ class MonitoringNode(models.Model):
     ward = models.CharField(max_length=32, choices=WARD_CHOICES, blank=True, default="")
     village = models.CharField(max_length=100, blank=True, default="")
     is_simulated = models.BooleanField(default=False, db_index=True)
+    # Indoor bucket. Field stations stay on the rate-of-rise rule only.
+    indoor_demo = models.BooleanField(default=False)
+    demo_height_cm = models.FloatField(default=30)
+    demo_watch_cm = models.FloatField(default=10)
+    demo_danger_cm = models.FloatField(default=5)
+    # Short look-back so a pour during a demo is not diluted by an hour of flat water.
+    demo_rate_window_minutes = models.FloatField(default=2)
     node_key_hash = models.CharField(max_length=64, null=True, blank=True, unique=True)
     hardware_note = models.TextField(blank=True, default="")
     created_at = models.DateTimeField(auto_now_add=True)

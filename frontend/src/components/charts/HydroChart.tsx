@@ -12,24 +12,29 @@ import {
 } from "recharts";
 import { Reading } from "../../types";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { AXIS_TICK, ChartPoint, bucketPoints, levelCeiling, levelTicks, toChartPoints } from "./chartData";
+import { AXIS_TICK, ChartPoint, LevelScale, bucketPoints, levelCeiling, levelTicks, toChartPoints } from "./chartData";
 
 interface HydroChartProps {
   readings: Reading[];
   onActive?: (reading: Reading | null) => void;
+  scale?: LevelScale;
 }
 
 function HydroTooltip({
   active,
   payload,
+  danger,
+  watch,
 }: {
   active?: boolean;
   payload?: Array<{ payload: ChartPoint }>;
+  danger: number;
+  watch: number;
 }) {
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
   const level = point.level;
-  const tone = level == null ? "normal" : level >= 180 ? "danger" : level >= 140 ? "watch" : "normal";
+  const tone = level == null ? "normal" : level >= danger ? "danger" : level >= watch ? "watch" : "normal";
   return (
     <div className="chart-tooltip" role="status">
       <p className="chart-tooltip-time">{point.label}</p>
@@ -50,10 +55,19 @@ function HydroTooltip({
   );
 }
 
-export function HydroChart({ readings, onActive }: HydroChartProps) {
+export function HydroChart({ readings, onActive, scale }: HydroChartProps) {
   const wide = useMediaQuery("(min-width: 961px)");
   const points = bucketPoints(toChartPoints(readings), wide ? 420 : 180);
-  const yMax = levelCeiling(points);
+  const peak = points.reduce((max, point) => Math.max(max, point.level ?? 0), 0);
+  const yMax = scale
+    ? Math.max(scale.ceiling, Math.ceil(peak / scale.step) * scale.step)
+    : levelCeiling(points);
+  const watch = scale?.watch ?? 140;
+  const danger = scale?.danger ?? 180;
+  const watchLabel = scale?.watchLabel ?? "Watch 140 cm";
+  const dangerLabel = scale?.dangerLabel ?? "Danger 180 cm";
+  const showTypical = scale ? scale.showTypical : true;
+  const step = scale?.step ?? 40;
   const readingByTime = new Map(readings.map((reading) => [new Date(reading.recorded_at).getTime(), reading]));
 
   const levelCount = points.filter((point) => point.level != null).length;
@@ -90,19 +104,34 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
             </linearGradient>
           </defs>
           <CartesianGrid stroke="rgba(15, 60, 100, 0.08)" vertical={false} />
-          <ReferenceArea y1={180} y2={yMax} fill="#dc2626" fillOpacity={0.09} />
-          <ReferenceArea y1={140} y2={180} fill="#d97706" fillOpacity={0.09} />
-          <ReferenceLine y={180} stroke="#dc2626" strokeDasharray="5 5" strokeWidth={1.25}>
-            <Label value="Danger 180 cm" position="insideTopLeft" fill="#b91c1c" fontSize={12} fontWeight={700} />
+          <ReferenceArea y1={danger} y2={yMax} fill="#dc2626" fillOpacity={0.09} />
+          <ReferenceArea y1={watch} y2={danger} fill="#d97706" fillOpacity={0.09} />
+          <ReferenceLine y={danger} stroke="#dc2626" strokeDasharray="5 5" strokeWidth={1.25}>
+            <Label value={dangerLabel} position="insideTopLeft" fill="#b91c1c" fontSize={12} fontWeight={700} />
           </ReferenceLine>
-          <ReferenceLine y={140} stroke="#d97706" strokeDasharray="5 5" strokeWidth={1.25}>
-            <Label value="Watch 140 cm" position="insideTopLeft" fill="#b45309" fontSize={12} fontWeight={700} />
+          <ReferenceLine y={watch} stroke="#d97706" strokeDasharray="5 5" strokeWidth={1.25}>
+            <Label value={watchLabel} position="insideTopLeft" fill="#b45309" fontSize={12} fontWeight={700} />
           </ReferenceLine>
-          <ReferenceLine y={80} stroke="#0284c7" strokeDasharray="2 6" strokeWidth={1}>
-            <Label value="Typical 80 cm" position="insideBottomLeft" fill="#0369a1" fontSize={12} />
-          </ReferenceLine>
+          {showTypical ? (
+            <ReferenceLine y={80} stroke="#0284c7" strokeDasharray="2 6" strokeWidth={1}>
+              <Label value="Typical 80 cm" position="insideBottomLeft" fill="#0369a1" fontSize={12} />
+            </ReferenceLine>
+          ) : null}
           <XAxis
-            dataKey="label"
+            dataKey={scale ? "t" : "label"}
+            type={scale ? "number" : "category"}
+            domain={scale ? ["dataMin", "dataMax"] : undefined}
+            tickFormatter={
+              scale
+                ? (value: number) =>
+                    new Date(value).toLocaleTimeString("en-GB", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                      second: "2-digit",
+                      timeZone: "Africa/Harare",
+                    })
+                : undefined
+            }
             tick={AXIS_TICK}
             axisLine={false}
             tickLine={false}
@@ -111,7 +140,7 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
           />
           <YAxis
             domain={[0, yMax]}
-            ticks={levelTicks(yMax)}
+            ticks={levelTicks(yMax, step)}
             tick={AXIS_TICK}
             axisLine={false}
             tickLine={false}
@@ -119,7 +148,7 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
             allowDecimals={false}
           />
           <Tooltip
-            content={<HydroTooltip />}
+            content={(props) => <HydroTooltip {...props} danger={danger} watch={watch} />}
             cursor={{ stroke: "rgba(2, 132, 199, 0.55)", strokeWidth: 1.25 }}
             wrapperStyle={{ outline: "none", zIndex: 5 }}
           />

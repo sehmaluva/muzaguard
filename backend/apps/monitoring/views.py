@@ -14,6 +14,13 @@ from apps.monitoring.serializers import MonitoringNodeCreateSerializer, Monitori
 from apps.monitoring.services import summarize_node, summarize_nodes
 
 _KEY_FIELDS = {"node_key", "provision_node_key", "clear_node_key"}
+_DEMO_FIELDS = {
+    "indoor_demo",
+    "demo_height_cm",
+    "demo_watch_cm",
+    "demo_danger_cm",
+    "demo_rate_window_minutes",
+}
 
 
 def _issue_key(node, raw: str) -> str:
@@ -48,6 +55,11 @@ class MonitoringNodeListView(APIView):
                     village=data["village"],
                     ward=data["ward"],
                     is_simulated=data["is_simulated"],
+                    indoor_demo=data.get("indoor_demo", False),
+                    demo_height_cm=data.get("demo_height_cm", 30),
+                    demo_watch_cm=data.get("demo_watch_cm", 10),
+                    demo_danger_cm=data.get("demo_danger_cm", 5),
+                    demo_rate_window_minutes=data.get("demo_rate_window_minutes", 2),
                     hardware_note=HARDWARE_NOTE,
                 )
                 if data.get("provision_node_key"):
@@ -74,6 +86,11 @@ class MonitoringNodeDetailView(APIView):
         incoming = set(request.data.keys()) if hasattr(request.data, "keys") else set()
         if incoming & _KEY_FIELDS and not has_minimum_role(request.user, Profile.ROLE_ADMIN):
             return Response({"detail": "Admin access is required."}, status=status.HTTP_403_FORBIDDEN)
+        if incoming & _DEMO_FIELDS and not has_minimum_role(request.user, Profile.ROLE_ADMIN):
+            return Response(
+                {"detail": "Only an admin can change the Indoor bucket profile."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
         if "is_simulated" in incoming and not has_minimum_role(request.user, Profile.ROLE_ADMIN):
             return Response(
                 {"detail": "Only an admin can change whether a station is simulated."},

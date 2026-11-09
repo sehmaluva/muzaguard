@@ -1,10 +1,12 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Download, RefreshCw, Waves } from "lucide-react";
 import { ClimateChart } from "../components/charts/ClimateChart";
 import { HydroChart } from "../components/charts/HydroChart";
+import { DEMO_CHART_MINUTES, chartScaleFor, recentChartReadings } from "../components/charts/chartData";
+import { useStationProfile } from "../hooks/useStationProfile";
 import { Pagination } from "../components/Pagination";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { DEMO_LIVE_POLL_MS, LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { Reading } from "../types";
 
 interface HydrologyPageProps {
@@ -13,9 +15,9 @@ interface HydrologyPageProps {
   onDeviceChange: (id: string) => void;
 }
 
-type TimeRangePreset = "1h" | "6h" | "24h" | "7d" | "30d" | "all";
+type TimeRangePreset = "15m" | "1h" | "6h" | "24h" | "7d" | "30d" | "all";
 
-const RANGES: TimeRangePreset[] = ["1h", "6h", "24h", "7d", "30d", "all"];
+const RANGES: TimeRangePreset[] = ["15m", "1h", "6h", "24h", "7d", "30d", "all"];
 
 export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   token,
@@ -23,15 +25,31 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   onDeviceChange,
 }) => {
   const [selectedRange, setSelectedRange] = useState<TimeRangePreset>("all");
+  const rangePicked = useRef(false);
   const [hovered, setHovered] = useState<Reading | null>(null);
-  const live = useLiveDeviceReadings(token, deviceId, 1000);
-  const readings = live.readings;
+  const station = useStationProfile(token, deviceId);
+  const live = useLiveDeviceReadings(
+    token,
+    deviceId,
+    station?.indoor_demo ? 600 : 1000,
+    station?.indoor_demo ? DEMO_LIVE_POLL_MS : LIVE_READING_POLL_MS,
+  );
+  const chartScale = chartScaleFor(station);
+  const readings = station?.indoor_demo && !rangePicked.current
+    ? recentChartReadings(live.readings, DEMO_CHART_MINUTES)
+    : live.readings;
+
+  useEffect(() => {
+    rangePicked.current = false;
+    setSelectedRange(station?.indoor_demo ? "15m" : "all");
+  }, [deviceId, station?.indoor_demo]);
   const error = live.error;
 
   const visibleReadings = useMemo(() => {
     if (!readings.length || selectedRange === "all") return readings;
     const latestTime = new Date(readings[readings.length - 1].recorded_at).getTime();
     const windows: Record<Exclude<TimeRangePreset, "all">, number> = {
+      "15m": DEMO_CHART_MINUTES * 60 * 1000,
       "1h": 60 * 60 * 1000,
       "6h": 6 * 60 * 60 * 1000,
       "24h": 24 * 60 * 60 * 1000,
@@ -149,7 +167,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               className="eoc-input station-input"
             />
           </div>
-          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} />
+          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} pollMs={live.pollMs} />
           <button type="button" className="btn btn-secondary" onClick={() => { void live.refresh(); }}>
             <RefreshCw size={14} />
             <span>Sync</span>
@@ -248,7 +266,10 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
                   key={range}
                   type="button"
                   className={`pill-tab ${selectedRange === range ? "active" : ""}`}
-                  onClick={() => setSelectedRange(range)}
+                  onClick={() => {
+                    rangePicked.current = true;
+                    setSelectedRange(range);
+                  }}
                 >
                   {range.toUpperCase()}
                 </button>
@@ -257,11 +278,11 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
           </div>
         </div>
         <div className="chart-shell">
-          <HydroChart readings={visibleReadings} onActive={setHovered} />
+          <HydroChart readings={visibleReadings} onActive={setHovered} scale={chartScale} />
           <div className="chart-legend" aria-hidden="true">
             <span><i className="swatch swatch-river" /> River level</span>
-            <span><i className="swatch swatch-watch" /> Watch 140 cm</span>
-            <span><i className="swatch swatch-danger" /> Danger 180 cm</span>
+            <span><i className="swatch swatch-watch" /> {chartScale?.watchLabel ?? "Watch 140 cm"}</span>
+            <span><i className="swatch swatch-danger" /> {chartScale?.dangerLabel ?? "Danger 180 cm"}</span>
           </div>
         </div>
         {activeReading ? (

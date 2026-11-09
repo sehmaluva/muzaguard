@@ -191,6 +191,11 @@ export const api = {
       village?: string;
       ward?: string;
       is_simulated?: boolean;
+      indoor_demo?: boolean;
+      demo_height_cm?: number;
+      demo_watch_cm?: number;
+      demo_danger_cm?: number;
+      demo_rate_window_minutes?: number;
       provision_node_key?: boolean;
     }
   ): Promise<{ node: MonitoringNodeSummary; node_key?: string; node_key_notice?: string }> {
@@ -241,7 +246,16 @@ export const api = {
   updateMonitoringNode(
     token: string,
     deviceId: string,
-    body: { name?: string; ward?: string; village?: string }
+    body: {
+      name?: string;
+      ward?: string;
+      village?: string;
+      indoor_demo?: boolean;
+      demo_height_cm?: number;
+      demo_watch_cm?: number;
+      demo_danger_cm?: number;
+      demo_rate_window_minutes?: number;
+    }
   ): Promise<MonitoringNodeSummary> {
     return request<MonitoringNodeSummary>(`/monitoring/nodes/${encodeURIComponent(deviceId)}/`, token, {
       method: "PATCH",

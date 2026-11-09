@@ -21,6 +21,9 @@ class SensorReadingPagination(PageNumberPagination):
 
 
 class SensorReadingListCreateView(APIView):
+    # No throttle. A demo station may post once every 2 seconds.
+    throttle_classes = []
+
     def post(self, request):
         supplied_key = request.headers.get("X-Device-API-Key", "")
         expected_key = getattr(settings, "MUZAGUARD_DEVICE_API_KEY", "")

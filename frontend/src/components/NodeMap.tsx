@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { MapContainer, Marker, Popup, TileLayer, useMap } from "react-leaflet";
 import L from "leaflet";
 import type { MonitoringNodeSummary } from "../types";
+import { markerOpensOverview } from "./markerOpen";
 import "leaflet/dist/leaflet.css";
 
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
@@ -12,6 +13,7 @@ interface NodeMapProps {
   nodes: MonitoringNodeSummary[];
   selectedId: string;
   onSelect: (deviceId: string) => void;
+  onOpen: (deviceId: string) => void;
   onTileError: () => void;
   onTileLoad: () => void;
 }
@@ -80,7 +82,7 @@ function PanToSelected({
   return null;
 }
 
-export function NodeMap({ nodes, selectedId, onSelect, onTileError, onTileLoad }: NodeMapProps) {
+export function NodeMap({ nodes, selectedId, onSelect, onOpen, onTileError, onTileLoad }: NodeMapProps) {
   const plotted = nodes.filter((node) => node.map_point);
   const framePoints = JSON.stringify(plotted.map((node) => [node.map_point!.lat, node.map_point!.lng]));
   const selected = nodes.find((node) => node.device_id === selectedId) ?? null;
@@ -106,12 +108,27 @@ export function NodeMap({ nodes, selectedId, onSelect, onTileError, onTileLoad }
           title={`${node.is_simulated ? "Simulated. " : ""}${node.name}. ${node.map_point!.label}`}
           alt={`${node.name}. ${node.map_point!.label}`}
           keyboard
-          eventHandlers={{ click: () => onSelect(node.device_id) }}
+          eventHandlers={{
+            click: (event) => {
+              onSelect(node.device_id);
+              if (markerOpensOverview({ type: "click" })) onOpen(node.device_id);
+              event.originalEvent?.preventDefault?.();
+            },
+            keydown: (event) => {
+              const key = event.originalEvent?.key;
+              if (!markerOpensOverview({ type: "keydown", key })) return;
+              onSelect(node.device_id);
+              onOpen(node.device_id);
+            },
+          }}
         >
           <Popup>
             <strong>{node.name}</strong>
             {node.is_simulated ? <div>Simulated station</div> : null}
             <div>{node.map_point!.label}</div>
+            <button type="button" onClick={() => onOpen(node.device_id)}>
+              Open this station
+            </button>
           </Popup>
         </Marker>
       ))}

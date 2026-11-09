@@ -19,9 +19,11 @@ import {
   Users,
 } from "lucide-react";
 import { HydroChart } from "../components/charts/HydroChart";
+import { DEMO_CHART_MINUTES, chartScaleFor, recentChartReadings } from "../components/charts/chartData";
+import { useStationProfile } from "../hooks/useStationProfile";
 import { StatusBadge } from "../components/StatusBadge";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { DEMO_LIVE_POLL_MS, LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { AlertRecord, Reading, ReviewPacket } from "../types";
 
 interface SituationDashboardProps {
@@ -60,12 +62,19 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isQueueing, setIsQueueing] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const live = useLiveDeviceReadings(token, deviceId, 240);
-  const series = live.readings;
+  const station = useStationProfile(token, deviceId);
+  const live = useLiveDeviceReadings(
+    token,
+    deviceId,
+    station?.indoor_demo ? 600 : 240,
+    station?.indoor_demo ? DEMO_LIVE_POLL_MS : LIVE_READING_POLL_MS,
+  );
+  const series = station?.indoor_demo ? recentChartReadings(live.readings, DEMO_CHART_MINUTES) : live.readings;
+  const chartScale = chartScaleFor(station);
 
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
   const newest = series.length ? series[series.length - 1] : undefined;
-  const latestReading = newest ?? readings.find((r) => r.device_id === deviceId) ?? readings[0];
+  const latestReading = newest ?? readings.find((r) => r.device_id === deviceId);
   const plateWet = (reading?: Reading | null) => {
     if (!reading) return null;
     if (typeof reading.rain_detected === "boolean") return reading.rain_detected;
@@ -104,7 +113,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
     }
   };
 
-  const riskLevel = review?.gated_decision.risk_level ?? "normal";
+  const riskLevel = review?.gated_decision.risk_level || "unknown";
   const threatTone = riskLevel === "normal" ? "low" : riskLevel || "low";
 
   return (
@@ -140,6 +149,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
               <Radio size={13} style={{ color: "#4ade80" }} />
               <span>Hardware: ESP32 DevKit V1</span>
             </span>
+            {station?.indoor_demo ? (
+              <span className="station-meta-pill">Indoor bucket</span>
+            ) : null}
             {latestReading?.data_quality_flags?.buzzer_active ? (
               <span className="station-meta-pill" style={{ borderColor: "rgba(239, 68, 68, 0.4)", color: "#ef4444" }}>
                 <Volume2 size={13} className="spin" />
@@ -186,6 +198,13 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           ) : null}
         </div>
       </header>
+
+      {latestReading?.buzzer_active === true || latestReading?.data_quality_flags?.buzzer_active === true ? (
+        <div className="eoc-banner banner-warning" role="status">
+          <Volume2 size={18} />
+          <span>Local buzzer alarm ringing</span>
+        </div>
+      ) : null}
 
       {actionMessage ? (
         <div className="eoc-banner banner-info" role="status">
@@ -248,14 +267,14 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="panel-kicker">LIVE RIVER PROFILE</span>
             <h3>Recent water level</h3>
           </div>
-          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} />
+          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} pollMs={live.pollMs} />
           <button type="button" className="btn btn-secondary btn-sm" onClick={onNavigateToHydrology}>
             <span>Full history</span>
             <ArrowRight size={14} />
           </button>
         </div>
         <div className="chart-shell">
-          <HydroChart readings={series.length ? series : review?.readings ?? []} />
+          <HydroChart readings={series.length ? series : review?.readings ?? []} scale={chartScale} />
         </div>
       </div>
 

@@ -69,6 +69,7 @@ export interface Reading {
   water_level_cm: number | null;
   rainfall_mm: number | null;
   rain_detected?: boolean | null;
+  buzzer_active?: boolean | null;
   soil_moisture_pct: number | null;
   temperature_c?: number | null;
   humidity_pct?: number | null;
@@ -295,6 +296,11 @@ export interface MonitoringNodeSummary {
   ward_label: string;
   village: string;
   is_simulated: boolean;
+  indoor_demo?: boolean;
+  demo_height_cm?: number;
+  demo_watch_cm?: number;
+  demo_danger_cm?: number;
+  demo_rate_window_minutes?: number;
   has_node_key: boolean;
   hardware_note: string;
   association: "unassigned" | "ward" | "simulated" | string;
