@@ -11,13 +11,14 @@ from rest_framework.views import APIView
 from apps.core.permissions import IsAdmin, IsRescueCoordinator, IsViewerOrAbove
 from apps.core.phone_crypto import hash_phone, mask_phone, record_phone_audit, redact_gateway_payload
 
-from .models import Alert, AlertDelivery, AlertRecipient, DutyContact
+from .models import Alert, AlertDelivery, AlertRecipient, DutyContact, SmsChannelSettings
 from .serializers import AlertDeliverySerializer, AlertRecipientSerializer, AlertSerializer
 from apps.forecasting.decision import assess_flood_risk
 
 from .latency import latency_csv_response
 from .services import (
     ApprovalError,
+    twilio_is_configured,
     NoActivePrimaryRecipients,
     approve_alert,
     check_and_escalate_unacknowledged_alerts,
@@ -560,5 +561,34 @@ class DutyContactDetailView(APIView):
             contact.is_active = False
             contact.save(update_fields=["is_active", "updated_at"])
         return Response(_duty_payload(contact))
+
+
+def _sms_channel_payload(row: SmsChannelSettings) -> dict:
+    return {
+        "primary_provider": row.primary_provider,
+        "secondary_enabled": row.secondary_enabled,
+        "twilio_configured": twilio_is_configured(),
+        "trial_note": "A Twilio trial account can send only to phone numbers verified in that Twilio account.",
+    }
+
+
+class SmsChannelSettingsView(APIView):
+    """Primary SMS provider and optional second provider. No credentials are returned."""
+
+    permission_classes = [IsRescueCoordinator]
+
+    def get(self, request):
+        return Response(_sms_channel_payload(SmsChannelSettings.load()))
+
+    def patch(self, request):
+        row = SmsChannelSettings.load()
+        primary = str(request.data.get("primary_provider") or row.primary_provider).strip()
+        if primary not in (SmsChannelSettings.PRIMARY_TWILIO, SmsChannelSettings.PRIMARY_AFRICASTALKING):
+            return Response({"detail": "Choose Twilio or Africa's Talking."}, status=status.HTTP_400_BAD_REQUEST)
+        row.primary_provider = primary
+        if "secondary_enabled" in request.data:
+            row.secondary_enabled = bool(request.data.get("secondary_enabled"))
+        row.save(update_fields=["primary_provider", "secondary_enabled"])
+        return Response(_sms_channel_payload(row))
 
 
