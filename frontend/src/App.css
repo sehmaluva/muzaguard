@@ -2975,12 +2975,18 @@
   color: var(--text-muted);
 }
 
-.live-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: #16a34a;
-  flex-shrink: 0;
+.live-dot.is-paused {
+  background: #94a3b8;
+}
+
+.live-readings-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-main);
 }
 
 .live-update-hint {
