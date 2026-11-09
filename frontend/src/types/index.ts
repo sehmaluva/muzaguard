@@ -68,6 +68,7 @@ export interface Reading {
   device_id: string;
   water_level_cm: number | null;
   rainfall_mm: number | null;
+  rain_detected?: boolean | null;
   soil_moisture_pct: number | null;
   temperature_c?: number | null;
   humidity_pct?: number | null;
@@ -155,6 +156,8 @@ export interface GatedDecision {
   corroboration_applied?: boolean;
   corroboration_reason?: string;
   contributing_report_ids?: number[];
+  rise_cause?: string;
+  rise_cause_indicative?: boolean;
   reading_received_at?: string | null;
 }
 

@@ -5,7 +5,12 @@ from django.shortcuts import get_object_or_404
 from django.utils import timezone
 
 from .models import Alert, AlertDelivery, AlertRecipient
-from .services import _message_id, get_sms_client, get_whatsapp_client, recipients_for_station
+from .services import (
+    channels_for_recipient,
+    get_whatsapp_client,
+    recipients_for_station,
+    send_named_sms,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +66,6 @@ def execute_alert_broadcast_task(
     if not alert.approved_at:
         alert.approved_at = now
 
-    sms_client = get_sms_client()
     wa_client = None
 
     succeeded_count = 0
@@ -78,13 +82,7 @@ def execute_alert_broadcast_task(
             else alert.message_english or alert.message_sent
         )
 
-        channels = []
-        if recipient.preferred_channel in (AlertRecipient.CHANNEL_SMS, "both"):
-            channels.append("sms")
-        if recipient.preferred_channel in (AlertRecipient.CHANNEL_WHATSAPP, "both"):
-            channels.append("whatsapp")
-        if not channels:
-            channels = ["sms"]
+        channels = channels_for_recipient(recipient)
 
         for ch in channels:
             delivery_status = AlertDelivery.STATUS_FAILED
@@ -102,13 +100,10 @@ def execute_alert_broadcast_task(
                     if not msg_id:
                         err_msg = str(res.get("error", "WhatsApp gateway returned error"))
                 else:
-                    res = sms_client.send_sms(recipient.phone_number, body)
-                    msg_id = _message_id(res)
+                    msg_id, err_msg = send_named_sms(ch, recipient.phone_number, body)
                     delivery_status = (
                         AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
                     )
-                    if not msg_id:
-                        err_msg = "SMS gateway returned error or empty response"
             except Exception as e:
                 logger.exception("Failed dispatch via %s", ch)
                 delivery_status = AlertDelivery.STATUS_FAILED
@@ -166,7 +161,6 @@ def retry_failed_deliveries_task(self, alert_id: int):
     if not failed_deliveries:
         return {"retried_success": 0, "retried_fail": 0}
 
-    sms_client = get_sms_client()
     wa_client = None
     now = timezone.now()
 
@@ -193,12 +187,11 @@ def retry_failed_deliveries_task(self, alert_id: int):
                 if not msg_id:
                     err_msg = str(res.get("error", "WhatsApp gateway returned error"))
             else:
-                res = sms_client.send_sms(phone, body)
-                msg_id = _message_id(res)
+                msg_id, err_msg = send_named_sms(ch or "sms", phone, body)
                 new_status = (
                     AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
                 )
-                if not msg_id:
+                if not msg_id and not err_msg:
                     err_msg = "SMS gateway returned error or empty response"
         except Exception as e:
             logger.exception("Retry failed via %s", ch)

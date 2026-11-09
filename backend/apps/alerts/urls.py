@@ -17,6 +17,7 @@ from .views import (
     AlertRecipientPhoneUpdateView,
     AlertRejectView,
     AlertRetryFailedView,
+    SmsChannelSettingsView,
     AlertTriggerView,
     WhatsAppTestSendView,
 )
@@ -28,6 +29,7 @@ urlpatterns = [
     path("trigger/<str:device_id>/", AlertTriggerView.as_view(), name="trigger"),
     path("escalate-check/", AlertEscalationCheckView.as_view(), name="escalate-check"),
     path("sms/incoming/", IncomingSmsWebhookView.as_view(), name="sms-incoming"),
+    path("sms-channels/", SmsChannelSettingsView.as_view(), name="sms-channels"),
     path("duty-contacts/", DutyContactListCreateView.as_view(), name="duty-contacts"),
     path("duty-contacts/<int:pk>/", DutyContactDetailView.as_view(), name="duty-contact-detail"),
     path("recipients/", AlertRecipientListCreateView.as_view(), name="recipients"),

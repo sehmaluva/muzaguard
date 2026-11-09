@@ -24,6 +24,71 @@ import { AlertDeliveryRecord, AlertRecord } from "../types";
 import { api } from "../services/api";
 import { Pagination } from "../components/Pagination";
 
+function SmsChannelPanel({ token }: { token: string }) {
+  const [primary, setPrimary] = useState("africastalking");
+  const [secondary, setSecondary] = useState(false);
+  const [note, setNote] = useState("");
+  const [configured, setConfigured] = useState(false);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    api.smsChannels(token).then((row) => {
+      if (cancelled) return;
+      setPrimary(row.primary_provider);
+      setSecondary(row.secondary_enabled);
+      setNote(row.trial_note);
+      setConfigured(row.twilio_configured);
+    }).catch(() => {
+      if (!cancelled) setMessage("SMS channel settings could not be loaded.");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const save = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setMessage("");
+    try {
+      const row = await api.saveSmsChannels(token, {
+        primary_provider: primary,
+        secondary_enabled: secondary,
+      });
+      setPrimary(row.primary_provider);
+      setSecondary(row.secondary_enabled);
+      setConfigured(row.twilio_configured);
+      setNote(row.trial_note);
+      setMessage("Saved. A warning is sent only after a coordinator approves it.");
+    } catch (err) {
+      setMessage(err instanceof Error ? err.message : "The SMS setting could not be saved.");
+    }
+  };
+
+  return (
+    <form className="eoc-panel nodes-setup-form" onSubmit={save} aria-label="SMS providers" style={{ marginBottom: 16 }}>
+      <h3>Public SMS providers</h3>
+      <label>
+        Primary provider
+        <select value={primary} onChange={(event) => setPrimary(event.target.value)}>
+          <option value="twilio">Twilio (primary)</option>
+          <option value="africastalking">Africa's Talking</option>
+        </select>
+      </label>
+      <label className="nodes-check">
+        <input type="checkbox" checked={secondary} onChange={(event) => setSecondary(event.target.checked)} />
+        Also send the same approved warning on the other provider
+      </label>
+      <p className="nodes-note">
+        {configured ? "Twilio credentials are set." : "Twilio credentials are not set, so Twilio sends will be recorded as failed."}
+        {" "}{note}
+      </p>
+      <button type="submit" className="btn btn-secondary">Save SMS providers</button>
+      {message ? <p role="status">{message}</p> : null}
+    </form>
+  );
+}
+
 interface AlertsPageProps {
   alerts: AlertRecord[];
   canDecide: boolean;
@@ -376,6 +441,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
           </button>
         </div>
       </header>
+      {canDecide && token ? <SmsChannelPanel token={token} /> : null}
 
       {/* Operational Feedback Banner */}
       {feedback && (

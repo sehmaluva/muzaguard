@@ -30,6 +30,70 @@ def get_whatsapp_client():
     return MetaWhatsAppClient()
 
 
+def twilio_is_configured() -> bool:
+    return bool(
+        getattr(settings, "TWILIO_ACCOUNT_SID", "")
+        and getattr(settings, "TWILIO_AUTH_TOKEN", "")
+        and (
+            getattr(settings, "TWILIO_FROM_NUMBER", "")
+            or getattr(settings, "TWILIO_MESSAGING_SERVICE_SID", "")
+        )
+    )
+
+
+def get_twilio_client():
+    return TwilioClient()
+
+
+def public_sms_channels() -> list[str]:
+    """Delivery channel codes, primary first. ``sms`` is Africa's Talking."""
+
+    from .models import SmsChannelSettings
+
+    row = SmsChannelSettings.load()
+    primary = row.primary_provider
+    if primary not in (SmsChannelSettings.PRIMARY_TWILIO, SmsChannelSettings.PRIMARY_AFRICASTALKING):
+        primary = SmsChannelSettings.PRIMARY_AFRICASTALKING
+    names = [primary]
+    if row.secondary_enabled:
+        names.append(
+            SmsChannelSettings.PRIMARY_AFRICASTALKING
+            if primary == SmsChannelSettings.PRIMARY_TWILIO
+            else SmsChannelSettings.PRIMARY_TWILIO
+        )
+    return ["twilio" if name == SmsChannelSettings.PRIMARY_TWILIO else "sms" for name in names]
+
+
+def channels_for_recipient(recipient) -> list[str]:
+    pref = recipient.preferred_channel or AlertRecipient.CHANNEL_SMS
+    channels: list[str] = []
+    if pref in (AlertRecipient.CHANNEL_SMS, "both"):
+        channels.extend(public_sms_channels())
+    if pref in (AlertRecipient.CHANNEL_WHATSAPP, "both"):
+        channels.append("whatsapp")
+    if not channels:
+        channels.extend(public_sms_channels() or ["sms"])
+    return channels
+
+
+def send_named_sms(channel: str, phone: str, body: str) -> tuple[str | None, str]:
+    from .sanitizer import sanitize_error
+
+    try:
+        if channel == "twilio":
+            if not twilio_is_configured():
+                return None, "Twilio is selected but its account, token, and sender are not set."
+            response = get_twilio_client().send_sms(phone, body)
+        else:
+            response = get_sms_client().send_sms(phone, body)
+        message_id = _message_id(response)
+        if not message_id:
+            return None, "The SMS provider returned no acceptance id."
+        return str(message_id), ""
+    except Exception as exc:
+        return None, sanitize_error(str(exc))[:500]
+
+
 _MISSING = object()
 
 
@@ -451,7 +515,6 @@ def approve_alert(
     if message_shona is not None and str(message_shona).strip():
         alert.message_shona = str(message_shona).strip()
 
-    sms_client = get_sms_client()
     wa_client = None
 
     # Fetch recipients: if broadcast=True, send to all active community members & coordinators
@@ -474,18 +537,13 @@ def approve_alert(
         lang = recipient.preferred_language
         body = alert.message_shona if lang == AlertRecipient.LANG_SHONA and alert.message_shona else alert.message_english or alert.message_sent
 
-        channels = []
-        if recipient.preferred_channel in (AlertRecipient.CHANNEL_SMS, "both"):
-            channels.append("sms")
-        if recipient.preferred_channel in (AlertRecipient.CHANNEL_WHATSAPP, "both"):
-            channels.append("whatsapp")
-        if not channels:
-            channels = ["sms"]
+        channels = channels_for_recipient(recipient)
 
         for ch in channels:
             delivery_status = AlertDelivery.STATUS_FAILED
             msg_id = None
             err_msg = ""
+            res = None
             try:
                 if ch == "whatsapp":
                     if wa_client is None:
@@ -496,11 +554,9 @@ def approve_alert(
                     if not msg_id:
                         err_msg = str(res.get("error", "WhatsApp gateway returned error"))
                 else:
-                    res = sms_client.send_sms(recipient.phone_number, body)
-                    msg_id = _message_id(res)
+                    msg_id, err_msg = send_named_sms(ch, recipient.phone_number, body)
                     delivery_status = AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
-                    if not msg_id:
-                        err_msg = "SMS gateway returned error or empty response"
+                    res = {"sandbox_message_id": msg_id} if msg_id else {}
             except Exception as e:
                 logger.exception("Failed dispatch via %s", ch)
                 delivery_status = AlertDelivery.STATUS_FAILED
@@ -548,7 +604,6 @@ def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
     if not failed_deliveries:
         return 0, 0
 
-    sms_client = get_sms_client()
     wa_client = None
     now = timezone.now()
     retried_success = 0
@@ -557,6 +612,7 @@ def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
     for d in failed_deliveries:
         msg_id = None
         err_msg = ""
+        res = {}
         try:
             if d.channel == "whatsapp":
                 if wa_client is None:
@@ -567,11 +623,9 @@ def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
                 if not msg_id:
                     err_msg = str(res.get("error", "WhatsApp gateway returned error"))
             else:
-                res = sms_client.send_sms(d.recipient_phone, d.message_text)
-                msg_id = _message_id(res)
+                msg_id, err_msg = send_named_sms(d.channel or "sms", d.recipient_phone, d.message_text)
                 new_status = AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
-                if not msg_id:
-                    err_msg = "SMS gateway failed"
+                res = {"sandbox_message_id": msg_id} if msg_id else {}
         except Exception as e:
             new_status = AlertDelivery.STATUS_FAILED
             from .sanitizer import sanitize_error
