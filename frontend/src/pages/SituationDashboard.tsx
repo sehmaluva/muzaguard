@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -20,7 +20,8 @@ import {
 } from "lucide-react";
 import { HydroChart } from "../components/charts/HydroChart";
 import { StatusBadge } from "../components/StatusBadge";
-import { api } from "../services/api";
+import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
+import { useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { AlertRecord, Reading, ReviewPacket } from "../types";
 
 interface SituationDashboardProps {
@@ -59,25 +60,12 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isQueueing, setIsQueueing] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [series, setSeries] = useState<Reading[]>([]);
-
-  useEffect(() => {
-    let cancelled = false;
-    api
-      .readingsHistory(token, deviceId, 240)
-      .then((page) => {
-        if (!cancelled) setSeries([...(page.results || [])].reverse());
-      })
-      .catch(() => {
-        if (!cancelled) setSeries([]);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, deviceId, readings]);
+  const live = useLiveDeviceReadings(token, deviceId, 240);
+  const series = live.readings;
 
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
-  const latestReading = readings.find((r) => r.device_id === deviceId) ?? readings[0];
+  const newest = series.length ? series[series.length - 1] : undefined;
+  const latestReading = newest ?? readings.find((r) => r.device_id === deviceId) ?? readings[0];
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -242,6 +230,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="panel-kicker">LIVE RIVER PROFILE</span>
             <h3>Recent water level</h3>
           </div>
+          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} />
           <button type="button" className="btn btn-secondary btn-sm" onClick={onNavigateToHydrology}>
             <span>Full history</span>
             <ArrowRight size={14} />
@@ -270,7 +259,11 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-unit">cm</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">Threshold: 180cm danger</span>
+            <span className="metric-muted">
+              {latestReading?.recorded_at
+                ? `Last reading ${new Date(latestReading.recorded_at).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23", timeZone: "Africa/Harare" })} CAT`
+                : "No reading yet"}
+            </span>
           </div>
         </div>
 

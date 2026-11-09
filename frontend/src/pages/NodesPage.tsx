@@ -2,8 +2,10 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { MapPin, Radio, Search, TriangleAlert } from "lucide-react";
 import { NodeMap } from "../components/NodeMap";
 import { HydroChart } from "../components/charts/HydroChart";
+import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
+import { useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { api } from "../services/api";
-import { MonitoringNodeSummary, MonitoringOverview, Reading } from "../types";
+import { MonitoringNodeSummary, MonitoringOverview } from "../types";
 
 interface NodesPageProps {
   token: string;
@@ -46,9 +48,10 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [tilesFailed, setTilesFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(deviceId);
-  const [history, setHistory] = useState<Reading[]>([]);
-  const [historyError, setHistoryError] = useState("");
-  const [historyLoading, setHistoryLoading] = useState(false);
+  const liveHistory = useLiveDeviceReadings(token, selectedId, 240);
+  const history = liveHistory.readings;
+  const historyError = liveHistory.error;
+  const historyLoading = Boolean(selectedId) && !liveHistory.updatedAt && !historyError;
   const [ward, setWard] = useState("");
   const [village, setVillage] = useState("");
   const [name, setName] = useState("");
@@ -133,33 +136,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
     setName(selectedName);
     setSaveError("");
   }, [selectedId, selectedWard, selectedVillage, selectedName]);
-
-  useEffect(() => {
-    if (!selectedId) {
-      setHistory([]);
-      return;
-    }
-    let cancelled = false;
-    setHistoryLoading(true);
-    setHistoryError("");
-    api
-      .readingsHistory(token, selectedId, 240)
-      .then((page) => {
-        if (!cancelled) setHistory([...(page.results || [])].reverse());
-      })
-      .catch((err: unknown) => {
-        if (!cancelled) {
-          setHistory([]);
-          setHistoryError(err instanceof Error ? err.message : "This station's history could not be loaded.");
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setHistoryLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [token, selectedId, selected?.last_reading_at]);
 
   const choose = (id: string) => {
     setSelectedId(id);
@@ -487,7 +463,13 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
               <dl className="nodes-facts">
                 <div>
                   <dt>Water level</dt>
-                  <dd>{selected.water_level_cm == null ? "No water reading" : `${selected.water_level_cm.toFixed(1)} cm`}</dd>
+                  <dd>
+                    {(() => {
+                      const level = history.length ? history[history.length - 1].water_level_cm : selected.water_level_cm;
+                      if (level == null) return history.length ? "No echo" : "No water reading";
+                      return `${level.toFixed(1)} cm`;
+                    })()}
+                  </dd>
                 </div>
                 <div>
                   <dt>Rate of rise</dt>
@@ -528,7 +510,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                 </div>
                 <div>
                   <dt>Last reading</dt>
-                  <dd>{formatWhen(selected.last_reading_at)}</dd>
+                  <dd>{formatWhen(history.length ? history[history.length - 1].recorded_at : selected.last_reading_at)}</dd>
                 </div>
                 <div>
                   <dt>Satellites</dt>
@@ -573,6 +555,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                 </form>
               ) : null}
               <h3 className="nodes-history-title">Water level for this station</h3>
+              <LiveReadingsStatus paused={liveHistory.paused} updatedAt={liveHistory.updatedAt} />
               {historyLoading ? <p className="nodes-empty">Loading this station's history…</p> : null}
               {historyError ? <p className="nodes-empty" role="alert">{historyError}</p> : null}
               {!historyLoading && !historyError ? <HydroChart readings={history} /> : null}

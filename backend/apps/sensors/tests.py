@@ -45,6 +45,56 @@ class SensorReadingAPITests(APITestCase):
         token = RefreshToken.for_user(self.user)
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token.access_token}")
 
+    def test_malvin_sketch_payload_is_accepted_without_rain_or_timestamp(self):
+        payload = {
+            "device_id": "ESP32-STATION-01",
+            "water_level_cm": 36.2,
+            "temperature_c": 23.4,
+            "humidity_pct": 61.0,
+            "data_quality_flags": {
+                "water_level_valid": True,
+                "rainfall_valid": False,
+                "dht_valid": True,
+                "gps_fix": False,
+                "gps_fix_stale": False,
+                "satellites": 0,
+                "rain_detected": False,
+                "buzzer_active": False,
+            },
+        }
+        response = self._post_reading(payload)
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+        reading = SensorReading.objects.get(device_id="ESP32-STATION-01")
+        self.assertEqual(reading.water_level_cm, 36.2)
+        self.assertIsNone(reading.rainfall_mm)
+        self.assertIsNotNone(reading.recorded_at)
+        self.assertIsNone(reading.location)
+        self.assertEqual(reading.gps_status, SensorReading.GPS_NO_FIX)
+        self.assertEqual(reading.temperature_c, 23.4)
+        self.assertEqual(reading.humidity_pct, 61.0)
+
+        missed = {
+            "device_id": "ESP32-STATION-01",
+            "water_level_cm": None,
+            "temperature_c": 23.1,
+            "humidity_pct": 60.0,
+            "data_quality_flags": {
+                "water_level_valid": False,
+                "rainfall_valid": False,
+                "dht_valid": True,
+                "gps_fix": False,
+                "gps_fix_stale": False,
+                "satellites": 0,
+                "rain_detected": False,
+                "buzzer_active": False,
+            },
+        }
+        missed_response = self._post_reading(missed)
+        self.assertEqual(missed_response.status_code, status.HTTP_201_CREATED, missed_response.data)
+        echo = SensorReading.objects.filter(device_id="ESP32-STATION-01").order_by("-pk").first()
+        self.assertIsNone(echo.water_level_cm)
+        self.assertIsNone(echo.rainfall_mm)
+
     def test_post_with_correct_api_key_creates_reading_and_round_trips_location(self):
         response = self.client.post(
             self.post_url,

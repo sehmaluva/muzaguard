@@ -56,10 +56,11 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
   const yMax = levelCeiling(points);
   const readingByTime = new Map(readings.map((reading) => [new Date(reading.recorded_at).getTime(), reading]));
 
-  if (points.length < 2) {
+  const levelCount = points.filter((point) => point.level != null).length;
+  if (levelCount < 1) {
     return (
       <div className="empty-state chart-empty">
-        <p>Not enough readings in this window to draw the river profile.</p>
+        <p>{readings.length ? "No water level in this window. A missed echo is not drawn as zero." : "Not enough readings in this window to draw the river profile."}</p>
       </div>
     );
   }
@@ -129,10 +130,10 @@ export function HydroChart({ readings, onActive }: HydroChartProps) {
             stroke="url(#riverStroke)"
             strokeWidth={2.75}
             fill="url(#riverFill)"
-            connectNulls
-            dot={false}
+            connectNulls={false}
+            dot={points.filter((point) => point.level != null).length === 1 ? { r: 5, stroke: "#ffffff", strokeWidth: 2, fill: "#0369a1" } : false}
             activeDot={{ r: 5, stroke: "#ffffff", strokeWidth: 2, fill: "#0369a1" }}
-            animationDuration={700}
+            isAnimationActive={false}
           />
         </ComposedChart>
       </ResponsiveContainer>

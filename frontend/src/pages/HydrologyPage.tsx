@@ -1,9 +1,10 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Download, RefreshCw, Waves } from "lucide-react";
 import { ClimateChart } from "../components/charts/ClimateChart";
 import { HydroChart } from "../components/charts/HydroChart";
 import { Pagination } from "../components/Pagination";
-import { api } from "../services/api";
+import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
+import { useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { Reading } from "../types";
 
 interface HydrologyPageProps {
@@ -21,28 +22,11 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   deviceId,
   onDeviceChange,
 }) => {
-  const [readings, setReadings] = useState<Reading[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
   const [selectedRange, setSelectedRange] = useState<TimeRangePreset>("all");
   const [hovered, setHovered] = useState<Reading | null>(null);
-
-  const fetchReadings = useCallback(async () => {
-    setLoading(true);
-    setError("");
-    try {
-      const res = await api.readingsHistory(token, deviceId, 1000);
-      setReadings([...(res.results || [])].reverse());
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load historical water level data.");
-    } finally {
-      setLoading(false);
-    }
-  }, [token, deviceId]);
-
-  useEffect(() => {
-    void fetchReadings();
-  }, [fetchReadings]);
+  const live = useLiveDeviceReadings(token, deviceId, 1000);
+  const readings = live.readings;
+  const error = live.error;
 
   const visibleReadings = useMemo(() => {
     if (!readings.length || selectedRange === "all") return readings;
@@ -60,26 +44,26 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   }, [readings, selectedRange]);
 
   const stats = useMemo(() => {
+    const newest = visibleReadings[visibleReadings.length - 1];
     const levels = visibleReadings
       .map((reading) => reading.water_level_cm)
       .filter((value): value is number => value != null);
-    if (!levels.length) return { min: 0, max: 0, avg: 0, current: 0, rate: 0 };
-    const current = levels[levels.length - 1];
     let rate = 0;
     if (visibleReadings.length >= 2) {
       const last = visibleReadings[visibleReadings.length - 1];
-      const prev = visibleReadings[visibleReadings.length - 2];
-      if (last.water_level_cm != null && prev.water_level_cm != null) {
+      const prev = [...visibleReadings].reverse().find((reading, index) => index > 0 && reading.water_level_cm != null && last.water_level_cm != null);
+      if (last.water_level_cm != null && prev?.water_level_cm != null) {
         const minutes = (new Date(last.recorded_at).getTime() - new Date(prev.recorded_at).getTime()) / 60000;
         if (minutes > 0) rate = (last.water_level_cm - prev.water_level_cm) / minutes;
       }
     }
     return {
-      min: Math.min(...levels),
-      max: Math.max(...levels),
-      avg: levels.reduce((sum, value) => sum + value, 0) / levels.length,
-      current,
+      min: levels.length ? Math.min(...levels) : 0,
+      max: levels.length ? Math.max(...levels) : 0,
+      avg: levels.length ? levels.reduce((sum, value) => sum + value, 0) / levels.length : 0,
+      current: newest?.water_level_cm ?? null,
       rate,
+      lastAt: newest?.recorded_at ?? "",
     };
   }, [visibleReadings]);
 
@@ -165,9 +149,10 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               className="eoc-input station-input"
             />
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => { void fetchReadings(); }} disabled={loading}>
-            <RefreshCw size={14} className={loading ? "spin" : ""} />
-            <span>{loading ? "Loading…" : "Sync"}</span>
+          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} />
+          <button type="button" className="btn btn-secondary" onClick={() => { void live.refresh(); }}>
+            <RefreshCw size={14} />
+            <span>Sync</span>
           </button>
           <button
             type="button"
@@ -194,7 +179,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
             <Waves size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
-            <span className="metric-big-num">{stats.current ? stats.current.toFixed(1) : "—"}</span>
+            <span className="metric-big-num">{stats.current != null ? stats.current.toFixed(1) : "—"}</span>
             <span className="metric-unit">cm</span>
           </div>
           <div className="metric-footer">
@@ -209,6 +194,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
             ) : (
               <span className="metric-muted">Stable</span>
             )}
+            {stats.lastAt ? <span className="metric-muted">Last reading {formatDate(stats.lastAt)}</span> : null}
           </div>
         </div>
         <div className="metric-card">
