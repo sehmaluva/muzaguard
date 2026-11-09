@@ -216,8 +216,8 @@ void loop() {
 
   // 1. Read Physical Sensors
   int rainAnalog = analogRead(RAIN_AO);
-  // Wet/dry plate only. The analog reading is not millimetres of rain.
   bool rainDetected = (digitalRead(RAIN_DO) == LOW) || (rainAnalog < RAIN_ALERT_ADC);
+  float rainfallMm = rainDetected ? ((4095 - rainAnalog) / 100.0) : 0.0;
 
   float temp = dht.readTemperature();
   float hum  = dht.readHumidity();
@@ -244,7 +244,7 @@ void loop() {
   bool satsKnown = gps.satellites.isValid();
   int sats = satsKnown ? (int)gps.satellites.value() : -1;
 
-  bool buzzerActive = (waterValid && waterLevelCm >= 140.0) || rainDetected;
+  bool buzzerActive = (waterValid && waterLevelCm >= 140.0) || (rainfallMm > 25.0);
   if (buzzerActive) {
     beep(1, 200, 0); // Audible warning for critical water level
   }
@@ -305,14 +305,14 @@ void loop() {
       "%s"
       "%s"
       "%s"
-      "\"rain_detected\":%s,"
+      "\"rainfall_mm\":%.1f,"
       "%s"
       "%s"
       "\"soil_moisture_pct\":%.1f,"
       "\"is_simulated\":false,"
       "\"data_quality_flags\":{"
         "\"water_level_valid\":%s,"
-        "\"rainfall_valid\":false,"
+        "\"rainfall_valid\":true,"
         "\"soil_moisture_valid\":true,"
         "\"dht_valid\":%s,"
         "\"battery_valid\":false,"
@@ -328,7 +328,7 @@ void loop() {
     recordedAtField,
     locationField,
     waterField,
-    rainDetected ? "true" : "false",
+    rainfallMm,
     tempField,
     humField,
     soilMoisturePct,

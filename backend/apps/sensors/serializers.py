@@ -47,7 +47,6 @@ class SensorReadingSerializer(serializers.ModelSerializer):
     # Optional on ingest. Real nodes omit this until NTP has synced; the
     # server then stamps arrival time so rate-of-rise still has a timestamp.
     recorded_at = serializers.DateTimeField(required=False, allow_null=True)
-    rain_detected = serializers.BooleanField(required=False, allow_null=True)
     gps_fix_at = serializers.DateTimeField(required=False, allow_null=True)
     # The station row decides this. A payload cannot mark itself simulated.
     is_simulated = serializers.BooleanField(read_only=True)
@@ -63,7 +62,6 @@ class SensorReadingSerializer(serializers.ModelSerializer):
             "gps_satellite_count",
             "water_level_cm",
             "rainfall_mm",
-            "rain_detected",
             "temperature_c",
             "humidity_pct",
             "soil_moisture_pct",
@@ -127,8 +125,6 @@ class SensorReadingSerializer(serializers.ModelSerializer):
         satellites = flags.get("satellites")
         if type(satellites) is int and 0 <= satellites <= 99:
             attrs["gps_satellite_count"] = satellites
-        if attrs.get("rain_detected") is None and "rain_detected" in flags:
-            attrs["rain_detected"] = bool(flags.get("rain_detected"))
         return attrs
 
     def create(self, validated_data):

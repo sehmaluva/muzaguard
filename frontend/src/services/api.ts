@@ -200,30 +200,6 @@ export const api = {
     });
   },
 
-  smsChannels(token: string): Promise<{
-    primary_provider: "twilio" | "africastalking" | string;
-    secondary_enabled: boolean;
-    twilio_configured: boolean;
-    trial_note: string;
-  }> {
-    return request("/alerts/sms-channels/", token);
-  },
-
-  saveSmsChannels(
-    token: string,
-    body: { primary_provider: string; secondary_enabled: boolean }
-  ): Promise<{
-    primary_provider: string;
-    secondary_enabled: boolean;
-    twilio_configured: boolean;
-    trial_note: string;
-  }> {
-    return request("/alerts/sms-channels/", token, {
-      method: "PATCH",
-      body: JSON.stringify(body),
-    });
-  },
-
   dutyContacts(token: string): Promise<Array<{ id: number; ward: string; slot: string; name: string; phone_masked: string; is_active: boolean }>> {
     return request("/alerts/duty-contacts/", token);
   },

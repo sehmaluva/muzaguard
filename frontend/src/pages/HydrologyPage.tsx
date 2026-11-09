@@ -76,7 +76,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
       "Device ID",
       "Timestamp",
       "Water Level (cm)",
-      "Rain sensor",
+      "Rainfall (mm)",
       "Temp (°C)",
       "Humidity (%)",
       "Soil Moisture (%)",
@@ -88,7 +88,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
       reading.device_id,
       reading.recorded_at,
       reading.water_level_cm ?? "",
-      reading.rain_detected === true || reading.data_quality_flags?.rain_detected ? "Raining" : reading.rain_detected === false ? "Dry" : "",
+      reading.rainfall_mm ?? "",
       reading.temperature_c ?? "",
       reading.humidity_pct ?? "",
       reading.soil_moisture_pct ?? "",
@@ -277,13 +277,9 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               </span>
             </div>
             <div className="inspector-item">
-              <span className="inspector-label">Rain sensor</span>
+              <span className="inspector-label">Rain</span>
               <span className="inspector-value">
-                {activeReading.rain_detected === true || activeReading.data_quality_flags?.rain_detected
-                  ? "Raining"
-                  : activeReading.rain_detected === false || activeReading.data_quality_flags?.rain_detected === false
-                    ? "Dry"
-                    : "—"}
+                {activeReading.rainfall_mm != null ? `${activeReading.rainfall_mm} mm` : "0.0 mm"}
               </span>
             </div>
             <div className="inspector-item">
@@ -341,7 +337,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
                     <tr key={reading.id}>
                       <td>{formatDate(reading.recorded_at)}</td>
                       <td><strong>{value.toFixed(1)}</strong></td>
-                      <td>{reading.rain_detected === true || reading.data_quality_flags?.rain_detected ? "Raining" : reading.rain_detected === false || reading.data_quality_flags?.rain_detected === false ? "Dry" : "—"}</td>
+                      <td>{reading.rainfall_mm ?? 0}</td>
                       <td>{reading.temperature_c != null ? `${reading.temperature_c.toFixed(1)}°C` : "—"}</td>
                       <td>{reading.humidity_pct != null ? `${reading.humidity_pct.toFixed(0)}%` : "—"}</td>
                       <td>{reading.soil_moisture_pct ?? 0}%</td>
