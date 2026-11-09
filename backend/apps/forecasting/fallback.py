@@ -130,10 +130,16 @@ def sampling_confidence(ordered: Sequence[SensorReadingLike]) -> tuple[float, fl
     return _clamp(1.0 - 0.10 * unexpected), max_gap, unexpected
 
 
-def rate_of_rise_assessment(readings: Sequence[SensorReadingLike]) -> RateOfRiseResult:
-    """Assess risk from the net rise over the configured time window."""
+def rate_of_rise_assessment(
+    readings: Sequence[SensorReadingLike], window_minutes: float | None = None
+) -> RateOfRiseResult:
+    """Assess risk from the net rise over the configured time window.
 
-    window = rate_window_minutes()
+    ``window_minutes`` overrides the 60-minute field window. The indoor demo
+    passes its own short window. Field stations leave it unset.
+    """
+
+    window = rate_window_minutes() if window_minutes is None else float(window_minutes)
     selected = select_window(readings, window)
     ids = [pk for reading in selected if (pk := _reading_id(reading))]
     if len(selected) < 2:

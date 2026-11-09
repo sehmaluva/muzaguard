@@ -2,8 +2,10 @@ import { FormEvent, useEffect, useMemo, useState } from "react";
 import { MapPin, Radio, Search, TriangleAlert } from "lucide-react";
 import { NodeMap } from "../components/NodeMap";
 import { HydroChart } from "../components/charts/HydroChart";
+import { chartScaleFor } from "../components/charts/chartData";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { DEMO_LIVE_POLL_MS, LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { DEMO_CHART_MINUTES, recentChartReadings } from "../components/charts/chartData";
 import { api } from "../services/api";
 import { MonitoringNodeSummary, MonitoringOverview } from "../types";
 
@@ -14,6 +16,7 @@ interface NodesPageProps {
   refreshToken: string;
   canEdit: boolean;
   isAdmin?: boolean;
+  onOpenOverview?: (deviceId: string) => void;
 }
 
 function formatWhen(iso: string | null | undefined) {
@@ -40,7 +43,7 @@ function contactLabel(contact: string) {
   return contact;
 }
 
-export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEdit, isAdmin = false }: NodesPageProps) {
+export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEdit, isAdmin = false, onOpenOverview }: NodesPageProps) {
   const [overview, setOverview] = useState<MonitoringOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -48,7 +51,13 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [tilesFailed, setTilesFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(deviceId);
-  const liveHistory = useLiveDeviceReadings(token, selectedId, 240);
+  const demoStation = (overview?.nodes ?? []).find((node) => node.device_id === selectedId);
+  const liveHistory = useLiveDeviceReadings(
+    token,
+    selectedId,
+    demoStation?.indoor_demo ? 600 : 240,
+    demoStation?.indoor_demo ? DEMO_LIVE_POLL_MS : LIVE_READING_POLL_MS,
+  );
   const history = liveHistory.readings;
   const historyError = liveHistory.error;
   const historyLoading = Boolean(selectedId) && !liveHistory.updatedAt && !historyError;
@@ -64,6 +73,12 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [setupSimulated, setSetupSimulated] = useState(false);
   const [setupOutside, setSetupOutside] = useState(false);
   const [setupKey, setSetupKey] = useState(false);
+  const [setupDemo, setSetupDemo] = useState(false);
+  const [demoOn, setDemoOn] = useState(false);
+  const [demoHeight, setDemoHeight] = useState("30");
+  const [demoWatch, setDemoWatch] = useState("10");
+  const [demoDanger, setDemoDanger] = useState("5");
+  const [demoWindow, setDemoWindow] = useState("2");
   const [setupError, setSetupError] = useState("");
   const [setupSaving, setSetupSaving] = useState(false);
   const [issuedKey, setIssuedKey] = useState("");
@@ -137,6 +152,15 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
     setSaveError("");
   }, [selectedId, selectedWard, selectedVillage, selectedName]);
 
+  useEffect(() => {
+    if (!selected) return;
+    setDemoOn(Boolean(selected.indoor_demo));
+    setDemoHeight(String(selected.demo_height_cm ?? 30));
+    setDemoWatch(String(selected.demo_watch_cm ?? 10));
+    setDemoDanger(String(selected.demo_danger_cm ?? 5));
+    setDemoWindow(String(selected.demo_rate_window_minutes ?? 2));
+  }, [selected]);
+
   const choose = (id: string) => {
     setSelectedId(id);
     onDeviceChange(id);
@@ -193,6 +217,10 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
         name: setupName.trim(),
         village: setupVillage.trim(),
         is_simulated: setupSimulated,
+        indoor_demo: setupDemo,
+        demo_height_cm: 30,
+        demo_watch_cm: 10,
+        demo_danger_cm: 5,
         ward: setupSimulated ? "" : setupOutside ? "other" : "ward_1",
         provision_node_key: setupKey,
       });
@@ -213,10 +241,36 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
       setSetupSimulated(false);
       setSetupOutside(false);
       setSetupKey(false);
+      setSetupDemo(false);
     } catch (err) {
       setSetupError(err instanceof Error ? err.message : "The station could not be created.");
     } finally {
       setSetupSaving(false);
+    }
+  };
+
+  const saveDemo = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!selected) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const updated = await api.updateMonitoringNode(token, selected.device_id, {
+        indoor_demo: demoOn,
+        demo_height_cm: Number(demoHeight),
+        demo_watch_cm: Number(demoWatch),
+        demo_danger_cm: Number(demoDanger),
+        demo_rate_window_minutes: Number(demoWindow),
+      });
+      setOverview((current) =>
+        current
+          ? { ...current, nodes: current.nodes.map((node) => (node.device_id === updated.device_id ? updated : node)) }
+          : current
+      );
+    } catch (err) {
+      setSaveError(err instanceof Error ? err.message : "The Indoor bucket profile could not be saved.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -325,6 +379,10 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                   Store this station as outside Chadereka Ward 1
                 </label>
               ) : null}
+              <label className="nodes-check">
+                <input type="checkbox" checked={setupDemo} onChange={(event) => setSetupDemo(event.target.checked)} />
+                Indoor bucket, 30 cm container
+              </label>
               <label className="nodes-check">
                 <input type="checkbox" checked={setupKey} onChange={(event) => setSetupKey(event.target.checked)} />
                 Issue a one-time station key
@@ -436,6 +494,10 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
             nodes={filtered}
             selectedId={selectedId}
             onSelect={choose}
+            onOpen={(id) => {
+              choose(id);
+              onOpenOverview?.(id);
+            }}
             onTileError={() => setTilesFailed(true)}
             onTileLoad={() => setTilesFailed(false)}
           />
@@ -554,11 +616,51 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                   {saveError ? <p role="alert">{saveError}</p> : null}
                 </form>
               ) : null}
+              {history[history.length - 1]?.buzzer_active === true ||
+              history[history.length - 1]?.data_quality_flags?.buzzer_active === true ? (
+                <div className="eoc-banner banner-warning" role="status">Local buzzer alarm ringing</div>
+              ) : null}
+              {isAdmin ? (
+                <form className="nodes-ward-form" onSubmit={saveDemo}>
+                  <h3>Indoor bucket</h3>
+                  <p className="nodes-note">
+                    Scale, headroom lines, a short rate window, and a 2 second refresh. Water level, rain, and the buzzer come from this station's readings.
+                  </p>
+                  <label className="nodes-check">
+                    <input type="checkbox" checked={demoOn} onChange={(event) => setDemoOn(event.target.checked)} />
+                    Indoor bucket
+                  </label>
+                  <label>
+                    Container height cm
+                    <input value={demoHeight} onChange={(event) => setDemoHeight(event.target.value)} inputMode="decimal" />
+                  </label>
+                  <label>
+                    Watch, cm from sensor
+                    <input value={demoWatch} onChange={(event) => setDemoWatch(event.target.value)} inputMode="decimal" />
+                  </label>
+                  <label>
+                    Danger, cm from sensor
+                    <input value={demoDanger} onChange={(event) => setDemoDanger(event.target.value)} inputMode="decimal" />
+                  </label>
+                  <label>
+                    Rate window, minutes
+                    <input value={demoWindow} onChange={(event) => setDemoWindow(event.target.value)} inputMode="decimal" />
+                  </label>
+                  <button type="submit" className="btn btn-secondary" disabled={saving}>
+                    {saving ? "Saving…" : "Save Indoor bucket"}
+                  </button>
+                </form>
+              ) : null}
               <h3 className="nodes-history-title">Water level for this station</h3>
-              <LiveReadingsStatus paused={liveHistory.paused} updatedAt={liveHistory.updatedAt} />
+              <LiveReadingsStatus paused={liveHistory.paused} updatedAt={liveHistory.updatedAt} pollMs={liveHistory.pollMs} />
               {historyLoading ? <p className="nodes-empty">Loading this station's history…</p> : null}
               {historyError ? <p className="nodes-empty" role="alert">{historyError}</p> : null}
-              {!historyLoading && !historyError ? <HydroChart readings={history} /> : null}
+              {!historyLoading && !historyError ? (
+                <HydroChart
+                  readings={selected?.indoor_demo ? recentChartReadings(history, DEMO_CHART_MINUTES) : history}
+                  scale={chartScaleFor(selected)}
+                />
+              ) : null}
             </>
           )}
         </section>

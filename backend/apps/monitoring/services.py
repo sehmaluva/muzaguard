@@ -139,6 +139,11 @@ def summarize_node(node: MonitoringNode, now=None) -> dict:
         "ward_label": ward_label(ward),
         "village": node.village or "",
         "is_simulated": node.is_simulated,
+        "indoor_demo": node.indoor_demo,
+        "demo_height_cm": node.demo_height_cm,
+        "demo_watch_cm": node.demo_watch_cm,
+        "demo_danger_cm": node.demo_danger_cm,
+        "demo_rate_window_minutes": node.demo_rate_window_minutes,
         "has_node_key": bool(node.node_key_hash),
         "hardware_note": node.hardware_note
         or (

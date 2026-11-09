@@ -250,6 +250,11 @@ DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 # ---------------------------------------------------------------------------
 # Django REST Framework (minimal- expanded in later steps)
 # ---------------------------------------------------------------------------
+# POST /api/sensors/readings/ has no throttle. One post every 2 seconds from
+# a single demo device is accepted. Render's free web service sleeps after
+# about 15 minutes without traffic and runs on a small instance; it does not
+# apply its own per-request cap at that rate. A 2-second interval is about
+# 30 rows a minute. Use it for the live demo, not as an overnight setting.
 REST_FRAMEWORK = {
     "DEFAULT_AUTHENTICATION_CLASSES": [
         "rest_framework_simplejwt.authentication.JWTAuthentication",

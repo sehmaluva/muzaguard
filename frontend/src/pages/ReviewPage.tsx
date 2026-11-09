@@ -136,7 +136,7 @@ export default function ReviewPage({
 }: ReviewPageProps) {
   const [notice, setNotice] = useState("");
   const pending = alerts.filter((alert) => alert.status === "pending");
-  const latest = readings.find((reading) => reading.device_id === deviceId) ?? readings[0];
+  const latest = readings.find((reading) => reading.device_id === deviceId);
   const levels = (review?.readings ?? [])
     .map((reading) => reading.water_level_cm)
     .filter((value): value is number => value != null);

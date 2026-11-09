@@ -98,9 +98,9 @@ def rise_cause_for(device_id: str, rate: float | None, latest_at, window_minutes
     return "Possible upstream inflow or dam release, check upstream reports"
 
 
-def _compose(rate_explanation: str, corroboration_reason: str) -> str:
-    parts = [part.strip() for part in (rate_explanation, corroboration_reason) if part and part.strip()]
-    return " ".join(parts)
+def _compose(*parts: str) -> str:
+    kept = [part.strip() for part in parts if part and part.strip()]
+    return " ".join(kept)
 
 
 def corroboration_summary_for_device(device_id: str, now=None) -> dict:
@@ -162,6 +162,61 @@ def corroboration_summary_for_device(device_id: str, now=None) -> dict:
     return summary
 
 
+_RANK = {None: 0, "": 0, "normal": 1, "low": 1, "moderate": 2, "high": 3}
+
+
+def _window_for(device_id: str) -> float:
+    from apps.monitoring.models import MonitoringNode
+
+    node = MonitoringNode.objects.filter(device_id=device_id, indoor_demo=True).only(
+        "demo_rate_window_minutes"
+    ).first()
+    if node is None:
+        return rate_window_minutes()
+    minutes = float(node.demo_rate_window_minutes or 2)
+    return minutes if minutes > 0 else 2.0
+
+
+def _demo_level(device_id: str, shown, rate_level, latest):
+    """Raise a bucket station to the higher of the rate rule and the headroom.
+
+    Field stations are unchanged. Headroom is the distance from the sensor
+    down to the water, which is container height minus water_level_cm.
+    """
+
+    from apps.monitoring.models import MonitoringNode
+
+    node = MonitoringNode.objects.filter(device_id=device_id, indoor_demo=True).first()
+    if node is None or latest is None or latest.water_level_cm is None:
+        return shown, ""
+    height = float(node.demo_height_cm or 30)
+    watch = float(node.demo_watch_cm or 10)
+    danger = float(node.demo_danger_cm or 5)
+    water = float(latest.water_level_cm)
+    headroom = height - water
+    if headroom <= danger:
+        band, name = "high", "Danger"
+    elif headroom <= watch:
+        band, name = "moderate", "Watch"
+    else:
+        band, name = "normal", "below watch"
+    if rate_level is None:
+        combined = band if band in ("moderate", "high") else shown
+    elif _RANK[band] > _RANK.get(shown, 0):
+        combined = band
+    else:
+        combined = shown
+    note = (
+        f"Indoor bucket: {water:g} cm of water in a {height:g} cm container "
+        f"({headroom:g} cm from the sensor). "
+        f"Watch when the water is within {watch:g} cm of the sensor. "
+        f"Danger when it is within {danger:g} cm. This reading is {name}. "
+        "The shown risk is the higher of this level and the rate rule. "
+        "Coordinator approval is still required before any warning is sent."
+    )
+    return combined, note
+
+
 def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
     """Assess one station from the rate-of-rise rule and current IKS reports.
 
@@ -172,7 +227,7 @@ def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
 
     moment = now or timezone.now()
     summary = corroboration_summary_for_device(device_id, moment)
-    window = rate_window_minutes()
+    window = _window_for(device_id)
     latest = (
         SensorReading.objects.filter(device_id=device_id, water_level_cm__isnull=False)
         .order_by("-recorded_at", "-created_at", "-pk")
@@ -204,16 +259,17 @@ def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
             recorded_at__gte=earliest,
         ).order_by("recorded_at", "pk")
     )
-    rate = rate_of_rise_assessment(readings)
+    rate = rate_of_rise_assessment(readings, window)
     level, corr_status, applied, reason, report_ids = apply_corroboration(
         rate.risk_level, rate.rate_cm_per_min, summary
     )
-    decision_status = "rate_of_rise" if rate.risk_level else "unknown"
+    level, demo_note = _demo_level(device_id, level, rate.risk_level, latest)
+    decision_status = "rate_of_rise" if rate.risk_level or level else "unknown"
     return FloodAssessment(
         status=decision_status,
         risk_level=level,
         confidence=rate.confidence,
-        explanation=_compose(rate.explanation, reason),
+        explanation=_compose(rate.explanation, reason, demo_note),
         based_on_reading_ids=rate.reading_ids,
         sensor_risk_level=rate.risk_level,
         rate_cm_per_min=rate.rate_cm_per_min,

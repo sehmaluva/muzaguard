@@ -4,12 +4,19 @@ import { Reading } from "../types";
 
 /** How often a visible graph asks for the selected station's readings. */
 export const LIVE_READING_POLL_MS = 5_000;
+/** Indoor bucket. Field stations stay on the 5 second poll. */
+export const DEMO_LIVE_POLL_MS = 2_000;
 
 /**
  * Keep one station's history fresh while the tab is open.
  * A fetch still in flight is not started again; a hidden tab does not poll.
  */
-export function useLiveDeviceReadings(token: string, deviceId: string, pageSize = 240) {
+export function useLiveDeviceReadings(
+  token: string,
+  deviceId: string,
+  pageSize = 240,
+  pollMs = LIVE_READING_POLL_MS,
+) {
   const [readings, setReadings] = useState<Reading[]>([]);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
   const [paused, setPaused] = useState(false);
@@ -55,6 +62,10 @@ export function useLiveDeviceReadings(token: string, deviceId: string, pageSize 
     generation.current += 1;
     setReadings([]);
     setError("");
+    void load();
+  }, [load]);
+
+  useEffect(() => {
     let timer = 0;
     const stop = () => {
       window.clearInterval(timer);
@@ -65,9 +76,8 @@ export function useLiveDeviceReadings(token: string, deviceId: string, pageSize 
       if (document.visibilityState === "hidden") return;
       timer = window.setInterval(() => {
         void load();
-      }, LIVE_READING_POLL_MS);
+      }, pollMs);
     };
-    void load();
     start();
     const onVisibility = () => {
       if (document.visibilityState === "hidden") {
@@ -84,7 +94,7 @@ export function useLiveDeviceReadings(token: string, deviceId: string, pageSize 
       stop();
       document.removeEventListener("visibilitychange", onVisibility);
     };
-  }, [load]);
+  }, [load, pollMs]);
 
-  return { readings, updatedAt, paused, error, refresh: load };
+  return { readings, updatedAt, paused, error, pollMs, refresh: load };
 }
