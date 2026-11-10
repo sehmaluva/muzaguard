@@ -10,17 +10,23 @@ import {
 } from "recharts";
 import { Reading } from "../../types";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
-import { AXIS_TICK, ChartPoint, bucketPoints, toChartPoints } from "./chartData";
+import {
+  AXIS_TICK,
+  ChartPoint,
+  bucketPoints,
+  toChartPoints,
+} from "./chartData";
 
 function ClimateTooltip({
   active,
   payload,
 }: {
   active?: boolean;
-  payload?: Array<{ payload: ChartPoint }>;
+  payload?: ReadonlyArray<{ payload?: ChartPoint }>;
 }) {
   if (!active || !payload?.length) return null;
   const point = payload[0].payload;
+  if (!point) return null;
   return (
     <div className="chart-tooltip" role="status">
       <p className="chart-tooltip-time">{point.label}</p>
@@ -50,11 +56,25 @@ export function ClimateChart({ readings }: { readings: Reading[] }) {
   }
 
   return (
-    <div className="chart-frame" role="img" aria-label="Rainfall and soil moisture">
+    <div
+      className="chart-frame"
+      role="img"
+      aria-label="Rainfall and soil moisture"
+    >
       <ResponsiveContainer width="100%" height="100%">
-        <ComposedChart data={points} margin={{ top: 12, right: 8, left: 0, bottom: 0 }}>
+        <ComposedChart
+          data={points}
+          margin={{ top: 12, right: 8, left: 0, bottom: 0 }}
+        >
           <CartesianGrid stroke="rgba(15, 60, 100, 0.08)" vertical={false} />
-          <XAxis dataKey="label" tick={AXIS_TICK} axisLine={false} tickLine={false} minTickGap={36} dy={8} />
+          <XAxis
+            dataKey="label"
+            tick={AXIS_TICK}
+            axisLine={false}
+            tickLine={false}
+            minTickGap={36}
+            dy={8}
+          />
           <YAxis
             yAxisId="rain"
             tick={AXIS_TICK}
@@ -73,7 +93,11 @@ export function ClimateChart({ readings }: { readings: Reading[] }) {
             width={wide ? 36 : 28}
             tickFormatter={(value: number) => `${value}%`}
           />
-          <Tooltip content={<ClimateTooltip />} cursor={{ fill: "rgba(2, 132, 199, 0.08)" }} wrapperStyle={{ outline: "none" }} />
+          <Tooltip
+            content={<ClimateTooltip />}
+            cursor={{ fill: "rgba(2, 132, 199, 0.08)" }}
+            wrapperStyle={{ outline: "none" }}
+          />
           <Bar
             yAxisId="rain"
             dataKey="rain"
