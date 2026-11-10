@@ -29,7 +29,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
   const [waOutSuccess, setWaOutSuccess] = useState<boolean | null>(null);
 
   const [waPhone, setWaPhone] = useState("+263771234567");
-  const [waText, setWaText] = useState("river_muddy 5 -16.400 31.050");
+  const [waText, setWaText] = useState("menu");
   const [waMediaUrl, setWaMediaUrl] = useState("");
   const [waMediaType, setWaMediaType] = useState<"image" | "audio" | "none">("none");
   const [waLoading, setWaLoading] = useState(false);
@@ -428,7 +428,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   </div>
 
                   <div className="form-group full-width">
-                    <label htmlFor="wa-text">Message (e.g. register, nyoresa, river_muddy 5):</label>
+                    <label htmlFor="wa-text">Message (e.g. menu, menyu, english, shona):</label>
                     <input
                       id="wa-text"
                       type="text"
@@ -437,7 +437,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                       className="eoc-input"
                       required
                     />
-                    <span className="input-hint">Keywords: register | nyoresa | stop</span>
+                    <span className="input-hint">Keywords: menu | menyu | english | shona</span>
                   </div>
 
                   <div className="form-group">

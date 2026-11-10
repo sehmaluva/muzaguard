@@ -51,7 +51,7 @@ class ForecastingTests(APITestCase):
         )
 
     def _reports(self, count, confidence=4, ward="ward_1"):
-        indicator = Indicator.objects.get(code="river_muddy")
+        indicator = Indicator.objects.get(code="R1")
         now = timezone.now()
         created = []
         for index in range(count):

@@ -13,6 +13,11 @@ export interface SessionUser {
 }
 
 export interface Indicator {
+  group_en?: string;
+  group_sn?: string;
+  source_citation?: string;
+  source_url?: string;
+  translation_draft?: boolean;
   code: string;
   name_en: string;
   name_sn: string;
@@ -36,6 +41,8 @@ export interface IksMediaFile {
 }
 
 export interface IksReport {
+  language?: "en" | "sn" | string;
+  group?: string;
   id: number;
   indicator: Indicator | null;
   matched_indicators?: Indicator[];

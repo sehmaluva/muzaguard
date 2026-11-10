@@ -46,7 +46,7 @@ class ProjectSiteTests(APITestCase):
         other_person = AlertRecipient(name="Other", role=AlertRecipient.ROLE_COMMUNITY, ward="other")
         other_person.set_phone("+263771111002")
         other_person.save()
-        indicator = Indicator.objects.get(code="river_muddy")
+        indicator = Indicator.objects.get(code="R1")
         blank_report = IksReport.objects.create(
             indicator=indicator,
             source=IksReport.SOURCE_WHATSAPP,

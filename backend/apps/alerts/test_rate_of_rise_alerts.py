@@ -127,7 +127,7 @@ class PendingAlertAndLatencyTests(APITestCase):
         )
 
     def test_flat_readings_and_reports_do_not_queue_an_alert(self):
-        indicator = Indicator.objects.get(code="river_muddy")
+        indicator = Indicator.objects.get(code="R1")
         MonitoringNode.objects.create(device_id="NODE-FLAT", name="NODE-FLAT", ward="ward_1")
         now = timezone.now()
         for confidence in (4, 5):
@@ -150,7 +150,7 @@ class PendingAlertAndLatencyTests(APITestCase):
         self.assertEqual(assessment.corroboration_status, "noted")
 
     def test_reports_without_a_sensor_do_not_queue_an_alert(self):
-        indicator = Indicator.objects.get(code="river_muddy")
+        indicator = Indicator.objects.get(code="R1")
         IksReport.objects.create(
             indicator=indicator,
             source=IksReport.SOURCE_USSD,

@@ -51,7 +51,11 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
             <dl className="report-detail-grid">
               <div>
                 <dt>Sign</dt>
-                <dd>{report.indicator?.name_en || "Unclassified"}</dd>
+                <dd>{report.indicator?.code}: {report.indicator?.name_en || "Unclassified"} / {report.indicator?.name_sn}</dd>
+              </div>
+              <div>
+                <dt>Group</dt>
+                <dd>{report.indicator?.group_en || "Unclassified"} / {report.indicator?.group_sn}</dd>
               </div>
               <div>
                 <dt>Confidence</dt>
@@ -117,7 +121,7 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
               {(effect?.historical || []).map((row) => (
                 <p key={`${row.device_id}-${row.evaluated_at}`}>
                   {row.device_id}: sensor {row.sensor_level || "unknown"} to {row.resulting_level || "unknown"}.{" "}
-                  {row.rule_note || (row.step_applied ? "Historical: level was raised; rule retired." : "Evidence only. Sensor risk unchanged.")}{" "}
+                  {row.rule_note || (row.step_applied ? "Level raised by corroboration." : "Reports raise one step only with rising water.")}{" "}
                   Evaluated {formatHarare(row.evaluated_at)}.
                 </p>
               ))}

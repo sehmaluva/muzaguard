@@ -38,7 +38,7 @@ def encrypt_with_foreign_key(raw_phone: str) -> str:
 class PurgeUndecryptablePhonesTests(TestCase):
     def setUp(self):
         seed_indicators()
-        self.indicator = Indicator.objects.get(code="river_muddy")
+        self.indicator = Indicator.objects.get(code="R1")
         self.kept_recipient = AlertRecipient.objects.create(
             name="Current key",
             phone_number=KEPT_PHONE,

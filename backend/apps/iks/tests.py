@@ -81,221 +81,101 @@ class IksReportingTests(APITestCase):
         Profile.objects.update_or_create(user=user, defaults={"role": role})
         return user
 
+
+    def _menu_report(self, phone, code, confidence, message_id, language="en"):
+        from .registry import MENU_INDICATORS
+        row = next(r for r in MENU_INDICATORS if r["code"] == code)
+        steps = ["lang:"+language,"main:report","group:"+row["category"],"sign:"+code,"confidence:"+str(confidence),"confirm:send"]
+        for index, token in enumerate(steps):
+            mid = message_id if index == len(steps)-1 else message_id+".step"+str(index)
+            message = {"from":phone,"id":mid,"type":"interactive","interactive":{"list_reply":{"id":token}}}
+            response = self._post_whatsapp(self._meta([message]))
+            self.assertEqual(response.status_code,200)
+        return response
+
     def _auth(self, user):
         token = RefreshToken.for_user(user).access_token
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
 
     def test_ussd_session_saves_a_hashed_report(self):
         phone = "+263771112233"
-        welcome = self.client.post("/api/iks/ussd/", {"text": "", "phoneNumber": phone})
-        self.assertEqual(welcome.status_code, status.HTTP_200_OK)
-        self.assertTrue(welcome.content.startswith(b"CON"))
-        self.assertIn(b"yambiro", welcome.content.lower())
-
-        shona_menu = self.client.post("/api/iks/ussd/", {"text": "2", "phoneNumber": phone})
-        self.assertIn(b"Chirevo", shona_menu.content)
-
-        indicators_screen = self.client.post("/api/iks/ussd/", {"text": "2*2", "phoneNumber": phone})
-        self.assertIn(b"rwizi", indicators_screen.content.lower())
-
-        # Codes are ordered by code. river_muddy is the sixth indicator.
-        confidence = self.client.post("/api/iks/ussd/", {"text": "2*2*6", "phoneNumber": phone})
-        self.assertIn(b"1-5", confidence.content)
-
-        done = self.client.post("/api/iks/ussd/", {"text": "2*2*6*4", "phoneNumber": phone})
+        welcome = self.client.post("/api/iks/ussd/", {"text":"", "phoneNumber":phone})
+        self.assertIn(b"Taura chiratidzo", welcome.content)
+        self.assertLessEqual(len(welcome.content),160)
+        confirm = self.client.post("/api/iks/ussd/", {"text":"1*5*1*4", "phoneNumber":phone})
+        self.assertTrue(confirm.content.startswith(b"CON"))
+        self.assertEqual(IksReport.objects.count(),0)
+        done = self.client.post("/api/iks/ussd/", {"text":"1*5*1*4*1", "phoneNumber":phone})
         self.assertTrue(done.content.startswith(b"END"))
-        report = IksReport.objects.select_related("indicator").get()
-        self.assertEqual(report.indicator.code, "river_muddy")
-        self.assertEqual(report.source, IksReport.SOURCE_USSD)
-        self.assertEqual(report.confidence, 4)
-        self.assertEqual(report.reporter_phone_hash, hash_phone(phone))
-        self.assertNotIn(phone, report.reporter_phone_hash)
-        self.assertEqual(report.location, Point(31.05, -16.40, srid=4326))
+        report = IksReport.objects.get()
+        self.assertEqual(report.indicator.code,"R1")
+        self.assertEqual(report.reporter_phone_hash,hash_phone(phone))
+        self.assertEqual((report.confidence,report.language,report.group),(4,"sn","river"))
 
-    def test_ussd_registration_and_status_check(self):
+    def test_ussd_language_preference_does_not_imply_registration(self):
         from apps.alerts.models import AlertRecipient
-
-        phone = "+263773445566"
-        reg_menu = self.client.post("/api/iks/ussd/", {"text": "2", "phoneNumber": phone})
-        self.assertTrue(reg_menu.content.startswith(b"CON"))
-        self.assertIn(b"Nyoresa", reg_menu.content)
-
-        name_prompt = self.client.post("/api/iks/ussd/", {"text": "2*1", "phoneNumber": phone})
-        self.assertTrue(name_prompt.content.startswith(b"CON"))
-        self.assertIn(b"zita", name_prompt.content.lower())
-        self.assertLessEqual(len(name_prompt.content), 182)
-        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
-
-        invalid = self.client.post("/api/iks/ussd/", {"text": "2*1*A", "phoneNumber": phone})
-        self.assertTrue(invalid.content.startswith(b"CON"))
-        self.assertLessEqual(len(invalid.content), 182)
-        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
-
-        registered = self.client.post(
-            "/api/iks/ussd/",
-            {"text": "2*1*A*Tendai Moyo*1*Mapurazi*1*1", "phoneNumber": phone},
-        )
-        self.assertTrue(registered.content.startswith(b"END"))
-        self.assertIn(b"Tendai Moyo", registered.content)
-        self.assertIn(b"Mapurazi", registered.content)
-        self.assertIn(b"Chadereka Ward 1", registered.content)
-        self.assertIn(b"STOP", registered.content)
-        self.assertIn(b"KANZURA", registered.content)
-        self.assertLessEqual(len(registered.content), 182)
-        self.assertNotIn(phone.encode(), registered.content)
-
-        recipient = AlertRecipient.objects.get(phone_number=phone)
-        self.assertTrue(recipient.is_active)
-        self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
-        self.assertEqual(recipient.preferred_language, AlertRecipient.LANG_SHONA)
-        self.assertEqual(recipient.registered_via, AlertRecipient.REG_USSD)
-        self.assertEqual(recipient.registration_status, AlertRecipient.STATUS_COMPLETE)
-        self.assertEqual(recipient.ward, "ward_1")
-        self.assertEqual(recipient.village, "Mapurazi")
-        self.assertEqual(recipient.community_role, "community_member")
-        self.assertEqual(recipient.name, "Tendai Moyo")
-        self.assertIsNotNone(recipient.consent_at)
-
-        status_check = self.client.post("/api/iks/ussd/", {"text": "2*3", "phoneNumber": phone})
-        self.assertTrue(status_check.content.startswith(b"CON"))
-        self.assertIn(b"Makanyoreswa", status_check.content)
-        self.assertIn(b"Dzima kunyoresa", status_check.content)
-
-        unsub = self.client.post("/api/iks/ussd/", {"text": "2*3*1", "phoneNumber": phone})
-        self.assertTrue(unsub.content.startswith(b"END"))
-        recipient.refresh_from_db()
+        phone="+263773445566"
+        self.client.post("/api/iks/ussd/", {"text":"", "phoneNumber":phone})
+        recipient=AlertRecipient.objects.get(phone_number=phone)
         self.assertFalse(recipient.is_active)
+        self.assertIsNone(recipient.consent_at)
+        self.assertEqual(recipient.preferred_language,"sn")
+        reply=self.client.post("/api/iks/ussd/", {"text":"4", "phoneNumber":phone})
+        self.assertIn(b"Report a sign",reply.content)
+        recipient.refresh_from_db();self.assertEqual(recipient.preferred_language,"en")
 
     def test_whatsapp_hi_replies_to_the_stored_number(self):
         from apps.alerts.models import AlertRecipient
-
-        # Web registration stores E.164. Meta's test allow-list matches that
-        # value. The webhook ``from`` keeps a trunk 0 after 263.
-        raw_from = "2630771234589"
-        stored = "+263771234589"
-        recipient = AlertRecipient.objects.create(
-            name="Ward resident",
-            phone_number="0771234589",
-            role=AlertRecipient.ROLE_COMMUNITY,
-            preferred_channel=AlertRecipient.CHANNEL_WHATSAPP,
-        )
-        self.assertEqual(recipient.phone_number, stored)
-
-        client = MagicMock()
-        client.send_message.return_value = {"messages": [{"id": "wamid.OUT"}]}
-        with patch("apps.iks.views.get_whatsapp_client", return_value=client):
-            response = self._post_whatsapp(
-                self._meta([self._text_message(raw_from, "hi", "wamid.HI1")])
-            )
-            follow_up = self._post_whatsapp(
-                self._meta([self._text_message(raw_from, "not a report", "wamid.HIERR")])
-            )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["replies"][0]["action"], "already_registered")
-        self.assertEqual(AlertRecipient.objects.count(), 1)
-        recipient.refresh_from_db()
-        self.assertEqual(recipient.phone_number, stored)
-        self.assertEqual(client.send_message.call_args_list[0].args[0], stored)
-        self.assertNotEqual(client.send_message.call_args_list[0].args[0], raw_from)
-        self.assertIn("registered", client.send_message.call_args_list[0].args[1].lower())
-
-        self.assertEqual(follow_up.status_code, status.HTTP_200_OK)
-        self.assertEqual(follow_up.data["replies"][0]["action"], "report")
-        self.assertTrue(follow_up.data["replies"][0]["saved"])
-        self.assertIsNone(IksReport.objects.get().indicator_id)
-        self.assertEqual(client.send_message.call_args_list[1].args[0], stored)
-        self.assertNotIn(raw_from, str(response.data))
-        self.assertNotIn(stored, str(response.data))
+        raw_from="2630771234589";stored="+263771234589"
+        AlertRecipient.objects.create(phone_number=stored,preferred_language="en")
+        client=MagicMock()
+        with patch("apps.iks.views.get_whatsapp_client",return_value=client):
+            response=self._post_whatsapp(self._meta([self._text_message(raw_from,"hi","wamid.HI1")]))
+        self.assertEqual(response.data["replies"][0]["action"],"menu")
+        self.assertEqual(client.send_interactive.call_args.args[0],stored)
+        self.assertNotIn(stored,str(response.data))
+        self.assertEqual(IksReport.objects.count(),0)
 
     def test_whatsapp_reply_send_failure_is_logged_and_returns_200(self):
-        raw_from = "2630771112233"
-        stored = "+263771112233"
-
         class FailingClient:
-            def send_message(self, phone_number, message):
-                raise RuntimeError(
-                    "Meta WhatsApp API returned HTTP 400 to 2630771112233: "
-                    "(#131030) Recipient phone number not in allowed list"
-                )
+            def send_interactive(self, phone_number, message):
+                raise RuntimeError("Meta HTTP 400: (#131030) Recipient 2630771112233 not allowed")
+        with patch("apps.iks.views.get_whatsapp_client",return_value=FailingClient()):
+            with self.assertLogs("apps.iks.views",level="WARNING") as captured:
+                response=self._post_whatsapp(self._meta([self._text_message("2630771112233","hi","wamid.FAILHI")]))
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.data["replies"][0]["reply"]["type"],"button")
+        rendered="\n".join(captured.output)
+        self.assertIn("131030",rendered)
+        self.assertNotIn("771112233",rendered)
 
-        with patch("apps.iks.views.get_whatsapp_client", return_value=FailingClient()):
-            with self.assertLogs("apps.iks.views", level="WARNING") as captured:
-                response = self._post_whatsapp(
-                    self._meta([self._text_message(raw_from, "hi", "wamid.FAILHI")])
-                )
-
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["replies"][0]["action"], "register")
-        self.assertIn("english", response.data["replies"][0]["reply"].lower())
-        rendered = "\n".join(captured.output)
-        self.assertIn("131030", rendered)
-        self.assertIn("+263 77 *** **33", rendered)
-        self.assertNotIn(raw_from, rendered)
-        self.assertNotIn(stored, rendered)
-        self.assertNotIn("771112233", rendered)
-        self.assertNotIn(raw_from, str(response.data))
-
-    def test_whatsapp_registration_and_unsubscription(self):
+    def test_whatsapp_language_selection_does_not_subscribe(self):
         from apps.alerts.models import AlertRecipient
-
-        wa_phone = "263778889900"
-        response = self._post_whatsapp(
-            self._meta([self._text_message(wa_phone, "register", "wamid.REG1")])
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertTrue(response.data["replies"][0]["saved"])
-        self.assertIn("english", response.data["replies"][0]["reply"].lower())
-
-        recipient = AlertRecipient.objects.get(phone_number="+263778889900")
-        self.assertTrue(recipient.is_active)
-        self.assertEqual(recipient.registration_status, AlertRecipient.STATUS_IN_PROGRESS)
-        self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
-        self.assertEqual(recipient.preferred_channel, AlertRecipient.CHANNEL_WHATSAPP)
-        self.assertEqual(recipient.registered_via, AlertRecipient.REG_WHATSAPP)
-
-        stop_response = self._post_whatsapp(
-            self._meta([self._text_message(wa_phone, "stop", "wamid.STOP1")])
-        )
-        self.assertEqual(stop_response.status_code, status.HTTP_200_OK)
-        recipient.refresh_from_db()
+        phone="263770001000"
+        first=self._post_whatsapp(self._meta([self._text_message(phone,"hi","wamid.PREF1")]))
+        self.assertEqual(first.data["replies"][0]["reply"]["type"],"button")
+        self._post_whatsapp(self._meta([self._text_message(phone,"shona","wamid.PREF2")]))
+        recipient=AlertRecipient.objects.get(phone_number=phone)
+        self.assertEqual(recipient.preferred_language,"sn")
         self.assertFalse(recipient.is_active)
+        self.assertIsNone(recipient.consent_at)
 
     def test_whatsapp_webhook_saves_a_report_and_replies_in_both_languages(self):
-        response = self._post_whatsapp(
-            self._meta(
-                [
-                    self._text_message(
-                        "263770009999",
-                        "ants_moving 5 -16.41 31.02",
-                        "wamid.ANTS1",
-                    )
-                ]
-            )
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        reply = response.data["replies"][0]["reply"]
-        self.assertIn("Masvosve", reply)
-        self.assertIn("Ants moving", reply)
-        report = IksReport.objects.get()
-        self.assertEqual(report.source, IksReport.SOURCE_WHATSAPP)
-        self.assertEqual(report.confidence, 5)
-        self.assertEqual(report.location, Point(31.02, -16.41, srid=4326))
-        self.assertEqual(report.reporter_phone_hash, hash_phone("263770009999"))
-        self.assertEqual(report.whatsapp_message_id, "wamid.ANTS1")
-        self.assertNotIn("263770009999", str(response.data))
+        for index,language in enumerate(("en","sn")):
+            response=self._menu_report(f"26377000999{index}","I1",5,f"wamid.ANTS{index}",language)
+            self.assertIn("Thank you" if language=="en" else "Maita basa",response.data["replies"][0]["reply"])
+            report=IksReport.objects.get(whatsapp_message_id=f"wamid.ANTS{index}")
+            self.assertEqual((report.indicator.code,report.confidence,report.language),("I1",5,language))
+            self.assertNotIn(f"26377000999{index}",str(response.data))
 
     def test_whatsapp_cloud_api_payload_is_accepted(self):
-        payload = self._meta(
-            [self._text_message("263771000000", "frogs_calling 3", "wamid.FROGS1")]
-        )
-        response = self._post_whatsapp(payload)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(IksReport.objects.get().source, IksReport.SOURCE_WHATSAPP)
+        response=self._menu_report("263771000000","I3",3,"wamid.FROGS1")
+        self.assertTrue(response.data["replies"][0]["saved"])
+        self.assertEqual(IksReport.objects.get().source,"whatsapp")
 
     def test_focal_person_page_requires_a_coordinator(self):
         payload = {
-            "indicator_code": "river_muddy",
+            "indicator_code": "R1",
             "confidence": 4,
             "location": {"lat": -16.4, "lng": 31.05},
             "notes": "Seen at the confluence.",
@@ -309,14 +189,14 @@ class IksReportingTests(APITestCase):
         created = self.client.post("/api/iks/reports/", payload, format="json")
         self.assertEqual(created.status_code, status.HTTP_201_CREATED)
         self.assertEqual(created.data["source"], IksReport.SOURCE_FOCAL_PERSON)
-        self.assertEqual(created.data["indicator"]["code"], "river_muddy")
+        self.assertEqual(created.data["indicator"]["code"], "R1")
 
     def test_two_reports_raise_review_priority_without_becoming_an_alert(self):
         from apps.alerts.models import Alert
 
         from .models import Indicator
 
-        indicator = Indicator.objects.get(code="river_muddy")
+        indicator = Indicator.objects.get(code="R1")
         now = timezone.now()
         for index, confidence in enumerate((3, 4)):
             report = IksReport(
@@ -425,16 +305,14 @@ class IksReportingTests(APITestCase):
         self.assertEqual(res.content, b"OK")
 
     def test_valid_signature_is_accepted(self):
-        response = self._post_whatsapp(
-            self._meta([self._text_message("263771234567", "river_muddy 4", "wamid.SIGOK")])
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["replies"][0]["action"], "report")
-        self.assertTrue(response.data["replies"][0]["saved"])
+        response=self._post_whatsapp(self._meta([self._text_message("263771234567","menu","wamid.SIGOK")]))
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(response.data["replies"][0]["action"],"menu")
+        self.assertFalse(response.data["replies"][0]["saved"])
 
     def test_bad_or_missing_signature_returns_403(self):
         payload = self._meta(
-            [self._text_message("263771234567", "river_muddy 4", "wamid.SIGBAD")]
+            [self._text_message("263771234567", "R1 4", "wamid.SIGBAD")]
         )
         missing = self._post_whatsapp(payload, signature=None)
         self.assertEqual(missing.status_code, status.HTTP_403_FORBIDDEN)
@@ -445,7 +323,7 @@ class IksReportingTests(APITestCase):
     @override_settings(WHATSAPP_APP_SECRET="", DEBUG=False)
     def test_unset_secret_rejects_posts_when_debug_is_false(self):
         response = self._post_whatsapp(
-            self._meta([self._text_message("263771234567", "river_muddy 4", "wamid.NOSECRET")]),
+            self._meta([self._text_message("263771234567", "R1 4", "wamid.NOSECRET")]),
             signature="sha256=" + ("cd" * 32),
         )
         self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
@@ -455,25 +333,18 @@ class IksReportingTests(APITestCase):
     def test_unset_secret_allows_posts_when_debug_is_true(self):
         with self.assertLogs("apps.iks.services", level="WARNING") as captured:
             response = self._post_whatsapp(
-                self._meta([self._text_message("263771234567", "river_muddy 4", "wamid.DEBUGOK")]),
+                self._meta([self._text_message("263771234567", "R1 4", "wamid.DEBUGOK")]),
                 signature=None,
             )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(IksReport.objects.count(), 1)
+        self.assertEqual(IksReport.objects.count(), 0)
         self.assertTrue(any("WHATSAPP_APP_SECRET is unset" in line for line in captured.output))
 
     def test_valid_text_report_is_saved(self):
-        response = self._post_whatsapp(
-            self._meta([self._text_message("263770001111", "river_muddy 4", "wamid.TEXT1")])
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        report = IksReport.objects.select_related("indicator").get()
-        self.assertEqual(report.indicator.code, "river_muddy")
-        self.assertEqual(report.confidence, 4)
-        self.assertEqual(report.whatsapp_message_id, "wamid.TEXT1")
-        self.assertEqual(report.reporter_phone_hash, hash_phone("263770001111"))
-        self.assertNotIn("263770001111", report.raw_message)
-        self.assertNotIn("770001111", str(response.data))
+        self._menu_report("263770001111","R1",4,"wamid.TEXT1")
+        report=IksReport.objects.get()
+        self.assertEqual((report.indicator.code,report.confidence,report.whatsapp_message_id),("R1",4,"wamid.TEXT1"))
+        self.assertEqual(report.reporter_phone_hash,hash_phone("263770001111"))
 
     def test_media_only_without_a_download_is_still_saved_for_review(self):
         """A photo with no caption is an unclassified report, not a help reply.
@@ -520,60 +391,40 @@ class IksReportingTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(IksReport.objects.count(), 0)
         reply = response.data["replies"][0]["reply"]
-        self.assertIn("river_muddy 4", reply)
+        self.assertIn("R1 4", reply)
         self.assertIn("Tumirai", reply)
 
-    def test_unrecognised_text_is_saved_for_review(self):
-        response = self._post_whatsapp(
-            self._meta([self._text_message("263770004444", "this is not a report", "wamid.JUNK1")])
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data["replies"][0]["action"], "report")
-        report = IksReport.objects.get()
-        self.assertIsNone(report.indicator_id)
-        self.assertEqual(report.raw_message, "this is not a report")
-        self.assertIn("coordinator", response.data["replies"][0]["reply"].lower())
-        self.assertEqual(corroboration()["report_count"], 0)
+    def test_unrecognised_text_reshows_main_menu(self):
+        from apps.alerts.models import AlertRecipient
+        AlertRecipient.objects.create(phone_number="263770004444",preferred_language="en")
+        response=self._post_whatsapp(self._meta([self._text_message("263770004444","this is not a report","wamid.JUNK1")]))
+        self.assertEqual(response.data["replies"][0]["reply"]["type"],"list")
+        self.assertFalse(response.data["replies"][0]["saved"])
+        self.assertEqual(IksReport.objects.count(),0)
 
     def test_sandbox_body_is_ignored_when_debug_is_false(self):
         response = self._post_whatsapp(
-            {"from": "263770005555", "text": "river_muddy 4", "phone": "263770005555"}
+            {"from": "263770005555", "text": "R1 4", "phone": "263770005555"}
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["replies"], [])
         self.assertEqual(IksReport.objects.count(), 0)
 
     def test_same_wamid_sent_twice_creates_one_report(self):
-        payload = self._meta(
-            [self._text_message("263770006666", "frogs_calling 5", "wamid.ONCE")]
-        )
-        first = self._post_whatsapp(payload)
-        second = self._post_whatsapp(payload)
-        self.assertEqual(first.status_code, status.HTTP_200_OK)
-        self.assertEqual(second.status_code, status.HTTP_200_OK)
-        self.assertEqual(first.data["replies"][0]["action"], "report")
-        self.assertEqual(second.data["replies"][0]["action"], "duplicate")
-        self.assertEqual(IksReport.objects.count(), 1)
-        self.assertEqual(IksReport.objects.get().whatsapp_message_id, "wamid.ONCE")
+        self._menu_report("263770006666","I3",5,"wamid.ONCE")
+        payload=self._meta([self._text_message("263770006666","confirm:send","wamid.ONCE")])
+        second=self._post_whatsapp(payload)
+        self.assertEqual(second.data["replies"],[])
+        self.assertEqual(IksReport.objects.count(),1)
 
     def test_two_confident_reports_within_12_hours_raise_corroboration(self):
         from apps.alerts.models import Alert
-
-        first = self._post_whatsapp(
-            self._meta([self._text_message("263770007777", "river_muddy 3", "wamid.CORRO1")])
-        )
-        second = self._post_whatsapp(
-            self._meta([self._text_message("263770008888", "ants_moving 4", "wamid.CORRO2")])
-        )
-        self.assertEqual(first.status_code, status.HTTP_200_OK)
-        self.assertEqual(second.status_code, status.HTTP_200_OK)
-        IksReport.objects.update(ward="ward_1")
-        summary = corroboration()
-        self.assertEqual(summary["priority"], "noted")
-        self.assertFalse(summary["risk_adjusted"])
-        self.assertGreaterEqual(summary["qualifying_report_count"], 2)
-        self.assertEqual(summary["min_confidence"], 3)
-        self.assertEqual(Alert.objects.count(), 0)
+        self._menu_report("263770007777","R1",3,"wamid.CORRO1")
+        self._menu_report("263770008888","I1",4,"wamid.CORRO2")
+        summary=corroboration()
+        self.assertEqual(summary["qualifying_reporter_count"],2)
+        self.assertEqual(summary["min_confidence"],3)
+        self.assertEqual(Alert.objects.count(),0)
 
     @override_settings(WHATSAPP_VERIFY_TOKEN="", DEBUG=False)
     def test_verify_token_does_not_fall_back_when_debug_is_false(self):

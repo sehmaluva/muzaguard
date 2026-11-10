@@ -34,40 +34,40 @@ WHATSAPP_TEST_SECRET = "test-whatsapp-app-secret"
 class KeywordRuleTests(SimpleTestCase):
     def test_default_confidence_is_three_when_no_number_is_present(self):
         self.assertEqual(DEFAULT_FREE_TEXT_CONFIDENCE, 3)
-        self.assertEqual(extract_confidence("the river is muddy and rising"), 3)
+        self.assertEqual(extract_confidence("river above tree marks"), 3)
 
     def test_english_phrase_maps_to_one_indicator(self):
         self.assertEqual(
-            match_indicator_codes("the river is muddy and rising"),
-            ["river_muddy"],
+            match_indicator_codes("river above tree marks"),
+            ["R1"],
         )
 
     def test_shona_phrase_maps_to_frogs(self):
         self.assertEqual(
-            match_indicator_codes("matatya achichema zvisina mwero"),
-            ["frogs_calling"],
+            match_indicator_codes("matatya achirira usiku"),
+            ["I3"],
         )
 
     def test_punctuation_and_accents_are_ignored(self):
         self.assertEqual(
-            match_indicator_codes("The rivér is muddy, and rising!"),
-            ["river_muddy"],
+            match_indicator_codes("Rivér above tree marks!"),
+            ["R1"],
         )
 
     def test_labelled_confidence_wins_over_another_digit(self):
-        text = "I saw 2 hippos leaving confidence 5"
+        text = "I saw 2 black birds fly fast to hills confidence 5"
         self.assertEqual(extract_confidence(text), 5)
-        self.assertEqual(match_indicator_codes(text), ["hippos_leaving"])
+        self.assertEqual(match_indicator_codes(text), ["B5"])
 
     def test_shona_confidence_label(self):
-        text = "matatya achichema chivimbo 4"
+        text = "matatya achirira usiku chivimbo 4"
         self.assertEqual(extract_confidence(text), 4)
-        self.assertEqual(match_indicator_codes(text), ["frogs_calling"])
+        self.assertEqual(match_indicator_codes(text), ["I3"])
 
     def test_several_signs_in_one_sentence(self):
         self.assertEqual(
-            match_indicator_codes("frogs are calling and the river is muddy"),
-            ["frogs_calling", "river_muddy"],
+            match_indicator_codes("frogs calling at night and river above tree marks"),
+            ["I3", "R1"],
         )
 
     def test_unknown_words_match_nothing(self):
@@ -121,103 +121,40 @@ class IntakeApiTests(APITestCase):
             "text": {"body": body},
         }
 
-    def test_free_text_is_stored_with_the_matched_indicator_and_raw_words(self):
-        response = self._post_whatsapp(
-            self._meta(
-                [self._text("263771110000", "the river is muddy and rising", "wamid.MUD1")]
-            )
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertTrue(response.data["replies"][0]["saved"])
-        report = IksReport.objects.get()
-        self.assertEqual(report.indicator.code, "river_muddy")
-        self.assertEqual(report.confidence, DEFAULT_FREE_TEXT_CONFIDENCE)
-        self.assertEqual(report.raw_message, "the river is muddy and rising")
-        self.assertEqual(
-            list(report.matched_indicators.values_list("code", flat=True)),
-            ["river_muddy"],
-        )
-        self.assertEqual(response.data["replies"][0]["report"]["classification"], "classified")
+    def test_literature_phrase_matcher_for_sms_and_photo_captions(self):
+        from .services import interpret_observation
+        indicators,confidence,location,kind=interpret_observation("river above tree marks")
+        self.assertEqual([i.code for i in indicators],["R1"])
+        self.assertEqual(confidence,3)
+        self.assertEqual(kind,"keywords")
 
     def test_shona_free_text_and_a_labelled_confidence(self):
-        response = self._post_whatsapp(
-            self._meta(
-                [
-                    self._text(
-                        "263771110001",
-                        "matatya achichema zvisina mwero chivimbo 4",
-                        "wamid.FROGSN",
-                    )
-                ]
-            )
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        report = IksReport.objects.get()
-        self.assertEqual(report.indicator.code, "frogs_calling")
-        self.assertEqual(report.confidence, 4)
-        self.assertIn("matatya achichema zvisina mwero", report.raw_message)
+        from .services import interpret_observation
+        indicators,confidence,location,kind=interpret_observation("matatya achirira usiku chivimbo 4")
+        self.assertEqual([i.code for i in indicators],["I3"])
+        self.assertEqual(confidence,4)
 
     def test_code_format_still_requires_a_valid_confidence(self):
-        bad = self._post_whatsapp(
-            self._meta([self._text("263771110002", "river_muddy 9", "wamid.BADCONF")])
-        )
-        self.assertEqual(bad.status_code, status.HTTP_200_OK)
-        self.assertFalse(bad.data["replies"][0]["saved"])
-        self.assertEqual(IksReport.objects.count(), 0)
-        self.assertIn("river_muddy 4", bad.data["replies"][0]["reply"])
-
-        good = self._post_whatsapp(
-            self._meta([self._text("263771110003", "river_muddy 4", "wamid.GOODCONF")])
-        )
-        self.assertTrue(good.data["replies"][0]["saved"])
-        report = IksReport.objects.get()
-        self.assertEqual(report.indicator.code, "river_muddy")
-        self.assertEqual(report.confidence, 4)
+        from .services import interpret_observation,ReportError
+        with self.assertRaises(ReportError):interpret_observation("R1 9")
+        indicators,confidence,location,kind=interpret_observation("R1 4")
+        self.assertEqual(indicators[0].code,"R1")
+        self.assertEqual(confidence,4)
 
     def test_unclassified_reports_do_not_corroborate(self):
-        first = self._post_whatsapp(
-            self._meta([self._text("263771110004", "ants moving to higher ground", "wamid.ANT1")])
-        )
-        second = self._post_whatsapp(
-            self._meta([self._text("263771110005", "the river is muddy and rising", "wamid.MUD2")])
-        )
-        noise = self._post_whatsapp(
-            self._meta([self._text("263771110006", "good morning from the market", "wamid.NOISE")])
-        )
-        self.assertTrue(first.data["replies"][0]["saved"])
-        self.assertTrue(second.data["replies"][0]["saved"])
-        self.assertTrue(noise.data["replies"][0]["saved"])
-        self.assertEqual(IksReport.objects.filter(indicator__isnull=True).count(), 1)
-        IksReport.objects.exclude(indicator__isnull=True).update(ward="ward_1")
-        summary = corroboration()
-        self.assertEqual(summary["priority"], "noted")
-        self.assertEqual(summary["support_count"], 2)
-        self.assertFalse(summary["risk_adjusted"])
-        self.assertEqual(summary["qualifying_report_count"], 2)
-        self.assertNotIn(
-            IksReport.objects.get(whatsapp_message_id="wamid.NOISE").pk,
-            summary["report_ids"],
-        )
+        from .services import create_report
+        from .models import Indicator
+        create_report(indicator=Indicator.objects.get(code="I1"),source="ussd",confidence=3,phone="263771110004")
+        create_report(indicator=Indicator.objects.get(code="R1"),source="whatsapp",confidence=4,phone="263771110005")
+        noise=create_report(indicator=None,source="whatsapp",confidence=3,phone="263771110006",raw_message="unclassified photo")
+        summary=corroboration()
+        self.assertEqual(summary["support_count"],2)
+        self.assertNotIn(noise.pk,summary["report_ids"])
 
     def test_one_sentence_can_match_two_indicators(self):
-        response = self._post_whatsapp(
-            self._meta(
-                [
-                    self._text(
-                        "263771110007",
-                        "frogs are calling and the river is muddy",
-                        "wamid.BOTH1",
-                    )
-                ]
-            )
-        )
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        report = IksReport.objects.get()
-        self.assertEqual(
-            list(report.matched_indicators.order_by("code").values_list("code", flat=True)),
-            ["frogs_calling", "river_muddy"],
-        )
-        self.assertIn(report.indicator.code, {"frogs_calling", "river_muddy"})
+        from .services import interpret_observation
+        indicators,confidence,location,kind=interpret_observation("frogs calling at night and river above tree marks")
+        self.assertEqual([i.code for i in indicators],["I3","R1"])
 
     def _fake_graph(self, media_id, payload, mime):
         meta = json.dumps(
@@ -266,7 +203,7 @@ class IntakeApiTests(APITestCase):
                     "image": {
                         "id": "media-img-1",
                         "mime_type": "image/jpeg",
-                        "caption": "the river is muddy and rising",
+                        "caption": "river above tree marks",
                     },
                 }
             ]
@@ -279,8 +216,8 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertIn("photo", response.data["replies"][0]["reply"].lower())
         report = IksReport.objects.get()
-        self.assertEqual(report.indicator.code, "river_muddy")
-        self.assertEqual(report.raw_message, "the river is muddy and rising")
+        self.assertEqual(report.indicator.code, "R1")
+        self.assertEqual(report.raw_message, "river above tree marks")
         stored = IksMedia.objects.get(report=report)
         self.assertEqual(bytes(stored.data), image)
         self.assertEqual(stored.content_type, "image/jpeg")
@@ -343,7 +280,7 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertFalse(response.data["replies"][0]["saved"])
         self.assertEqual(IksReport.objects.count(), 0)
-        self.assertIn("river_muddy 4", response.data["replies"][0]["reply"])
+        self.assertIn("R1 4", response.data["replies"][0]["reply"])
 
     def test_same_image_wamid_is_not_stored_twice(self):
         image = b"\xff\xd8once"
@@ -368,211 +305,51 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(IksMedia.objects.count(), 1)
 
     def test_mark_as_read_reduces_the_unread_count(self):
-        self._post_whatsapp(
-            self._meta([self._text("263771110012", "the river is muddy and rising", "wamid.READ1")])
-        )
-        self._post_whatsapp(
-            self._meta([self._text("263771110013", "ants moving to higher ground", "wamid.READ2")])
-        )
+        from .services import create_report
+        from .models import Indicator
+        for index,code in enumerate(("R1","I1")):
+            create_report(indicator=Indicator.objects.get(code=code),source="whatsapp",confidence=4,phone=f"+26377111001{index}")
         self.client.credentials()
-        denied = self.client.get("/api/iks/reports/unread-count/")
-        self.assertIn(denied.status_code, (status.HTTP_401_UNAUTHORIZED, status.HTTP_403_FORBIDDEN))
-
+        self.assertIn(self.client.get("/api/iks/reports/unread-count/").status_code,(401,403))
         self._auth(self.viewer)
-        before = self.client.get("/api/iks/reports/unread-count/")
-        self.assertEqual(before.status_code, status.HTTP_200_OK)
-        self.assertEqual(before.data["unread_count"], 2)
-
-        report = IksReport.objects.get(whatsapp_message_id="wamid.READ1")
-        marked = self.client.post(f"/api/iks/reports/{report.pk}/read/")
-        self.assertEqual(marked.status_code, status.HTTP_200_OK)
+        self.assertEqual(self.client.get("/api/iks/reports/unread-count/").data["unread_count"],2)
+        report=IksReport.objects.first()
+        marked=self.client.post(f"/api/iks/reports/{report.pk}/read/")
+        self.assertEqual(marked.status_code,200)
         self.assertIsNotNone(marked.data["read_at"])
-        self.assertEqual(marked.data["read_by"], self.viewer.pk)
-        report.refresh_from_db()
-        self.assertIsNotNone(report.read_at)
-
-        after = self.client.get("/api/iks/reports/unread-count/")
-        self.assertEqual(after.data["unread_count"], 1)
-
-        again = self.client.post(f"/api/iks/reports/{report.pk}/read/")
-        self.assertEqual(again.data["read_at"], marked.data["read_at"])
-        self.assertEqual(self.client.get("/api/iks/reports/unread-count/").data["unread_count"], 1)
+        self.assertEqual(self.client.get("/api/iks/reports/unread-count/").data["unread_count"],1)
+        again=self.client.post(f"/api/iks/reports/{report.pk}/read/")
+        self.assertEqual(again.data["read_at"],marked.data["read_at"])
 
     def test_onboarding_notice_on_whatsapp_sms_and_ussd(self):
-        english_required = (
-            "MuzaGuard",
-            "Chadereka Ward 1",
-            "coordinator",
-            "English",
-            "what you see",
-            "1-5",
-            "photo",
-            "voice",
-            "encrypted",
-            "masked",
-            "not shared",
-            "admin",
-            "STOP",
-            "KANZURA",
-            "registered",
-        )
-        shona_required = (
-            "MuzaGuard",
-            "Chadereka Ward 1",
-            "murongi",
-            "ChiShona",
-            "zvamunoona",
-            "1-5",
-            "mufananidzo",
-            "izwi",
-            "yakavanzika",
-            "yakafukidzwa",
-            "haishambadzwi",
-            "Admin",
-            "STOP",
-            "KANZURA",
-        )
-
-        self.assertEqual(
-            whatsapp_registration_notice("en"),
-            "\n\n".join(sms_registration_parts("en")),
-        )
-        self.assertEqual(
-            whatsapp_registration_notice("sn"),
-            "\n\n".join(sms_registration_parts("sn")),
-        )
-
-        def walk_whatsapp(phone, starter, language_choice, prefix):
-            steps = [starter, language_choice, "Tendai Moyo", "1", "Mapurazi", "1", "1"]
-            replies = []
-            for index, body in enumerate(steps):
-                response = self._post_whatsapp(
-                    self._meta([self._text(phone, body, f"{prefix}.{index}")])
-                )
-                self.assertEqual(response.status_code, status.HTTP_200_OK)
-                replies.append(response.data["replies"][0]["reply"])
-            return replies
-
-        english_replies = walk_whatsapp("263771110014", "register", "1", "wamid.ONB1")
-        shona_replies = walk_whatsapp("263771110015", "nyoresa", "2", "wamid.ONB2")
-        english_notice = "\n".join(english_replies)
-        shona_notice = "\n".join(shona_replies)
-        for phrase in english_required:
-            self.assertIn(phrase.casefold(), english_notice.casefold())
-        for phrase in shona_required:
-            self.assertIn(phrase.casefold(), shona_notice.casefold())
-        self.assertIn(privacy_notice_sentence("en"), english_replies[5])
-        self.assertIn(iks_instruction_sentence("en"), english_replies[6])
-        self.assertIn("Tendai Moyo", english_replies[6])
-        self.assertIn(privacy_notice_sentence("sn"), shona_replies[5])
-        self.assertIn(iks_instruction_sentence("sn"), shona_replies[6])
-        self.assertEqual(
-            AlertRecipient.objects.get(phone_number="+263771110014").preferred_language,
-            AlertRecipient.LANG_ENGLISH,
-        )
-        self.assertEqual(
-            AlertRecipient.objects.get(phone_number="+263771110015").preferred_language,
-            AlertRecipient.LANG_SHONA,
-        )
-        self.assertEqual(
-            AlertRecipient.objects.get(phone_number="+263771110014").registration_status,
-            AlertRecipient.STATUS_COMPLETE,
-        )
-
-        for language, required in ((AlertRecipient.LANG_ENGLISH, english_required), (AlertRecipient.LANG_SHONA, shona_required)):
-            screens = ussd_registration_screens(language)
-            self.assertEqual(len(screens), 3)
-            joined = "\n".join(screens).casefold()
-            for screen in screens:
-                self.assertLessEqual(len(screen), USSD_SCREEN_LIMIT)
-            # The short END screen does not repeat every sentence. The
-            # screens together do.
-            for phrase in required:
-                if phrase == "registered":
-                    self.assertIn("registered", joined)
-                else:
-                    self.assertIn(phrase.casefold(), joined)
-            self.assertTrue(screens[-1].startswith("END"))
-
-        for part in sms_registration_parts("en"):
-            self.assertLessEqual(len(part), SMS_PART_LIMIT)
-        for part in sms_registration_parts("sn"):
-            self.assertLessEqual(len(part), SMS_PART_LIMIT)
-
-        sms_bad = self.client.post(
-            "/api/alerts/sms/incoming/",
-            {"from": "0771110001", "text": "REGISTER"},
-            format="json",
-        )
-        self.assertEqual(sms_bad.status_code, status.HTTP_200_OK)
-        self.assertEqual(sms_bad.data["action"], "register_invalid")
-        self.assertIn("REG Tendai Moyo, Ward 1, Mapurazi village", sms_bad.data["reply"])
-        self.assertIn(privacy_notice_sentence("en"), sms_bad.data["reply"])
-        self.assertFalse(AlertRecipient.objects.filter(phone_number="+263771110001").exists())
-
-        sms_en = self.client.post(
-            "/api/alerts/sms/incoming/",
-            {"from": "0771110001", "text": "REG Tendai Moyo, Ward 1, Mapurazi village"},
-            format="json",
-        )
-        sms_sn = self.client.post(
-            "/api/alerts/sms/incoming/",
-            {"from": "0771110002", "text": "NYORESA Rudo Dube, Ward 1, Mapurazi village, sabhuku"},
-            format="json",
-        )
-        self.assertEqual(sms_en.status_code, status.HTTP_200_OK)
-        self.assertEqual(sms_sn.status_code, status.HTTP_200_OK)
-        self.assertIn("Tendai Moyo", sms_en.data["reply"])
-        self.assertIn("Mapurazi", sms_en.data["reply"])
-        self.assertIn("means you accept", sms_en.data["reply"].lower())
-        self.assertIn(privacy_notice_sentence("en"), sms_en.data["reply"])
-        self.assertIn(privacy_notice_sentence("sn"), sms_sn.data["reply"])
-        self.assertEqual(
-            AlertRecipient.objects.get(phone_number="+263771110002").community_role,
-            "village_head",
-        )
-        self.assertEqual(
-            AlertRecipient.objects.get(phone_number="+263771110002").preferred_language,
-            AlertRecipient.LANG_SHONA,
-        )
-
-        name_prompt = self.client.post(
-            "/api/iks/ussd/",
-            {"text": "1*1", "phoneNumber": "+263771110016"},
-        )
-        privacy = self.client.post(
-            "/api/iks/ussd/",
-            {"text": "1*1*Tendai Moyo*1*Mapurazi*1", "phoneNumber": "+263771110016"},
-        )
-        done = self.client.post(
-            "/api/iks/ussd/",
-            {"text": "1*1*Tendai Moyo*1*Mapurazi*1*1", "phoneNumber": "+263771110016"},
-        )
-        self.assertTrue(name_prompt.content.startswith(b"CON"))
-        self.assertTrue(privacy.content.startswith(b"CON"))
-        self.assertEqual(privacy.content.decode(), ussd_privacy_screen("en"))
-        self.assertTrue(done.content.startswith(b"END"))
-        self.assertLessEqual(len(name_prompt.content), USSD_SCREEN_LIMIT)
-        self.assertLessEqual(len(privacy.content), USSD_SCREEN_LIMIT)
-        self.assertLessEqual(len(done.content), USSD_SCREEN_LIMIT)
-        self.assertIn(b"Tendai Moyo", done.content)
-        self.assertIn(b"STOP", done.content)
-        self.assertIn(b"KANZURA", done.content)
-        finished = AlertRecipient.objects.get(phone_number="+263771110016")
-        self.assertTrue(finished.is_active)
-        self.assertEqual(finished.registration_status, AlertRecipient.STATUS_COMPLETE)
-        self.assertEqual(finished.ward, "ward_1")
-        self.assertEqual(finished.village, "Mapurazi")
+        from .menus import whatsapp_turn,ussd_turn
+        for lang,phone in (("en","+263771110014"),("sn","+263771110015")):
+            first=whatsapp_turn(phone,"hello")
+            self.assertEqual(first["reply"]["type"],"button")
+            chosen=whatsapp_turn(phone,"lang:"+lang)
+            self.assertEqual(chosen["reply"]["type"],"list")
+            screen=ussd_turn("",phone)
+            self.assertIn("Report a sign" if lang=="en" else "Taura chiratidzo",screen)
+            recipient=AlertRecipient.objects.get(phone_number=phone)
+            self.assertFalse(recipient.is_active)
+            self.assertIsNone(recipient.consent_at)
+            self.assertEqual(whatsapp_registration_notice(lang),"\n\n".join(sms_registration_parts(lang)))
+            for part in sms_registration_parts(lang):self.assertLessEqual(len(part),SMS_PART_LIMIT)
+            self.assertIn(privacy_notice_sentence(lang),whatsapp_registration_notice(lang))
+        # Explicit SMS registration, unlike a language choice, still includes consent.
+        response=self.client.post("/api/alerts/sms/incoming/",{"from":"0771110001","text":"REG Tendai Moyo, Ward 1, Mapurazi village"},format="json")
+        self.assertEqual(response.status_code,200)
+        self.assertEqual(AlertRecipient.objects.get(phone_number="+263771110001").registration_status,AlertRecipient.STATUS_COMPLETE)
 
     def test_sms_free_text_uses_the_same_matcher(self):
         response = self.client.post(
             "/api/alerts/sms/incoming/",
-            {"from": "0771110003", "text": "the river is muddy and rising"},
+            {"from": "0771110003", "text": "river above tree marks"},
             format="json",
         )
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["action"], "report")
         report = IksReport.objects.get()
-        self.assertEqual(report.indicator.code, "river_muddy")
+        self.assertEqual(report.indicator.code, "R1")
         self.assertEqual(report.confidence, 3)
-        self.assertEqual(report.raw_message, "the river is muddy and rising")
+        self.assertEqual(report.raw_message, "river above tree marks")

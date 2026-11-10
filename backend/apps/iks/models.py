@@ -17,8 +17,11 @@ class Indicator(models.Model):
     CATEGORY_WEATHER = "weather"
     CATEGORY_COSMOLOGICAL = "cosmological"
     CATEGORY_CHOICES = (
-        (CATEGORY_INSECTS, "Insects"),
-        (CATEGORY_PLANTS, "Plant phenology"),
+        ("birds", "Birds"),
+        ("sky", "Sky, wind and rain"),
+        ("river", "River water"),
+        (CATEGORY_INSECTS, "Insects and frogs"),
+        (CATEGORY_PLANTS, "Plants and fruit"),
         (CATEGORY_ANIMALS, "Animals"),
         (CATEGORY_WEATHER, "Weather"),
         (CATEGORY_COSMOLOGICAL, "Cosmological signs"),
@@ -32,6 +35,9 @@ class Indicator(models.Model):
     meaning_sn = models.TextField()
     season = models.CharField(max_length=80, blank=True)
     active = models.BooleanField(default=True)
+    source_citation = models.TextField(blank=True)
+    source_url = models.URLField(max_length=512, blank=True)
+    translation_draft = models.BooleanField(default=False)
 
     class Meta:
         ordering = ["code"]
@@ -74,6 +80,8 @@ class IksReport(models.Model):
         related_name="matched_reports",
     )
     source = models.CharField(max_length=32, choices=SOURCE_CHOICES)
+    language = models.CharField(max_length=8, blank=True)
+    group = models.CharField(max_length=32, blank=True)
     # Copied from the reporter's completed registration. Blank means the
     # report is not tied to a ward and cannot raise a station's level.
     ward = models.CharField(max_length=32, blank=True, default="")
@@ -181,3 +189,20 @@ class IksMedia(models.Model):
 
     def __str__(self):
         return f"{self.kind} for report {self.report_id}"
+
+
+class MenuConversation(models.Model):
+    """One shared language profile, separate USSD replay and WhatsApp state."""
+    recipient = models.OneToOneField("alerts.AlertRecipient", on_delete=models.CASCADE)
+    language_known = models.BooleanField(default=False)
+    state = models.JSONField(default=dict)
+    ussd_language = models.CharField(max_length=8, blank=True)
+    ussd_session_id = models.CharField(max_length=128, blank=True)
+    ussd_token = models.CharField(max_length=64, blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class MenuReceipt(models.Model):
+    """Provider retry deduplication, including the final USSD confirmation."""
+    key = models.CharField(max_length=255, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)

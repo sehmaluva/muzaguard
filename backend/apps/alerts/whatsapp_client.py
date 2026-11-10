@@ -23,6 +23,9 @@ logger = logging.getLogger(__name__)
 class MockMetaWhatsAppClient:
     """Mock client for local testing and environments without Meta credentials."""
 
+    def send_interactive(self, phone_number: str, interactive: dict) -> dict:
+        return self.send_message(phone_number, "[interactive]")
+
     def send_message(self, phone_number: str, message: str) -> dict:
         wamid = f"wamid.HBgL{uuid.uuid4().hex[:24].upper()}"
         logger.info(
@@ -79,6 +82,16 @@ class _MetaCloudWhatsAppClient:
             },
         }
 
+        return self._send_payload(payload)
+
+    def send_interactive(self, phone_number: str, interactive: dict) -> dict:
+        return self._send_payload({
+            "messaging_product": "whatsapp", "recipient_type": "individual",
+            "to": "".join(c for c in phone_number if c.isdigit()),
+            "type": "interactive", "interactive": interactive,
+        })
+
+    def _send_payload(self, payload):
         data = json.dumps(payload).encode("utf-8")
         headers = {
             "Authorization": f"Bearer {self.access_token}",
@@ -160,3 +173,6 @@ class MetaWhatsAppClient:
 
     def send_message(self, phone_number: str, message: str) -> dict:
         return self._client.send_message(phone_number, message)
+
+    def send_interactive(self, phone_number: str, interactive: dict) -> dict:
+        return self._client.send_interactive(phone_number, interactive)

@@ -18,7 +18,7 @@ class DistinctReporterTests(APITestCase):
     def setUp(self):
         self.viewer = get_user_model().objects.create_user(username="effect_reader", password="ViewerPassword123!")
         Profile.objects.update_or_create(user=self.viewer, defaults={"role": Profile.ROLE_VIEWER})
-        self.indicator = Indicator.objects.get(code="river_muddy")
+        self.indicator = Indicator.objects.get(code="R1")
         self.now = timezone.now()
 
     def _report(self, phone, confidence=4, ward="ward_1", minutes_ago=5, indicator=True, audio=""):
@@ -111,8 +111,8 @@ class DistinctReporterTests(APITestCase):
         self.assertEqual(first.data["effect"]["historical"][0]["resulting_level"], "moderate")
         self.assertTrue(first.data["effect"]["historical"][0]["step_applied"])
         self.assertEqual(first.data["effect"]["historical"][0]["rule"], "historical_step")
-        self.assertIn("no longer used", first.data["effect"]["historical"][0]["rule_note"])
-        self.assertIn("does not change the sensor risk", first.data["effect"]["summary"])
+        self.assertIn("one-step corroboration", first.data["effect"]["historical"][0]["rule_note"])
+        self.assertIn("raise risk one step while water is rising", first.data["effect"]["summary"])
         self.assertIsNotNone(first.data["submitted_at"])
         self.assertNotIn("+263770030051", str(first.data))
 
@@ -123,7 +123,7 @@ class DistinctReporterTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
         denied = self.client.post(
             f"/api/iks/reports/{audio.pk}/review-audio/",
-            {"indicator_code": "river_muddy", "confidence": 4},
+            {"indicator_code": "R1", "confidence": 4},
             format="json",
         )
         self.assertEqual(denied.status_code, status.HTTP_403_FORBIDDEN)
@@ -132,7 +132,7 @@ class DistinctReporterTests(APITestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {RefreshToken.for_user(coordinator).access_token}")
         reviewed = self.client.post(
             f"/api/iks/reports/{audio.pk}/review-audio/",
-            {"indicator_code": "river_muddy", "confidence": 4},
+            {"indicator_code": "R1", "confidence": 4},
             format="json",
         )
         self.assertEqual(reviewed.status_code, status.HTTP_200_OK)

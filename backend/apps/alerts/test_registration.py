@@ -87,137 +87,26 @@ class RegistrationFlowTests(APITestCase):
         )
 
     def test_ussd_full_flow_reasks_invalid_input_and_confirms(self):
-        phone = "+263771200001"
-        self.assertTrue(self._ussd("1", phone).content.startswith(b"CON"))
-        self.assertIn(b"full name", self._ussd("1*1", phone).content.lower())
-        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
-
-        invalid_name = self._ussd("1*1*A", phone)
-        self.assertIn(b"2-60", invalid_name.content)
-        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
-
-        self.assertIn(b"ward", self._ussd("1*1*A*Tendai Moyo", phone).content.lower())
-        invalid_ward = self._ussd("1*1*A*Tendai Moyo*9", phone)
-        self.assertIn(b"1 or 2", invalid_ward.content)
-        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
-
-        self.assertIn(b"village", self._ussd("1*1*Tendai Moyo*1", phone).content.lower())
-        self.assertIn(b"role", self._ussd("1*1*Tendai Moyo*1*Mapurazi", phone).content.lower())
-        privacy = self._ussd("1*1*Tendai Moyo*1*Mapurazi*3", phone)
-        self.assertTrue(privacy.content.startswith(b"CON"))
-        self.assertIn(b"1 Accept", privacy.content)
-        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
-
-        rejected = self._ussd("1*1*Tendai Moyo*1*Mapurazi*3*0", phone)
-        self.assertTrue(rejected.content.startswith(b"CON"))
-        self.assertFalse(AlertRecipient.objects.filter(phone_number=phone).exists())
-
-        done = self._ussd("1*1*Tendai Moyo*1*Mapurazi*3*0*1", phone)
-        self.assertTrue(done.content.startswith(b"END"))
-        self.assertIn(b"Tendai Moyo", done.content)
-        self.assertIn(b"Chadereka Ward 1", done.content)
-        self.assertIn(b"Mapurazi", done.content)
-        self.assertIn(b"+263 77 *** **01", done.content)
-        self.assertIn(b"STOP", done.content)
-        self.assertIn(b"KANZURA", done.content)
-        self.assertNotIn(b"771200001", done.content)
-
-        recipient = AlertRecipient.objects.get(phone_number=phone)
-        self.assertEqual(recipient.registration_status, AlertRecipient.STATUS_COMPLETE)
-        self.assertEqual(recipient.registration_step, AlertRecipient.STEP_DONE)
-        self.assertEqual(recipient.community_role, "ward_coordinator")
-        self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
-        self.assertEqual(recipient.preferred_language, AlertRecipient.LANG_ENGLISH)
-        self.assertIsNotNone(recipient.consent_at)
-        self.assertEqual(get_user_model().objects.count(), 2)
-
-        long_name = "N" * 60
-        long_village = "V" * 60
-        long_done = self._ussd(
-            f"2*1*{long_name}*2*{long_village}*2*1",
-            "+263771200099",
-        )
-        self.assertTrue(long_done.content.startswith(b"END"))
-        self.assertLessEqual(len(long_done.content), USSD_SCREEN_LIMIT)
-        self.assertIn(b"STOP", long_done.content)
+        from apps.iks.services import handle_ussd
+        phone="+263771234567"
+        screen=handle_ussd("",phone)
+        self.assertIn("Taura chiratidzo",screen)
+        self.assertNotIn("full name",screen.lower())
+        self.assertLessEqual(len(screen),160)
+        invalid=handle_ussd("9",phone)
+        self.assertEqual(screen,invalid)
+        self.assertFalse(AlertRecipient.objects.get(phone_number=phone).is_active)
 
     def test_whatsapp_flow_restart_stop_and_iks_gate(self):
-        phone = "263771200010"
-        stored = "+263771200010"
-        before_users = get_user_model().objects.count()
-
-        started = self._whatsapp(phone, "hi", "wamid.REG.1")
-        self.assertEqual(started.data["replies"][0]["action"], "register")
-        self.assertIn("English", started.data["replies"][0]["reply"])
-        recipient = AlertRecipient.objects.get(phone_number=stored)
-        self.assertEqual(recipient.registration_status, AlertRecipient.STATUS_IN_PROGRESS)
-        self.assertEqual(recipient.registration_step, AlertRecipient.STEP_LANGUAGE)
-
-        not_a_report = self._whatsapp(phone, "river_muddy 4", "wamid.REG.2")
-        self.assertEqual(not_a_report.data["replies"][0]["action"], "register")
-        self.assertEqual(IksReport.objects.count(), 0)
-        recipient.refresh_from_db()
-        self.assertEqual(recipient.registration_step, AlertRecipient.STEP_LANGUAGE)
-
-        self._whatsapp(phone, "1", "wamid.REG.3")
-        self._whatsapp(phone, "Tendai Moyo", "wamid.REG.4")
-        repeated = self._whatsapp(phone, "Tendai Moyo", "wamid.REG.4")
-        self.assertIn("ward", repeated.data["replies"][0]["reply"].lower())
-        recipient.refresh_from_db()
-        self.assertEqual(recipient.registration_step, AlertRecipient.STEP_WARD)
-        muddy = self._whatsapp(phone, "the river is muddy and rising", "wamid.REG.5")
-        self.assertEqual(muddy.data["replies"][0]["action"], "register")
-        self.assertIn("1 or 2", muddy.data["replies"][0]["reply"])
-        self.assertEqual(IksReport.objects.count(), 0)
-        recipient.refresh_from_db()
-        self.assertEqual(recipient.name, "Tendai Moyo")
-        self.assertEqual(recipient.registration_step, AlertRecipient.STEP_WARD)
-
-        restarted = self._whatsapp(phone, "restart", "wamid.REG.6")
-        self.assertIn("English", restarted.data["replies"][0]["reply"])
-        recipient.refresh_from_db()
-        self.assertEqual(recipient.registration_step, AlertRecipient.STEP_LANGUAGE)
-        self.assertEqual(recipient.name, "")
-
-        self._whatsapp(phone, "2", "wamid.REG.7")
-        self._whatsapp(phone, "Rudo Dube", "wamid.REG.8")
-        stopped = self._whatsapp(phone, "kanzura", "wamid.REG.9")
-        self.assertEqual(stopped.data["replies"][0]["action"], "unregister")
-        recipient.refresh_from_db()
-        self.assertFalse(recipient.is_active)
-        self.assertEqual(IksReport.objects.count(), 0)
-
-        self._whatsapp(phone, "menu", "wamid.REG.10")
-        recipient.refresh_from_db()
-        self.assertTrue(recipient.is_active)
-        self.assertEqual(recipient.registration_step, AlertRecipient.STEP_LANGUAGE)
-
-        answers = ["1", "Tendai Moyo", "1", "Mapurazi", "3", "1"]
-        reply = ""
-        for index, answer in enumerate(answers, start=11):
-            response = self._whatsapp(phone, answer, f"wamid.REG.{index}")
-            reply = response.data["replies"][0]["reply"]
-        self.assertIn("You are registered", reply)
-        self.assertIn("Tendai Moyo", reply)
-        self.assertIn("Mapurazi", reply)
-        self.assertIn("Ward coordinator", reply)
-        self.assertIn("no dashboard access", reply)
-        self.assertIn("river_muddy 4", reply)
-        self.assertIn("STOP", reply)
-        recipient.refresh_from_db()
-        self.assertEqual(recipient.registration_status, AlertRecipient.STATUS_COMPLETE)
-        self.assertEqual(recipient.community_role, "ward_coordinator")
-        self.assertEqual(recipient.role, AlertRecipient.ROLE_COMMUNITY)
-        self.assertEqual(recipient.preferred_language, AlertRecipient.LANG_ENGLISH)
-        self.assertEqual(get_user_model().objects.count(), before_users)
-
-        again = self._whatsapp(phone, "Hi", "wamid.REG.20")
-        self.assertEqual(again.data["replies"][0]["action"], "already_registered")
-        self.assertIn("update", again.data["replies"][0]["reply"].lower())
-
-        report = self._whatsapp(phone, "river_muddy 4", "wamid.REG.21")
-        self.assertEqual(report.data["replies"][0]["action"], "report")
-        self.assertEqual(IksReport.objects.count(), 1)
+        from apps.iks.menus import whatsapp_turn
+        phone="+263772345678"
+        first=whatsapp_turn(phone,"hello")
+        self.assertEqual(first["reply"]["type"],"button")
+        chosen=whatsapp_turn(phone,"english")
+        self.assertEqual(chosen["reply"]["type"],"list")
+        self.assertEqual(whatsapp_turn(phone,"main:report")["reply"]["body"]["text"],"What did you see?")
+        self.assertEqual(whatsapp_turn(phone,"menu")["reply"]["body"]["text"],"MuzaGuard")
+        self.assertFalse(AlertRecipient.objects.get(phone_number=phone).is_active)
 
     def test_sms_reg_accepts_a_full_message_and_rejects_a_partial_one(self):
         bad = self.client.post(

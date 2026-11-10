@@ -7,7 +7,7 @@ code when any phrase appears in the message after a simple normalisation:
 - case is ignored
 - accents are stripped (``é`` is treated as ``e``)
 - punctuation is treated as a space
-- underscores are treated as spaces, so ``river_muddy`` matches ``river muddy``
+- underscores are treated as spaces, so ``R1`` matches ``river above tree marks``
 
 A phrase matches only as whole words, so ``mud`` does not match ``muddy``.
 One message may match more than one code. The codes are returned in the same
@@ -22,7 +22,7 @@ Confidence
 3. If the message has no such number, the confidence is
    ``DEFAULT_FREE_TEXT_CONFIDENCE``, which is 3.
 
-The code-plus-confidence format (``river_muddy 4``) is handled before this
+The code-plus-confidence format (``R1 4``) is handled before this
 dictionary, in ``apps.iks.services``. That path still requires a confidence
 from 1 to 5 and does not fall back to the default.
 """
@@ -36,105 +36,11 @@ import unicodedata
 DEFAULT_FREE_TEXT_CONFIDENCE = 3
 
 # Order is the order in which matched codes are stored and shown.
-INDICATOR_KEYWORDS: dict[str, dict[str, list[str]]] = {
-    "ants_moving": {
-        "en": [
-            "ants moving",
-            "ants moving to higher ground",
-            "ants leave low ground",
-            "ants on higher ground",
-            "ants climbing",
-        ],
-        "sn": [
-            "masvosve achikwira",
-            "masvosve achikwira nzvimbo yakakwirira",
-            "masvosve anosiya nzvimbo yakaderera",
-            "masvosve",
-        ],
-    },
-    "birds_leaving": {
-        "en": [
-            "birds leaving nests",
-            "birds leaving their nests",
-            "birds left their nests",
-            "birds abandon nests",
-            "nests by the river",
-        ],
-        "sn": [
-            "shiri dzasiya matendere",
-            "shiri dzasiya",
-            "matendere ari pedyo nerwizi",
-            "shiri dzinosiya matendere",
-        ],
-    },
-    "continuous_rain": {
-        "en": [
-            "rain that does not stop",
-            "rain does not stop",
-            "continuous rain",
-            "nonstop rain",
-            "rain will not stop",
-        ],
-        "sn": [
-            "mvura isingaregi kunaya",
-            "mvura isingaregi",
-            "isingaregi kunaya",
-            "kunaya kusina kurega",
-        ],
-    },
-    "frogs_calling": {
-        "en": [
-            "unusual frog calls",
-            "frogs calling",
-            "frogs are calling",
-            "frog calls",
-            "frogs croaking",
-            "frogs",
-        ],
-        "sn": [
-            "matatya achichema zvisina mwero",
-            "matatya achichema",
-            "matatya anochema",
-            "chechetera kwematatya",
-            "matatya",
-        ],
-    },
-    "hippos_leaving": {
-        "en": [
-            "hippos leaving the channel",
-            "hippos leaving",
-            "hippos left the river",
-            "hippos",
-        ],
-        "sn": [
-            "mvuu dzabuda murwizi",
-            "mvuu dzabuda",
-            "mvuu dzinobuda",
-            "mvuu",
-        ],
-    },
-    "river_muddy": {
-        "en": [
-            "river turning muddy and rising",
-            "the river is muddy and rising",
-            "river is muddy and rising",
-            "muddy and rising",
-            "river is muddy",
-            "river muddy",
-            "muddy river",
-            "river is rising",
-            "river rising",
-            "water is rising",
-        ],
-        "sn": [
-            "rwizi rwuri kusviba uye kukwira",
-            "rwizi rwuri kusviba",
-            "rwuri kusviba",
-            "rwizi rwuri kukwira",
-            "kusviba uye kukwira",
-            "mvura iri kukwira",
-        ],
-    },
+from .registry import MENU_INDICATORS
+
+INDICATOR_KEYWORDS = {
+    row["code"]: {"en": [row["name_en"], row["meaning_en"]], "sn": [row["name_sn"]]}
+    for row in MENU_INDICATORS
 }
 
 _LABELLED_CONFIDENCE = re.compile(
@@ -178,7 +84,7 @@ def match_indicator_codes(text: str) -> list[str]:
         phrases = []
         for group in languages.values():
             phrases.extend(group)
-        # The code itself is a phrase, so ``river muddy`` matches river_muddy
+        # The code itself is a phrase, so ``river above tree marks`` matches R1
         # even when a resident types the code without a confidence number.
         phrases.append(code.replace("_", " "))
         if any(_phrase_in(haystack, normalize_text(phrase)) for phrase in phrases):

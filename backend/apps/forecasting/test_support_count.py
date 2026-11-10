@@ -1,4 +1,4 @@
-"""Reporter support is a count beside the sensor risk. It does not change it."""
+"""Reporter corroboration raises one step only with rising sensor water."""
 
 from datetime import timedelta
 from unittest.mock import patch
@@ -27,7 +27,7 @@ class SupportCountTests(TestCase):
         )
 
     def _people(self, count, ward="ward_1", confidence=4, phone_base=770040000):
-        indicator = Indicator.objects.get(code="river_muddy")
+        indicator = Indicator.objects.get(code="R1")
         now = timezone.now()
         created = []
         for index in range(count):
@@ -62,7 +62,7 @@ class SupportCountTests(TestCase):
             self._reading(device_id, latest - timedelta(minutes=10), 10.0)
             self._reading(device_id, latest, 25.0)
 
-    def test_support_counts_do_not_change_sensor_risk(self):
+    def test_support_counts_raise_one_step_only_when_sensor_is_rising(self):
         for band in ("normal", "moderate", "high", "unknown"):
             for count in (0, 1, 2, 3, 5):
                 IksReport.objects.all().delete()
@@ -73,8 +73,9 @@ class SupportCountTests(TestCase):
                 assessment = assess_flood_risk(device_id)
                 expected = None if band == "unknown" else band
                 self.assertEqual(assessment.sensor_risk_level, expected, device_id)
-                self.assertEqual(assessment.risk_level, expected, device_id)
-                self.assertFalse(assessment.corroboration_applied, device_id)
+                expected_risk = {"normal":"moderate","moderate":"high"}.get(expected, expected) if count >= 2 and expected else expected
+                self.assertEqual(assessment.risk_level, expected_risk, device_id)
+                self.assertEqual(assessment.corroboration_applied, count >= 2 and expected in ("normal","moderate"), device_id)
                 self.assertEqual(len(assessment.contributing_report_ids), count, device_id)
                 if count:
                     self.assertIn("not a measured probability", assessment.corroboration_reason)
@@ -142,7 +143,7 @@ class SupportCountTests(TestCase):
         self.assertEqual(first[0].risk_level, "moderate")
         self.assertEqual(duty.call_count, 1)
         again = assess_flood_risk("QUEUE")
-        self.assertEqual(again.risk_level, "moderate")
+        self.assertEqual(again.risk_level, "high")
         self.assertEqual(len(again.contributing_report_ids), 5)
 
     def test_simulated_station_is_still_blocked(self):

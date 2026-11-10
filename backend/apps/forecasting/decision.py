@@ -1,8 +1,6 @@
-"""Rate-of-rise decision. Community reports are support, not a second risk score.
+"""Sensor assessment with one-step, distinct-reporter corroboration.
 
-The sensor rule is the only source of a risk level. The count of distinct
-registered reporters is shown beside that level. It does not raise it.
-Reports never create a warning on their own.
+Reports never create a warning without rising sensor evidence.
 """
 
 from dataclasses import asdict, dataclass
@@ -49,22 +47,25 @@ class FloodAssessment:
 
 
 def apply_corroboration(sensor_level: str | None, rate: float | None, summary: dict):
-    """Return the sensor level unchanged, plus support report ids.
+    """Two distinct confidence >=3 reporters plus rising water: one step.
 
-    The rate is not used to decide a step. It stays in the sensor explanation.
-    ``noted`` means classified reports are on file. ``none`` means the window
-    is empty. The applied flag is false. Saved rows that already recorded a
-    step are not rewritten.
+    Never creates a band without sensor evidence. Coordinator approval of
+    outbound warnings is unchanged. High risk remains high (no fourth band).
     """
-
-    del rate
     support_ids = [int(pk) for pk in summary.get("qualifying_report_ids") or []]
     report_ids = [int(pk) for pk in summary.get("report_ids") or []]
-    status = "noted" if (support_ids or report_ids) else "none"
+    count = summary.get("qualifying_reporter_count", summary.get("qualifying_report_count", len(support_ids)))
+    required = max(2, int(summary.get("min_reports", 2)))
+    eligible = sensor_level in ("normal", "low", "moderate", "high") and rate is not None and rate > 0 and count >= required
+    raised = {"normal":"moderate", "low":"moderate", "moderate":"high", "high":"high"}
+    applied = bool(eligible and raised[sensor_level] != sensor_level)
+    status = "raised" if applied else ("noted" if report_ids else "none")
     reason = summary.get("reason") or ""
-    if sensor_level is None and report_ids:
-        reason = f"{reason} There is no sensor band, so these reports do not create a warning.".strip()
-    return sensor_level, status, False, reason, support_ids
+    if applied:
+        reason += " Rising water and two or more distinct qualifying reporters raised risk one step. Coordinator approval is still required."
+    elif sensor_level is None and report_ids:
+        reason += " No sensor band: reports alone do not create a warning."
+    return raised[sensor_level] if eligible else sensor_level, status, applied, reason.strip(), support_ids
 
 
 def reading_is_wet(reading) -> bool:

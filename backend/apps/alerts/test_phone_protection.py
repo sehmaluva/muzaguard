@@ -190,7 +190,7 @@ class PhoneProtectionAPITests(APITestCase):
         ussd_phone = "+263775556677"
         registered = self.client.post(
             "/api/iks/ussd/",
-            {"text": "1*1*Tendai Moyo*1*Mapurazi*1*1", "phoneNumber": ussd_phone, "serviceCode": "*384#"},
+            {"text": "", "phoneNumber": ussd_phone, "serviceCode": "*384#"},
         )
         self.assertEqual(registered.status_code, status.HTTP_200_OK)
         recipient = AlertRecipient.objects.get(phone_number="0775556677")

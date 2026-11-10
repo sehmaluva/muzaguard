@@ -8,6 +8,17 @@ from .models import IksMedia, IksReport, Indicator
 
 
 class IndicatorSerializer(serializers.ModelSerializer):
+    group_en = serializers.SerializerMethodField()
+    group_sn = serializers.SerializerMethodField()
+
+    def get_group_en(self, obj):
+        from .registry import GROUPS
+        return next((g["en"] for g in GROUPS if g["code"] == obj.category), obj.category)
+
+    def get_group_sn(self, obj):
+        from .registry import GROUPS
+        return next((g["sn"] for g in GROUPS if g["code"] == obj.category), obj.category)
+
     class Meta:
         model = Indicator
         fields = (
@@ -18,7 +29,7 @@ class IndicatorSerializer(serializers.ModelSerializer):
             "meaning_en",
             "meaning_sn",
             "season",
-            "active",
+            "active", "group_en", "group_sn", "source_citation", "source_url", "translation_draft",
         )
 
 
@@ -54,7 +65,7 @@ class IksReportSerializer(serializers.ModelSerializer):
             "matched_indicators",
             "indicator_code",
             "classification",
-            "source",
+            "source", "language", "group",
             "ward",
             "location",
             "reported_at",
@@ -80,7 +91,7 @@ class IksReportSerializer(serializers.ModelSerializer):
             "indicator",
             "matched_indicators",
             "classification",
-            "source",
+            "source", "language", "group",
             "ward",
             "submitted_at",
             "audio_review",
@@ -130,6 +141,7 @@ class IksReportSerializer(serializers.ModelSerializer):
                 {"indicator_code": "Choose an indicator from the register."}
             ) from exc
         validated_data.setdefault("reported_at", timezone.now())
+        validated_data["group"] = indicator.category
         report = IksReport.objects.create(indicator=indicator, **validated_data)
         report.matched_indicators.add(indicator)
         return report

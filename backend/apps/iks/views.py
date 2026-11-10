@@ -62,7 +62,10 @@ def _send_whatsapp_reply(wa_client, destination: str, body: str) -> None:
     """Send a reply. Log a masked failure and let the webhook still return 200."""
 
     try:
-        wa_client.send_message(destination, body)
+        if isinstance(body, dict):
+            wa_client.send_interactive(destination, body)
+        else:
+            wa_client.send_message(destination, body)
     except Exception as exc:
         logger.warning(
             "WhatsApp reply was not accepted for %s: %s",
@@ -217,7 +220,7 @@ class UssdCallbackView(APIView):
             return HttpResponse("OK", content_type="text/plain; charset=utf-8")
 
         try:
-            body = handle_ussd(text, phone, service_code=service_code)
+            body = handle_ussd(text, phone, service_code=service_code, session_id=session_id)
         except Exception as e:
             logger.exception("USSD processing error: %s", e)
             body = "END Service temporarily unavailable. Please try again shortly. / Hurongwa hwambomira, edzai zvakare."
@@ -266,6 +269,15 @@ class WhatsAppWebhookView(APIView):
             phone = message.get("phone", "")
             text = (message.get("text") or "").strip()
             message_type = (message.get("message_type") or "text").lower()
+
+            if message_type in ("text", "interactive"):
+                from .menus import whatsapp_turn
+                result = whatsapp_turn(phone, text, message.get("message_id") or "")
+                if result is not None:
+                    reply = result["reply"]
+                    _send_whatsapp_reply(wa_client, _reply_target(phone), reply)
+                    replies.append(result)
+                continue
 
             # Registration owns the message until it is finished. A photo caption
             # is an answer during registration and an observation afterwards.

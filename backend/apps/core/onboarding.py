@@ -51,13 +51,13 @@ _USSD_SCREENS = {
 _SMS_PARTS = {
     LANG_ENGLISH: (
         "MuzaGuard flood early warning for Chadereka Ward 1. You are registered for coordinator-approved flood warnings by SMS, in English.",
-        "Type what you see, or send a code and confidence 1-5 (example river_muddy 4). WhatsApp also accepts a photo or voice note.",
+        "On WhatsApp, type menu and choose a group, sign and confidence. Photos and voice notes remain available for review.",
         "Your number is stored encrypted, shown only masked, used only for flood warnings, and not shared. Only admins can change it.",
         "Reply STOP or KANZURA to stop these warnings.",
     ),
     LANG_SHONA: (
         "MuzaGuard yambiro yemafashamo yeChadereka Ward 1. Makanyoreswa kugamuchira yambiro dzakatenderwa nemurongi, neSMS, muChiShona.",
-        "Tumirai zvamunoona, kana kodhi nechivimbo 1-5 (muenzaniso river_muddy 4). WhatsApp inogamuchira mufananidzo kana izwi.",
+        "PaWhatsApp nyorai menyu, mosarudza boka, chiratidzo nechivimbo. Munogona kutumira mufananidzo kana izwi.",
         "Nhamba yenyu inochengetwa yakavanzika, inoratidzwa yakafukidzwa, yambiro chete, uye haishambadzwi. Admin chete anogona kuichinja.",
         "Tumirai STOP kana KANZURA kuti mumise yambiro idzi.",
     ),

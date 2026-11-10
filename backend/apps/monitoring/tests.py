@@ -281,7 +281,7 @@ class MonitoringNodeTests(APITestCase):
         self.assertNotIn(elsewhere.phone_number, phones)
 
     def test_other_ward_reports_do_not_raise_this_station(self):
-        indicator = Indicator.objects.get(code="river_muddy")
+        indicator = Indicator.objects.get(code="R1")
         now = timezone.now()
         MonitoringNode.objects.create(device_id="GAUGE", name="Gauge", ward="ward_1")
         for offset in (20, 0):

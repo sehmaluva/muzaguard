@@ -81,7 +81,7 @@ export const IksPage: React.FC<IksPageProps> = ({
   });
 
   // Record Form state
-  const [formCode, setFormCode] = useState(indicators[0]?.code ?? "river_muddy");
+  const [formCode, setFormCode] = useState(indicators[0]?.code ?? "B1");
   const [formConfidence, setFormConfidence] = useState(4);
   const [formLat, setFormLat] = useState("-16.400");
   const [formLng, setFormLng] = useState("31.050");
@@ -358,19 +358,17 @@ export const IksPage: React.FC<IksPageProps> = ({
             </div>
 
             <div className="filter-group">
-              <label htmlFor="category-filter">Sign Category:</label>
+              <label htmlFor="category-filter">Sign Group:</label>
               <select
                 id="category-filter"
                 value={selectedCategory}
                 onChange={(e) => setSelectedCategory(e.target.value)}
                 className="eoc-select"
               >
-                <option value="all">All Categories</option>
-                <option value="insects">Insects</option>
-                <option value="animals">Animals</option>
-                <option value="weather">Weather</option>
-                <option value="plants">Plant Phenology</option>
-                <option value="cosmological">Cosmological</option>
+                <option value="all">All Groups</option>
+                {Array.from(new Map(indicators.map((ind) => [ind.category, ind])).values()).map((ind) => (
+                  <option key={ind.category} value={ind.category}>{iksLanguage === "sn" ? ind.group_sn : ind.group_en}</option>
+                ))}
               </select>
             </div>
 
@@ -525,7 +523,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                               </strong>
                             ))
                           )}
-                          <span className="category-tag">{primary?.category || "unclassified"}</span>
+                          <span className="category-tag">{(iksLanguage === "sn" ? primary?.group_sn : primary?.group_en) || primary?.category || "unclassified"}</span>
                           {report.raw_message ? <p className="raw-text-snippet">{report.raw_message}</p> : null}
                         </div>
                       </td>
@@ -690,7 +688,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                   >
                     {indicators.map((ind) => (
                       <option key={ind.code} value={ind.code}>
-                        {iksLanguage === "sn" ? ind.name_sn : ind.name_en} ({ind.category})
+                        {iksLanguage === "sn" ? ind.name_sn : ind.name_en} ({iksLanguage === "sn" ? ind.group_sn : ind.group_en})
                       </option>
                     ))}
                   </select>
@@ -809,12 +807,13 @@ export const IksPage: React.FC<IksPageProps> = ({
             </div>
           </div>
 
+          <p className="quiet">* ChiShona labels are draft translations. Please check them with a local knowledge holder.</p>
           <div className="table-responsive">
             <table className="eoc-table">
               <thead>
                 <tr>
                   <th>Code</th>
-                  <th>Category</th>
+                  <th>Group</th>
                   <th>{iksLanguage === "sn" ? "Zita reChiratidzo (ChiShona)" : "Indicator (English)"}</th>
                   <th>{iksLanguage === "sn" ? "Tsanangudzo yeMamiriro" : "Meaning"}</th>
                   <th>{iksLanguage === "sn" ? "Mwaka" : "Season"}</th>
@@ -827,17 +826,19 @@ export const IksPage: React.FC<IksPageProps> = ({
                       <code className="code-pill">{ind.code}</code>
                     </td>
                     <td>
-                      <span className="category-tag">{ind.category}</span>
+                      <span className="category-tag">{iksLanguage === "sn" ? ind.group_sn : ind.group_en}</span>
                     </td>
                     <td style={{ fontWeight: 600, fontSize: "0.9rem" }}>
                       {iksLanguage === "sn" ? ind.name_sn : ind.name_en}
+                      {ind.translation_draft && iksLanguage === "sn" ? " *" : ""}
+                      {ind.source_citation ? <p className="quiet">{ind.source_citation}</p> : null}
                     </td>
                     <td>
                       <p style={{ margin: 0, fontSize: "0.85rem", color: "var(--text-muted)" }}>
                         {iksLanguage === "sn" ? ind.meaning_sn : ind.meaning_en}
                       </p>
                     </td>
-                    <td className="season-cell">{ind.season || "Rainy Season"}</td>
+                    <td className="season-cell">{ind.season || "—"}</td>
                   </tr>
                 ))}
               </tbody>

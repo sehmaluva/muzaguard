@@ -21,7 +21,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
   const [ussdScreen, setUssdScreen] = useState("Press Start to open the USSD menu.");
   const [ussdChoice, setUssdChoice] = useState("");
   const [phone, setPhone] = useState("263771110000");
-  const [whatsappText, setWhatsappText] = useState("river_muddy 4 -16.40 31.05");
+  const [whatsappText, setWhatsappText] = useState("menu");
 
   async function saveFocal(event: FormEvent) {
     event.preventDefault();
@@ -62,7 +62,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
     setReply("");
     try {
       const result = await api.whatsapp(phone, whatsappText);
-      setReply(result.replies.map((item) => item.reply).join(" "));
+      setReply(result.replies.map((item) => typeof item.reply === "string" ? item.reply : JSON.stringify(item.reply, null, 2)).join("\n"));
       if (result.replies.some((item) => item.saved)) onSaved();
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "WhatsApp report was not saved");
@@ -91,7 +91,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
                 <select value={code} onChange={(event) => setCode(event.target.value)}>
                   {indicators.map((indicator) => (
                     <option key={indicator.code} value={indicator.code}>
-                      {indicator.name_en} / {indicator.name_sn}
+                      {indicator.group_en}: {indicator.name_en} / {indicator.name_sn}
                     </option>
                   ))}
                 </select>

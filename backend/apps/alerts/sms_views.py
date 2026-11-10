@@ -110,7 +110,7 @@ class IncomingSmsWebhookView(APIView):
             reply_parts = [reply_message]
 
         # 4. Flood sign reporting via SMS.
-        #    "river_muddy 4" still works. Plain English or Shona is matched by
+        #    "R1 4" still works. Plain English or Shona is matched by
         #    the keyword dictionary. Unmatched words are saved for review.
         else:
             report_text = " ".join(tokens[1:]) if first_token == "REPORT" and len(tokens) > 1 else raw_text
