@@ -52,7 +52,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
       <header className="eoc-page-header">
         <div>
           <span className="eoc-eyebrow">RATE OF RISE</span>
-          <h1 className="eoc-page-title">River decision</h1>
+          <h1 className="eoc-page-title">Risk decision</h1>
         </div>
 
         <div className="eoc-header-controls">
@@ -92,7 +92,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
               disabled={isQueueing}
             >
               <AlertTriangle size={15} />
-              <span>{isQueueing ? "Evaluating…" : "Queue Early Warning"}</span>
+              <span>{isQueueing ? "Evaluating…" : "Queue warning"}</span>
             </button>
           ) : null}
         </div>
@@ -108,7 +108,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
             onClick={onNavigateToAlerts}
             style={{ marginLeft: "auto" }}
           >
-            Go to Warnings Queue
+            Open warnings
           </button>
         </div>
       ) : null}
@@ -117,14 +117,14 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
         <div className="eoc-panel-header">
           <div>
             <span className="panel-kicker">OPERATIONAL RULE</span>
-            <h3>Rate of rise, with reporter support beside it</h3>
+            <h3>Rate of rise</h3>
           </div>
           {gated ? <StatusBadge type="risk" value={gated.risk_level} /> : null}
         </div>
 
         <div className="eoc-panel-body">
           <p className="threat-explanation">
-            {gated?.explanation || "Two water-level readings inside the rate window are required."}
+            {gated?.explanation || "Need two readings in the rate window."}
           </p>
           <p className="text-muted">
             Sensor level before reports: {gated?.sensor_risk_level || "—"}.
@@ -133,11 +133,11 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
             {" "}
             Window: {gated?.window_minutes != null ? `${gated.window_minutes} min` : "—"}.
           </p>
-          <p className="text-muted">
-            Reporter support is separate from this sensor level.
+          <p className="text-muted" title="Reporter support does not change sensor risk.">
+            Reporter support is separate from sensor risk.
             {gated?.corroboration_applied
-              ? " Historical rule: this saved decision raised the level by one step. That rule is no longer used."
-              : " This decision does not adjust the sensor risk for community reports."}
+              ? " Historical: this decision raised the level once; that rule is retired."
+              : " Reports do not change this risk."}
             {reportIds.length ? ` Report ids: ${reportIds.join(", ")}.` : ""}
           </p>
           {gated?.corroboration_reason ? <p>{gated.corroboration_reason}</p> : null}
@@ -148,7 +148,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
         <div className="eoc-panel-header">
           <div>
             <span className="panel-kicker">COMPARISON ONLY</span>
-            <h3>Notes that do not send a warning</h3>
+            <h3>Comparison notes</h3>
           </div>
         </div>
 
@@ -166,18 +166,18 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
                 <td><strong>Rate-of-rise rule</strong></td>
                 <td><StatusBadge type="risk" value={gated?.risk_level} size="sm" /></td>
                 <td>
-                  This is the level used to queue a warning. Moderate and high queue a pending SMS. A coordinator approves it before anything is sent.
+                  Queues a warning. Public SMS needs coordinator approval.
                 </td>
               </tr>
               <tr>
-                <td><strong>Sensor threshold, before reports</strong></td>
+                <td><strong>Sensor threshold</strong></td>
                 <td><StatusBadge type="risk" value={review?.threshold_baseline.risk_level} size="sm" /></td>
-                <td>{review?.threshold_baseline.explanation || "Needs two readings in the time window."}</td>
+                <td>{review?.threshold_baseline.explanation || "Need two readings in the window."}</td>
               </tr>
               <tr>
                 <td><strong>Persistence comparison</strong></td>
                 <td><StatusBadge type="risk" value={review?.persistence_baseline.risk_level} size="sm" /></td>
-                <td>{review?.persistence_baseline.explanation || "Carries the latest water level forward."}</td>
+                <td>{review?.persistence_baseline.explanation || "Carries last level forward."}</td>
               </tr>
             </tbody>
           </table>

@@ -50,7 +50,7 @@ export function ClimateChart({ readings }: { readings: Reading[] }) {
   if (points.length < 2) {
     return (
       <div className="empty-state chart-empty">
-        <p>Rainfall and soil moisture will appear once two readings are in.</p>
+        <p>Need two readings for this chart.</p>
       </div>
     );
   }

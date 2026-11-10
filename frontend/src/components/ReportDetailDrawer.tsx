@@ -43,11 +43,11 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
             <X size={18} />
           </button>
         </header>
-        {loading ? <p className="nodes-empty">Loading report details…</p> : null}
+        {loading ? <p className="nodes-empty">Loading…</p> : null}
         {error ? <p className="nodes-empty" role="alert">{error}</p> : null}
         {report && !loading ? (
           <div className="report-drawer-body">
-            <p className="report-description">{report.raw_message || report.notes || "No description was stored."}</p>
+            <p className="report-description">{report.raw_message || report.notes || "No description."}</p>
             <dl className="report-detail-grid">
               <div>
                 <dt>Sign</dt>
@@ -59,7 +59,7 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
               </div>
               <div>
                 <dt>Review</dt>
-                <dd>{report.audio_review === "awaiting" ? "Voice note awaiting review" : report.indicator ? "Classified" : "Not classified"}</dd>
+                <dd>{report.audio_review === "awaiting" ? "Audio awaiting review" : report.indicator ? "Classified" : "Not classified"}</dd>
               </div>
               <div>
                 <dt>Ward</dt>
@@ -73,16 +73,16 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
                 <dt>Reporter</dt>
                 <dd>
                   {report.reporter_phone_masked
-                    || (report.reporter_phone_protected ? "Registered identity on file" : "No registered identity")}
+                    || (report.reporter_phone_protected ? "Registered identity" : "No identity")}
                 </dd>
               </div>
               <div>
                 <dt>Sent</dt>
-                <dd>{submitted || "No send time was provided"}</dd>
+                <dd>{submitted || "No send time"}</dd>
               </div>
               <div>
                 <dt>Received</dt>
-                <dd>{received || "Received time is missing"}</dd>
+                <dd>{received || "No received time"}</dd>
               </div>
             </dl>
             {(report.media_files || []).map((file) => (
@@ -100,8 +100,8 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
             ) : null}
             <section className="report-effect">
               <h3>Support now</h3>
-              <p>{effect?.summary || "Support has not been loaded."}</p>
-              <p className="report-effect-label">{effect?.current_eligibility === "counts" ? "Qualifies for the support count now" : "Does not qualify for the support count now"}</p>
+              <p>{effect?.summary || "Support not loaded."}</p>
+              <p className="report-effect-label">{effect?.current_eligibility === "counts" ? "Counts as support now" : "Does not count as support now"}</p>
               {(effect?.blocking_reasons || []).map((reason) => (
                 <p key={reason.code}>{reason.text}</p>
               ))}
@@ -112,12 +112,12 @@ export function ReportDetailDrawer({ report, loading, error, onClose, token, onO
             <section className="report-effect">
               <h3>Saved decisions</h3>
               {effect && effect.historical.length === 0 ? (
-                <p>No saved decision names this report. That is not the same as saying it changed an alert.</p>
+                <p>Not named in a saved decision (does not mean it changed risk).</p>
               ) : null}
               {(effect?.historical || []).map((row) => (
                 <p key={`${row.device_id}-${row.evaluated_at}`}>
                   {row.device_id}: sensor {row.sensor_level || "unknown"} to {row.resulting_level || "unknown"}.{" "}
-                  {row.rule_note || (row.step_applied ? "Historical rule: the level was raised. That rule is no longer used." : "Evidence only. The sensor level was not adjusted.")}{" "}
+                  {row.rule_note || (row.step_applied ? "Historical: level was raised; rule retired." : "Evidence only. Sensor risk unchanged.")}{" "}
                   Evaluated {formatHarare(row.evaluated_at)}.
                 </p>
               ))}

@@ -5,6 +5,7 @@ from rest_framework import serializers
 from apps.alerts.registration import match_ward
 from apps.alerts.site import PROJECT_WARD
 from apps.monitoring.models import MonitoringNode
+from apps.monitoring.profile import STATION_PROFILE
 
 _DEVICE_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,99}$")
 _SENSOR_FIELDS = {"lat", "lng", "latitude", "longitude", "location", "gps_status", "water_level_cm"}
@@ -44,11 +45,8 @@ class MonitoringNodeUpdateSerializer(serializers.ModelSerializer):
         return matched
 
     def validate(self, attrs):
-        height = attrs.get("demo_height_cm", getattr(self.instance, "demo_height_cm", 30))
-        watch = attrs.get("demo_watch_cm", getattr(self.instance, "demo_watch_cm", 10))
-        danger = attrs.get("demo_danger_cm", getattr(self.instance, "demo_danger_cm", 5))
-        _check_demo(height, watch, danger)
-        _check_window(attrs.get("demo_rate_window_minutes", getattr(self.instance, "demo_rate_window_minutes", 2)))
+        # Retain legacy API keys, but geometry is now built in for all stations.
+        attrs.update(STATION_PROFILE)
         return attrs
 
     def validate_village(self, value):
@@ -66,7 +64,7 @@ class MonitoringNodeCreateSerializer(serializers.Serializer):
     village = serializers.CharField(required=False, allow_blank=True, max_length=100)
     ward = serializers.CharField(required=False, allow_blank=True)
     is_simulated = serializers.BooleanField(required=False, default=False)
-    indoor_demo = serializers.BooleanField(required=False, default=False)
+    indoor_demo = serializers.BooleanField(required=False, default=True)
     demo_height_cm = serializers.FloatField(required=False, default=30)
     demo_watch_cm = serializers.FloatField(required=False, default=10)
     demo_danger_cm = serializers.FloatField(required=False, default=5)
@@ -102,26 +100,6 @@ class MonitoringNodeCreateSerializer(serializers.Serializer):
         if key and attrs.get("provision_node_key"):
             raise serializers.ValidationError("Provide a station key or ask for one to be issued, not both.")
         attrs["node_key"] = key
-        _check_demo(attrs.get("demo_height_cm", 30), attrs.get("demo_watch_cm", 10), attrs.get("demo_danger_cm", 5))
-        _check_window(attrs.get("demo_rate_window_minutes", 2))
+        # Retain legacy API keys, but geometry is now built in for all stations.
+        attrs.update(STATION_PROFILE)
         return attrs
-
-
-def _check_demo(height, watch, danger):
-    if height <= 0 or watch < 0 or danger < 0:
-        raise serializers.ValidationError(
-            "Demo distances must be zero or more, and the container height must be above zero."
-        )
-    if danger > watch:
-        raise serializers.ValidationError(
-            "Danger distance must be closer to the sensor than the watch distance."
-        )
-    if watch >= height:
-        raise serializers.ValidationError("Watch distance must be shorter than the container height.")
-
-
-def _check_window(minutes):
-    if minutes is None:
-        return
-    if not (0.5 <= float(minutes) <= 15):
-        raise serializers.ValidationError("The Indoor bucket rate window must be between 0.5 and 15 minutes.")

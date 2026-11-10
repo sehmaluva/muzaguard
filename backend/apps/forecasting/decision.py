@@ -13,11 +13,9 @@ from django.utils import timezone
 
 from apps.iks.services import corroboration
 from apps.sensors.models import SensorReading
+from apps.monitoring.profile import STATION_PROFILE
 
-from .fallback import (
-    rate_of_rise_assessment,
-    rate_window_minutes,
-)
+from .fallback import rate_of_rise_assessment
 
 
 @dataclass(frozen=True)
@@ -166,32 +164,17 @@ _RANK = {None: 0, "": 0, "normal": 1, "low": 1, "moderate": 2, "high": 3}
 
 
 def _window_for(device_id: str) -> float:
-    from apps.monitoring.models import MonitoringNode
-
-    node = MonitoringNode.objects.filter(device_id=device_id, indoor_demo=True).only(
-        "demo_rate_window_minutes"
-    ).first()
-    if node is None:
-        return rate_window_minutes()
-    minutes = float(node.demo_rate_window_minutes or 2)
-    return minutes if minutes > 0 else 2.0
+    # Fixed for all stations, including newly reporting devices.
+    return float(STATION_PROFILE["demo_rate_window_minutes"])
 
 
-def _demo_level(device_id: str, shown, rate_level, latest):
-    """Raise a bucket station to the higher of the rate rule and the headroom.
-
-    Field stations are unchanged. Headroom is the distance from the sensor
-    down to the water, which is container height minus water_level_cm.
-    """
-
-    from apps.monitoring.models import MonitoringNode
-
-    node = MonitoringNode.objects.filter(device_id=device_id, indoor_demo=True).first()
-    if node is None or latest is None or latest.water_level_cm is None:
+def _headroom_level(device_id: str, shown, rate_level, latest):
+    """Use the higher of rate risk and sensor-to-water headroom for every station."""
+    if latest is None or latest.water_level_cm is None:
         return shown, ""
-    height = float(node.demo_height_cm or 30)
-    watch = float(node.demo_watch_cm or 10)
-    danger = float(node.demo_danger_cm or 5)
+    height = float(STATION_PROFILE["demo_height_cm"])
+    watch = float(STATION_PROFILE["demo_watch_cm"])
+    danger = float(STATION_PROFILE["demo_danger_cm"])
     water = float(latest.water_level_cm)
     headroom = height - water
     if headroom <= danger:
@@ -207,12 +190,9 @@ def _demo_level(device_id: str, shown, rate_level, latest):
     else:
         combined = shown
     note = (
-        f"Indoor bucket: {water:g} cm of water in a {height:g} cm container "
-        f"({headroom:g} cm from the sensor). "
-        f"Watch when the water is within {watch:g} cm of the sensor. "
-        f"Danger when it is within {danger:g} cm. This reading is {name}. "
-        "The shown risk is the higher of this level and the rate rule. "
-        "Coordinator approval is still required before any warning is sent."
+        f"Water {water:g} cm; {headroom:g} cm below sensor: {name}. "
+        "Risk uses the higher of level and rise rate. "
+        "Warnings need coordinator approval."
     )
     return combined, note
 
@@ -263,13 +243,13 @@ def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
     level, corr_status, applied, reason, report_ids = apply_corroboration(
         rate.risk_level, rate.rate_cm_per_min, summary
     )
-    level, demo_note = _demo_level(device_id, level, rate.risk_level, latest)
+    level, headroom_note = _headroom_level(device_id, level, rate.risk_level, latest)
     decision_status = "rate_of_rise" if rate.risk_level or level else "unknown"
     return FloodAssessment(
         status=decision_status,
         risk_level=level,
         confidence=rate.confidence,
-        explanation=_compose(rate.explanation, reason, demo_note),
+        explanation=_compose(rate.explanation, reason, headroom_note),
         based_on_reading_ids=rate.reading_ids,
         sensor_risk_level=rate.risk_level,
         rate_cm_per_min=rate.rate_cm_per_min,

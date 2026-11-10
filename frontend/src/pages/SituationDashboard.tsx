@@ -19,11 +19,10 @@ import {
   Users,
 } from "lucide-react";
 import { HydroChart } from "../components/charts/HydroChart";
-import { DEMO_CHART_MINUTES, chartScaleFor, recentChartReadings } from "../components/charts/chartData";
-import { useStationProfile } from "../hooks/useStationProfile";
+import { LIVE_CHART_MINUTES, chartScaleFor, recentChartReadings } from "../components/charts/chartData";
 import { StatusBadge } from "../components/StatusBadge";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { DEMO_LIVE_POLL_MS, LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { AlertRecord, Reading, ReviewPacket } from "../types";
 
 interface SituationDashboardProps {
@@ -62,15 +61,14 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isQueueing, setIsQueueing] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const station = useStationProfile(token, deviceId);
   const live = useLiveDeviceReadings(
     token,
     deviceId,
-    station?.indoor_demo ? 600 : 240,
-    station?.indoor_demo ? DEMO_LIVE_POLL_MS : LIVE_READING_POLL_MS,
+    600,
+    LIVE_READING_POLL_MS,
   );
-  const series = station?.indoor_demo ? recentChartReadings(live.readings, DEMO_CHART_MINUTES) : live.readings;
-  const chartScale = chartScaleFor(station);
+  const series = recentChartReadings(live.readings, LIVE_CHART_MINUTES);
+  const chartScale = chartScaleFor();
 
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
   const newest = series.length ? series[series.length - 1] : undefined;
@@ -149,18 +147,15 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
               <Radio size={13} style={{ color: "#4ade80" }} />
               <span>Hardware: ESP32 DevKit V1</span>
             </span>
-            {station?.indoor_demo ? (
-              <span className="station-meta-pill">Indoor bucket</span>
-            ) : null}
             {latestReading?.data_quality_flags?.buzzer_active ? (
               <span className="station-meta-pill" style={{ borderColor: "rgba(239, 68, 68, 0.4)", color: "#ef4444" }}>
                 <Volume2 size={13} className="spin" />
-                <span>Buzzer: Sounding Alert</span>
+                <span>Buzzer: ringing</span>
               </span>
             ) : (
               <span className="station-meta-pill">
                 <VolumeX size={13} style={{ color: "var(--text-muted)" }} />
-                <span>Buzzer: Standby</span>
+                <span>Buzzer: standby</span>
               </span>
             )}
           </div>
@@ -202,7 +197,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       {latestReading?.buzzer_active === true || latestReading?.data_quality_flags?.buzzer_active === true ? (
         <div className="eoc-banner banner-warning" role="status">
           <Volume2 size={18} />
-          <span>Local buzzer alarm ringing</span>
+          <span>Buzzer ringing</span>
         </div>
       ) : null}
 
@@ -219,8 +214,8 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           <div className="banner-content">
             <AlertCircle size={20} className="banner-icon" />
             <div>
-              <strong>{pendingAlerts.length} Flood Warning SMS Awaiting Approval</strong>
-              <p>Review and authorize outbound SMS notifications before dispatching to community coordinators.</p>
+              <strong>{pendingAlerts.length} warning SMS awaiting approval</strong>
+              <p>Public SMS needs coordinator approval.</p>
             </div>
           </div>
           <button
@@ -237,7 +232,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       {/* Clean High-Level Threat Status */}
       <div className={`eoc-threat-banner threat-${threatTone}`} style={{ marginBottom: "20px" }}>
         <div className="threat-left">
-          <span className="threat-label">OVERALL WARD FLOOD THREAT</span>
+          <span className="threat-label">WARD FLOOD THREAT</span>
           <div className="threat-status-row">
             <StatusBadge type="risk" value={riskLevel} />
             <span className="threat-confidence">
@@ -245,16 +240,16 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             </span>
           </div>
           <p className="threat-explanation">
-            {review?.gated_decision.explanation || "Waiting for two water-level readings in the rate window."}
+            {review?.gated_decision.explanation || "Need two readings in the rate window."}
           </p>
           <p className="threat-explanation">
-            Sensor risk {riskLevel || "unknown"}. Registered reporter support{" "}
-            {review?.iks_corroboration.support_count ?? review?.iks_corroboration.qualifying_reporter_count ?? 0}.
-            More reporters are additional support for review, not a higher risk and not a measured probability.
+            Sensor risk {riskLevel || "unknown"}. Reporter support{" "}
+            {review?.iks_corroboration.support_count ?? review?.iks_corroboration.qualifying_reporter_count ?? 0}
+            {" "}(does not change risk).
           </p>
           {review?.gated_decision.rise_cause ? (
-            <p className="threat-explanation">
-              Indicative only: {review.gated_decision.rise_cause}. This does not change the sensor risk.
+            <p className="threat-explanation" title="Likely cause is indicative only and does not change sensor risk.">
+              Likely cause: {review.gated_decision.rise_cause}
             </p>
           ) : null}
         </div>
@@ -264,8 +259,8 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       <div className="eoc-panel chart-panel situation-chart">
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">LIVE RIVER PROFILE</span>
-            <h3>Recent water level</h3>
+            <span className="panel-kicker">LIVE LEVEL</span>
+            <h3>Water level</h3>
           </div>
           <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} pollMs={live.pollMs} />
           <button type="button" className="btn btn-secondary btn-sm" onClick={onNavigateToHydrology}>
@@ -274,19 +269,19 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </button>
         </div>
         <div className="chart-shell">
-          <HydroChart readings={series.length ? series : review?.readings ?? []} scale={chartScale} />
+          <HydroChart readings={series.length ? series : recentChartReadings(review?.readings ?? [], LIVE_CHART_MINUTES)} scale={chartScale} />
         </div>
       </div>
 
       <div className="eoc-section-title" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: "12px" }}>
-        HARDWARE SENSOR TELEMETRY ({deviceId})
+        SENSORS ({deviceId})
       </div>
 
       <div className="eoc-metrics-grid metrics-six">
         {/* Sensor 1: Ultrasonic Water Level (HC-SR04 / JSN-SR04T) */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">WATER LEVEL (ULTRASONIC)</span>
+            <span className="metric-title">WATER LEVEL</span>
             <Waves size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
@@ -322,7 +317,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
                 : "No reading yet"}
             </span>
             <span className={recentRain ? "val-neg trend-inline" : "metric-muted"}>
-              {recentRain ? "Wet in the last 60 min" : "No wet reading in the last 60 min"}
+              {recentRain ? "Wet in last 15 min" : "Dry last 15 min"}
             </span>
           </div>
         </div>
@@ -330,7 +325,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
         {/* Sensor 3: DHT11 Ambient Temperature */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">AMBIENT TEMP (DHT11)</span>
+            <span className="metric-title">TEMPERATURE</span>
             <Thermometer size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
@@ -342,14 +337,14 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-unit">°C</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">DHT11 air temperature</span>
+            <span className="metric-muted">Air temperature</span>
           </div>
         </div>
 
         {/* Sensor 4: DHT11 Relative Humidity */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">HUMIDITY (DHT11)</span>
+            <span className="metric-title">HUMIDITY</span>
             <Droplets size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
@@ -361,7 +356,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-unit">%</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">DHT11 relative humidity</span>
+            <span className="metric-muted">Relative humidity</span>
           </div>
         </div>
 
@@ -378,7 +373,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-unit">%</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">Basin moisture index</span>
+            <span className="metric-muted">Soil moisture</span>
           </div>
         </div>
 
@@ -402,7 +397,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
 
       {/* Clean Operations Modules Nav Cards (2x2 Grid) */}
       <div className="eoc-section-title" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: "12px" }}>
-        DETAILED OPERATIONAL VIEWS
+        MODULES
       </div>
 
       <div className="overview-cards-grid">
@@ -412,12 +407,10 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <Waves size={24} />
           </div>
           <div className="module-card-content">
-            <h3>Water Level Analytics & History</h3>
-            <p>
-              Full-page river profile, rainfall and soil charts, 1-hour to 30-day ranges, threshold bands, and telemetry CSV export.
-            </p>
+            <h3>Water level history</h3>
+            <p>Charts, ranges, and CSV export.</p>
             <span className="module-action-link">
-              <span>Open Water Level Graphs</span>
+              <span>Open graphs</span>
               <ArrowRight size={14} />
             </span>
           </div>
@@ -429,12 +422,10 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <Cpu size={24} />
           </div>
           <div className="module-card-content">
-            <h3>Rate of rise and reporter support</h3>
-            <p>
-              The warning band comes from the rate of rise. Distinct registered reporters are counted beside it and do not change that band.
-            </p>
+            <h3>Risk decision</h3>
+            <p>Rate of rise sets risk; reporters are support only.</p>
             <span className="module-action-link">
-              <span>View the decision</span>
+              <span>View decision</span>
               <ArrowRight size={14} />
             </span>
           </div>
@@ -446,12 +437,10 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <BookOpen size={24} />
           </div>
           <div className="module-card-content">
-            <h3>Indigenous Knowledge Systems (IKS)</h3>
-            <p>
-              Multi-modal community reports explorer (field photos, voice audio notes, WhatsApp, USSD), focal intake form, and indicators catalog.
-            </p>
+            <h3>Community reports (IKS)</h3>
+            <p>Photos, audio, WhatsApp, and USSD signs.</p>
             <span className="module-action-link">
-              <span>Explore Community Reports</span>
+              <span>Open reports</span>
               <ArrowRight size={14} />
             </span>
           </div>
@@ -463,12 +452,10 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <AlertTriangle size={24} />
           </div>
           <div className="module-card-content">
-            <h3>Early Warnings & SMS Dispatch</h3>
-            <p>
-              Human-in-the-loop warning queue, Shona and English SMS previews, operational justification requirements, and Twilio SMS audit logs.
-            </p>
+            <h3>Early warnings</h3>
+            <p>Approve bilingual SMS before send.</p>
             <span className="module-action-link">
-              <span>Manage Warnings Queue</span>
+              <span>Open queue</span>
               <ArrowRight size={14} />
             </span>
           </div>
@@ -481,12 +468,10 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
               <Users size={24} />
             </div>
             <div className="module-card-content">
-              <h3>Community Directory & Alert Subscribers</h3>
-              <p>
-                Chadereka Ward 1 registered residents, primary coordinators, escalation contacts, USSD (*384#) self-registrations, and EOC operator accounts.
-              </p>
+              <h3>Community directory</h3>
+              <p>Subscribers and EOC operators.</p>
               <span className="module-action-link">
-                <span>View Community Members</span>
+                <span>Open directory</span>
                 <ArrowRight size={14} />
               </span>
             </div>

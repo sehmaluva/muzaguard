@@ -138,7 +138,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       setRecipients(recipientsData);
       setStaffUsers(usersData);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load community member directory.");
+      setError(err instanceof Error ? err.message : "Failed to load directory.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -170,7 +170,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
     try {
       const trimmedPhone = formPhone.trim();
       if (!trimmedPhone || trimmedPhone === "+263") {
-        throw new Error("Please enter a valid subscriber phone number (e.g., +263771234567).");
+        throw new Error("Enter a valid phone (e.g. +263771234567).");
       }
       const typedName = formName.trim();
       if (typedName && (typedName.length < 2 || typedName.length > 60)) {
@@ -211,7 +211,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       await fetchData();
     } catch (err) {
       setFormFeedback({
-        text: err instanceof Error ? err.message : "Failed to register new community member.",
+        text: err instanceof Error ? err.message : "Registration failed.",
         type: "error",
       });
     } finally {
@@ -272,12 +272,12 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       });
       await fetchData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update subscription status.");
+      setError(err instanceof Error ? err.message : "Status update failed.");
     }
   };
 
   const handleDeleteRecipient = async (item: AlertRecipientRecord) => {
-    if (!window.confirm(`Are you sure you want to permanently remove ${item.name} (${item.phone_number}) from the early warning registry?`)) {
+    if (!window.confirm(`Remove ${item.name} (${item.phone_number}) from the registry?`)) {
       return;
     }
     try {
@@ -333,7 +333,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
 
   const handleToggleStaffActive = async (u: SessionUser) => {
     if (u.username === currentUser.username) {
-      alert("You cannot suspend your own active session account.");
+      alert("You cannot suspend your own account.");
       return;
     }
     const currentActive = u.is_active ?? true;
@@ -343,16 +343,16 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       await fetchData();
       if (onRefreshAll) await onRefreshAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to toggle operator account status.");
+      setError(err instanceof Error ? err.message : "Could not change account status.");
     }
   };
 
   const handleDeleteStaff = async (u: SessionUser) => {
     if (u.username === currentUser.username) {
-      alert("You cannot delete your own active session account.");
+      alert("You cannot delete your own account.");
       return;
     }
-    if (!window.confirm(`Are you sure you want to delete operator account '${u.username}'?`)) {
+    if (!window.confirm(`Delete operator '${u.username}'?`)) {
       return;
     }
     try {
@@ -512,8 +512,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       {/* Page Header */}
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">CIVIL PROTECTION & COMMUNITY REGISTRATION</span>
-          <h1 className="eoc-page-title">Registered Users & Community Members</h1>
+          <span className="eoc-eyebrow">COMMUNITY</span>
+          <h1 className="eoc-page-title">Directory</h1>
         </div>
         <div className="eoc-header-controls">
           <div className="eoc-pill-tabs">
@@ -557,7 +557,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               type="button"
               className="btn btn-secondary btn-sm"
               onClick={handleExportCSV}
-              title="Download CSV for offline Civil Protection use"
+              title="Download CSV"
             >
               <Download size={14} />
               <span>Export CSV</span>
@@ -571,7 +571,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
         <div className="eoc-banner banner-danger" role="alert">
           <AlertCircle size={18} className="banner-icon" />
           <div className="banner-content">
-            <strong>Directory Synchronization Error:</strong> {error}
+            <strong>Error:</strong> {error}
           </div>
         </div>
       )}
@@ -579,18 +579,18 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       {/* Overview Statistics Cards */}
       <section className="eoc-metrics-grid" style={{ marginBottom: "20px" }}>
         <div className="eoc-panel metric-card">
-          <span className="metric-label">TOTAL REGISTERED MEMBERS</span>
+          <span className="metric-label">REGISTERED</span>
           <div className="metric-val-wrap">
             <span className="metric-big-num">{totalSubscribers}</span>
             <Users size={22} className="text-muted" />
           </div>
           <div className="metric-hint">
-            Chadereka Ward 1 Community Register
+            Chadereka Ward 1
           </div>
         </div>
 
         <div className="eoc-panel metric-card">
-          <span className="metric-label">ACTIVE ALERT RECIPIENTS</span>
+          <span className="metric-label">ACTIVE</span>
           <div className="metric-val-wrap">
             <span className="metric-big-num" style={{ color: "var(--accent-emerald)" }}>
               {activeSubscribers}
@@ -599,13 +599,13 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
           </div>
           <div className="metric-hint">
             {totalSubscribers > 0
-              ? "Complete registrations that can receive a warning"
+              ? "Can receive warnings"
               : "Ready for broadcast"}
           </div>
         </div>
 
         <div className="eoc-panel metric-card">
-          <span className="metric-label">CHANNELS REACH</span>
+          <span className="metric-label">CHANNELS</span>
           <div className="metric-val-wrap" style={{ gap: "10px" }}>
             <span style={{ fontSize: "1.1rem", fontWeight: 700 }}>
               <Smartphone size={16} style={{ display: "inline", verticalAlign: "-2px", color: "var(--accent-cyan)" }} /> {smsCount} SMS
@@ -615,12 +615,12 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
             </span>
           </div>
           <div className="metric-hint">
-            Redundant community delivery
+            SMS and WhatsApp
           </div>
         </div>
 
         <div className="eoc-panel metric-card">
-          <span className="metric-label">USSD REGISTRATIONS (*384#)</span>
+          <span className="metric-label">USSD (*384#)</span>
           <div className="metric-val-wrap">
             <span className="metric-big-num" style={{ color: "var(--accent-blue)" }}>
               {ussdRegistered}
@@ -628,7 +628,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
             <Radio size={22} style={{ color: "var(--accent-blue)" }} />
           </div>
           <div className="metric-hint">
-            Dialed self-service from feature phones
+            Self-registered by USSD
           </div>
         </div>
       </section>
@@ -653,7 +653,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               <input
                 type="text"
                 className="search-input"
-                placeholder="Search by name, phone, or village..."
+                placeholder="Search name, phone, village…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -797,8 +797,8 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               <h3 style={{ margin: "0 0 6px 0", fontSize: "1rem" }}>No Community Members Found</h3>
               <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", maxWidth: "420px", margin: "0 auto 16px" }}>
                 {searchQuery || roleFilter !== "all" || channelFilter !== "all" || sourceFilter !== "all" || statusFilter !== "all" || wardFilter !== "all" || registrationFilter !== "all"
-                  ? "No contacts match your current filter criteria. Try clearing filters or search query."
-                  : "No community members have registered yet. Residents can dial the USSD shortcode (*384#) or you can register them directly."}
+                  ? "No matches. Clear filters to reset."
+                  : "No members yet. Use USSD (*384#) or register here."}
               </p>
               <button
                 type="button"
@@ -1066,10 +1066,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       {activeTab === "register" && (
         <section className="eoc-panel" style={{ padding: "24px 28px", maxWidth: "780px" }}>
           <div style={{ marginBottom: "20px" }}>
-            <h2 style={{ fontSize: "1.15rem", margin: "0 0 6px 0" }}>Register Community Member / Responder</h2>
-            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", margin: 0 }}>
-              Add a community resident, ward coordinator, or emergency responder to the early warning distribution list.
-              Subscribers receive automated Shona & English warnings upon coordinator authorization.
+            <h2 style={{ fontSize: "1.15rem", margin: "0 0 6px 0" }}>Register member</h2>
+            <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", margin: 0 }} title="Public SMS needs coordinator approval.">
+              Add a subscriber for bilingual warnings.
             </p>
           </div>
 
@@ -1089,7 +1088,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               {/* Resident Full Name */}
               <div>
                 <label className="form-label" style={{ display: "block", marginBottom: "6px", fontSize: "0.82rem", fontWeight: 600 }}>
-                  Full Name / Contact Person
+                  Full name
                 </label>
                 <input
                   type="text"
@@ -1102,10 +1101,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                 />
               </div>
 
-              {/* Mobile Phone Number */}
+              {/* Phone */}
               <div>
                 <label className="form-label" style={{ display: "block", marginBottom: "6px", fontSize: "0.82rem", fontWeight: 600 }}>
-                  Mobile Phone Number <span style={{ color: "red" }}>*</span>
+                  Phone <span style={{ color: "red" }}>*</span>
                 </label>
                 <div style={{ position: "relative" }}>
                   <input
@@ -1119,7 +1118,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   <Phone size={15} style={{ position: "absolute", right: "12px", top: "12px", color: "var(--text-muted)" }} />
                 </div>
                 <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                  Supports Econet, NetOne, Telecel (+263 7X XXX XXXX)
+                  +263 7X… (Econet, NetOne, Telecel)
                 </span>
               </div>
             </div>
@@ -1211,7 +1210,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   <option value="ward_coordinator">Ward coordinator</option>
                 </select>
                 <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                  What the person says they are. This does not give a dashboard login.
+                  Self-declared role. Does not grant login.
                 </span>
               </div>
             </div>
@@ -1243,9 +1242,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
         <section className="eoc-panel" style={{ padding: "20px 24px" }}>
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px", flexWrap: "wrap", gap: "12px" }}>
             <div>
-              <h2 style={{ fontSize: "1.15rem", margin: "0 0 6px 0" }}>Emergency Operations Center Staff & Roles</h2>
+              <h2 style={{ fontSize: "1.15rem", margin: "0 0 6px 0" }}>EOC staff</h2>
               <p style={{ color: "var(--text-muted)", fontSize: "0.85rem", margin: 0 }}>
-                Authorized system operators who have secure credentialed login to the MuzaGuard early warning dashboard.
+                Operators with dashboard login.
               </p>
             </div>
             {canManage && (
@@ -1284,7 +1283,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                       </span>
                     </td>
                     <td style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
-                      Full Operations & Alert Approval Authority
+                      Full ops & approval
                     </td>
                     <td>
                       <span style={{ color: "var(--accent-emerald)", fontWeight: 600, fontSize: "0.8rem" }}>
@@ -1365,9 +1364,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                           )}
                         </td>
                         <td style={{ fontSize: "0.82rem", color: "var(--text-muted)" }}>
-                          {u.role === "admin" && "Full administrative control, gateway configuration, and user management."}
-                          {u.role === "rescue_coordinator" && "Review incident alerts, authorize community broadcasts, and record IKS signs."}
-                          {u.role === "viewer" && "Read-only access to hydrology graphs, situational maps, and alert feeds."}
+                          {u.role === "admin" && "Admin, gateways, and users."}
+                          {u.role === "rescue_coordinator" && "Approve alerts and record IKS signs."}
+                          {u.role === "viewer" && "Read-only views."}
                         </td>
                         <td>
                           <span
@@ -1399,7 +1398,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                                 className="btn btn-dark btn-sm"
                                 style={{ padding: "4px 8px", fontSize: "0.75rem" }}
                                 onClick={() => handleOpenEditStaff(u)}
-                                title="Edit operator credentials & permissions"
+                                title="Edit operator"
                               >
                                 <Edit2 size={13} />
                                 <span style={{ marginLeft: "4px" }}>Edit</span>
@@ -1535,7 +1534,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   placeholder="+263771234567"
                 />
                 <span style={{ display: "block", marginTop: "4px", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  Leave blank to keep the current number. The new number is stored encrypted.
+                  Blank keeps current number (stored encrypted).
                 </span>
               </div>
 
@@ -1642,7 +1641,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                     <option value="ward_coordinator">Ward coordinator</option>
                   </select>
                   <span style={{ display: "block", marginTop: "4px", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                    Self-declared. It does not grant dashboard access.
+                    Self-declared. No dashboard access.
                   </span>
                 </div>
                 <div>
@@ -1709,9 +1708,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
           >
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: "18px" }}>
               <div>
-                <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Edit EOC Operator: {editingStaff.username}</h3>
+                <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Edit: {editingStaff.username}</h3>
                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  Update credentials, assign access roles, or reset account password.
+                  Update role or password.
                 </span>
               </div>
               <button
@@ -1825,7 +1824,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   className="form-input"
                   value={editStaffPassword}
                   onChange={(e) => setEditStaffPassword(e.target.value)}
-                  placeholder="Enter new password (min 6 chars)"
+                  placeholder="New password (min 6)"
                   autoComplete="new-password"
                 />
               </div>
@@ -1881,7 +1880,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
               <div>
                 <h3 style={{ margin: 0, fontSize: "1.1rem" }}>Create New EOC Operator</h3>
                 <span style={{ fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                  Provision dashboard login access for EOC personnel or ward monitors.
+                  Create dashboard login.
                 </span>
               </div>
               <button
@@ -1968,7 +1967,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                     value={newStaffRole}
                     onChange={(e) => setNewStaffRole(e.target.value as "admin" | "rescue_coordinator" | "viewer")}
                   >
-                    <option value="rescue_coordinator">Rescue Coordinator (Alerts & Broadcast)</option>
+                    <option value="rescue_coordinator">Rescue Coordinator</option>
                     <option value="viewer">Viewer (Read-only)</option>
                     <option value="admin">Administrator (Full Control)</option>
                   </select>

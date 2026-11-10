@@ -17,7 +17,7 @@ import {
   ChartPoint,
   LevelScale,
   bucketPoints,
-  levelCeiling,
+  chartScaleFor,
   levelTicks,
   toChartPoints,
 } from "./chartData";
@@ -71,22 +71,11 @@ function HydroTooltip({
   );
 }
 
-export function HydroChart({ readings, onActive, scale }: HydroChartProps) {
+export function HydroChart({ readings, onActive, scale = chartScaleFor() }: HydroChartProps) {
   const wide = useMediaQuery("(min-width: 961px)");
   const points = bucketPoints(toChartPoints(readings), wide ? 420 : 180);
-  const peak = points.reduce(
-    (max, point) => Math.max(max, point.level ?? 0),
-    0,
-  );
-  const yMax = scale
-    ? Math.max(scale.ceiling, Math.ceil(peak / scale.step) * scale.step)
-    : levelCeiling(points);
-  const watch = scale?.watch ?? 140;
-  const danger = scale?.danger ?? 180;
-  const watchLabel = scale?.watchLabel ?? "Watch 140 cm";
-  const dangerLabel = scale?.dangerLabel ?? "Danger 180 cm";
-  const showTypical = scale ? scale.showTypical : true;
-  const step = scale?.step ?? 40;
+  const yMax = scale.ceiling;
+  const { watch, danger, watchLabel, dangerLabel, step } = scale;
   const readingByTime = new Map(
     readings.map((reading) => [
       new Date(reading.recorded_at).getTime(),
@@ -100,8 +89,8 @@ export function HydroChart({ readings, onActive, scale }: HydroChartProps) {
       <div className="empty-state chart-empty">
         <p>
           {readings.length
-            ? "No water level in this window. A missed echo is not drawn as zero."
-            : "Not enough readings in this window to draw the river profile."}
+            ? "No water level in this window."
+            : "Not enough readings to draw."}
         </p>
       </div>
     );
@@ -178,35 +167,17 @@ export function HydroChart({ readings, onActive, scale }: HydroChartProps) {
               fontWeight={700}
             />
           </ReferenceLine>
-          {showTypical ? (
-            <ReferenceLine
-              y={80}
-              stroke="#0284c7"
-              strokeDasharray="2 6"
-              strokeWidth={1}
-            >
-              <Label
-                value="Typical 80 cm"
-                position="insideBottomLeft"
-                fill="#0369a1"
-                fontSize={12}
-              />
-            </ReferenceLine>
-          ) : null}
           <XAxis
-            dataKey={scale ? "t" : "label"}
-            type={scale ? "number" : "category"}
-            domain={scale ? ["dataMin", "dataMax"] : undefined}
-            tickFormatter={
-              scale
-                ? (value: number) =>
-                    new Date(value).toLocaleTimeString("en-GB", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                      second: "2-digit",
-                      timeZone: "Africa/Harare",
-                    })
-                : undefined
+            dataKey="t"
+            type="number"
+            domain={["dataMin", "dataMax"]}
+            tickFormatter={(value: number) =>
+              new Date(value).toLocaleTimeString("en-GB", {
+                hour: "2-digit",
+                minute: "2-digit",
+                second: "2-digit",
+                timeZone: "Africa/Harare",
+              })
             }
             tick={AXIS_TICK}
             axisLine={false}
@@ -216,6 +187,7 @@ export function HydroChart({ readings, onActive, scale }: HydroChartProps) {
           />
           <YAxis
             domain={[0, yMax]}
+            allowDataOverflow
             ticks={levelTicks(yMax, step)}
             tick={AXIS_TICK}
             axisLine={false}

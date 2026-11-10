@@ -1,4 +1,4 @@
-export const DEMO_CHART_MINUTES = 15;
+export const LIVE_CHART_MINUTES = 15;
 
 /** Points from the latest reading back through `minutes`. The x-axis follows this slice. */
 export function recentChartReadings<T extends { recorded_at: string }>(readings: T[], minutes: number): T[] {

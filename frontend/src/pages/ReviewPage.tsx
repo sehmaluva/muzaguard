@@ -156,7 +156,7 @@ export default function ReviewPage({
         <div>
           <p className="eyebrow">Gauge</p>
           <h2>{deviceId}</h2>
-          {!latest ? <p className="quiet">No reading has arrived for this device yet.</p> : null}
+          {!latest ? <p className="quiet">No reading yet.</p> : null}
         </div>
         {canDecide ? (
           <button className="btn" type="button" onClick={queue}>
@@ -240,7 +240,7 @@ export default function ReviewPage({
 
           <article className="decision">
             <div>
-              <p className="eyebrow">Shown to the reviewer</p>
+              <p className="eyebrow">Reviewer view</p>
               <h3>Gated decision</h3>
               <p className="quiet">{review.gated_decision.explanation}</p>
             </div>
@@ -258,11 +258,11 @@ export default function ReviewPage({
         <header className="panel-head">
           <div>
             <p className="eyebrow">SMS</p>
-            <h3>Waiting for a person</h3>
+            <h3>Awaiting approval</h3>
           </div>
         </header>
         {pending.length === 0 ? (
-          <p className="empty">Nothing is waiting for approval.</p>
+          <p className="empty">Nothing pending.</p>
         ) : (
           pending.map((alert) => (
             <AlertDecision key={alert.id} alert={alert} canDecide={canDecide} onDecide={decide} />

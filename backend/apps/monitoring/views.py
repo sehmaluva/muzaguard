@@ -55,7 +55,7 @@ class MonitoringNodeListView(APIView):
                     village=data["village"],
                     ward=data["ward"],
                     is_simulated=data["is_simulated"],
-                    indoor_demo=data.get("indoor_demo", False),
+                    indoor_demo=data.get("indoor_demo", True),
                     demo_height_cm=data.get("demo_height_cm", 30),
                     demo_watch_cm=data.get("demo_watch_cm", 10),
                     demo_danger_cm=data.get("demo_danger_cm", 5),
@@ -88,7 +88,7 @@ class MonitoringNodeDetailView(APIView):
             return Response({"detail": "Admin access is required."}, status=status.HTTP_403_FORBIDDEN)
         if incoming & _DEMO_FIELDS and not has_minimum_role(request.user, Profile.ROLE_ADMIN):
             return Response(
-                {"detail": "Only an admin can change the Indoor bucket profile."},
+                {"detail": "Only an admin can update station profile fields."},
                 status=status.HTTP_403_FORBIDDEN,
             )
         if "is_simulated" in incoming and not has_minimum_role(request.user, Profile.ROLE_ADMIN):

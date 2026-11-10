@@ -93,7 +93,7 @@ export class ErrorBoundary extends Component<Props, State> {
                 marginBottom: "20px",
               }}
             >
-              The application encountered an unexpected runtime error. Your local state or session may need to be reloaded.
+              Unexpected error. Try reloading.
             </p>
             {this.state.error?.message ? (
               <pre

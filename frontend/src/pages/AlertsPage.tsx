@@ -59,7 +59,7 @@ function SmsChannelPanel({ token }: { token: string }) {
       setSecondary(row.secondary_enabled);
       setConfigured(row.twilio_configured);
       setNote(row.trial_note);
-      setMessage("Saved. A warning is sent only after a coordinator approves it.");
+      setMessage("Saved. Public SMS needs coordinator approval.");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "The SMS setting could not be saved.");
     }
@@ -77,10 +77,10 @@ function SmsChannelPanel({ token }: { token: string }) {
       </label>
       <label className="nodes-check">
         <input type="checkbox" checked={secondary} onChange={(event) => setSecondary(event.target.checked)} />
-        Also send the same approved warning on the other provider
+        Also send on the other provider
       </label>
       <p className="nodes-note">
-        {configured ? "Twilio credentials are set." : "Twilio credentials are not set, so Twilio sends will be recorded as failed."}
+        {configured ? "Twilio credentials are set." : "Twilio credentials not set — Twilio sends will fail."}
         {" "}{note}
       </p>
       <button type="submit" className="btn btn-secondary">Save SMS providers</button>
@@ -426,18 +426,18 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
       {/* Executive EOC Header */}
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">DEPARTMENT OF CIVIL PROTECTION • FLOOD EMERGENCY DISPATCH CONSOLE</span>
-          <h1 className="eoc-page-title">Emergency Broadcasts & Incident Authorization Queue</h1>
+          <span className="eoc-eyebrow">CIVIL PROTECTION · WARNING QUEUE</span>
+          <h1 className="eoc-page-title">Warning queue</h1>
         </div>
         <div className="eoc-header-controls">
           <button
             type="button"
             className="btn btn-secondary btn-sm"
             onClick={onRefresh}
-            title="Refresh hydrological telemetry and incident status"
+            title="Refresh queue"
           >
             <RefreshCw size={14} />
-            <span>Refresh Queue</span>
+            <span>Refresh</span>
           </button>
         </div>
       </header>
@@ -455,13 +455,12 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
       <div className="eoc-panel" style={{ marginBottom: "24px" }}>
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">ACTIVE INCIDENT DISPATCH QUEUE</span>
+            <span className="panel-kicker">PENDING WARNINGS</span>
             <h3>
-              Pending Flood Warning Dispatches ({incidentList.length}{" "}
-              {incidentList.length === 1 ? "Active Threat" : "Active Threats"})
+              Pending ({incidentList.length})
             </h3>
-            <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
-              Automated hydrological sensor triggers awaiting Civil Protection coordinator operational verification and community broadcast authorization. Warning directives can be customized prior to transmission.
+            <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "0.82rem" }} title="Public SMS needs coordinator approval.">
+              Awaiting coordinator approval before send.
             </p>
           </div>
         </div>
@@ -484,10 +483,10 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                 <ShieldCheck size={32} style={{ color: "#059669" }} />
               </div>
               <h3 style={{ margin: "0 0 6px", fontSize: "1.1rem", color: "var(--text-main)" }}>
-                All Monitoring Stations Within Safe Limits
+                No pending warnings
               </h3>
               <p className="text-muted" style={{ margin: 0, fontSize: "0.88rem", maxWidth: "520px", marginInline: "auto" }}>
-                No critical hydrological flood threats detected. Sensor telemetry nodes are actively reporting baseline river conditions across Chadereka Ward 1. Early warning transmission gateways are on standby.
+                Stations within safe limits. Gateways on standby.
               </p>
             </div>
           ) : (
@@ -615,7 +614,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                               English Warning Directive
                             </span>
                             {isCustomizedEnglish(group) && (
-                              <span className="customized-tag" title="Message modified from system default">
+                              <span className="customized-tag" title="Custom message">
                                 <Edit3 size={10} /> Customized
                               </span>
                             )}
@@ -639,7 +638,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                 type="button"
                                 className="btn btn-secondary btn-xs"
                                 onClick={() => startEditing(group.deviceId, "en", currentEn)}
-                                title="Edit English emergency warning message"
+                                title="Edit English message"
                               >
                                 <Edit3 size={12} />
                                 <span>Edit Message</span>
@@ -652,7 +651,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                   type="button"
                                   className="btn btn-secondary btn-xs"
                                   onClick={() => resetToDefault(group, "en")}
-                                  title="Reset to automated hydrological warning text"
+                                  title="Reset to default"
                                 >
                                   <RotateCcw size={11} />
                                   <span>Reset</span>
@@ -662,7 +661,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                   className="btn btn-primary btn-xs"
                                   disabled={isSaving}
                                   onClick={() => saveDirective(group, "en")}
-                                  title="Save custom directive to database"
+                                  title="Save message"
                                 >
                                   <Save size={11} />
                                   <span>{isSaving ? "Saving..." : "Save"}</span>
@@ -685,7 +684,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                     [group.deviceId]: e.target.value,
                                   }))
                                 }
-                                placeholder="Enter custom English emergency directive..."
+                                placeholder="Custom English message…"
                               />
                               <div
                                 style={{
@@ -755,7 +754,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                 type="button"
                                 className="btn btn-secondary btn-xs"
                                 onClick={() => startEditing(group.deviceId, "sn", currentSn)}
-                                title="Gadziridza mashoko eyambiro yeChiShona"
+                                title="Gadziridza ChiShona"
                               >
                                 <Edit3 size={12} />
                                 <span>Edit Message</span>
@@ -768,7 +767,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                   type="button"
                                   className="btn btn-secondary btn-xs"
                                   onClick={() => resetToDefault(group, "sn")}
-                                  title="Dzoserai mashoko akanyorwa nehurongwa"
+                                  title="Dzoserai"
                                 >
                                   <RotateCcw size={11} />
                                   <span>Reset</span>
@@ -801,7 +800,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                     [group.deviceId]: e.target.value,
                                   }))
                                 }
-                                placeholder="Nyora mashoko eyambiro akagadziridzwa muChiShona..."
+                                placeholder="Mashoko eChiShona…"
                               />
                               <div
                                 style={{
@@ -867,14 +866,14 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                               marginBottom: "4px",
                             }}
                           >
-                            Operational Justification & Verification Notes (Mandatory for Audit Trail):
+                            Justification (required):
                           </label>
                           <input
                             id={`reason-${group.deviceId}`}
                             type="text"
                             className="form-input"
                             style={{ width: "100%", padding: "8px 12px", fontSize: "0.85rem" }}
-                            placeholder="e.g., Hydrological sensor telemetry cross-referenced; river stage exceeded 3.2m warning threshold at Chadereka bridge."
+                            placeholder="e.g., Sensor cross-check; gauge at Chadereka bridge."
                             value={approvalReasons[group.deviceId] || ""}
                             onChange={(e) =>
                               setApprovalReasons((prev) => ({
@@ -891,7 +890,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                               marginTop: "4px",
                             }}
                           >
-                            Record verification source before dispatching (e.g., physical river gauge confirmation, sensor cross-validation, or upstream observer report).
+                            Note the verification source before send.
                           </span>
                         </div>
 
@@ -912,10 +911,8 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                             <Send size={14} className={isProcessing ? "spin" : ""} />
                             <span>
                               {isProcessing
-                                ? "Authorizing & Transmitting Dispatches..."
-                                : `Authorize & Dispatch Broadcast (${totalReceivers.toLocaleString()} ${
-                                    totalReceivers === 1 ? "Recipient" : "Recipients"
-                                  })`}
+                                ? "Sending…"
+                                : `Approve & send (${totalReceivers.toLocaleString()})`}
                             </span>
                           </button>
                           <button
@@ -931,7 +928,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                             }}
                           >
                             <XCircle size={14} />
-                            <span>Dismiss & Log False Alarm</span>
+                            <span>Dismiss</span>
                           </button>
                         </div>
                       </div>
@@ -951,7 +948,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                       >
                         <AlertCircle size={15} />
                         <span>
-                          Read-Only Operator Mode: Civil Protection Coordinator authorization is required to edit warning directives and approve emergency broadcasts.
+                          Read-only: coordinator approval required to edit or send.
                         </span>
                       </div>
                     )}
@@ -967,19 +964,19 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
       <div className="eoc-panel">
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">HISTORICAL TRANSMISSION AUDIT TRAIL</span>
+            <span className="panel-kicker">ARCHIVE</span>
             <h3>
-              Emergency Broadcast Archive & Delivery Records ({historicalAlerts.length.toLocaleString()})
+              Sent & dismissed ({historicalAlerts.length.toLocaleString()})
             </h3>
             <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
-              Comprehensive operational audit trail of all civil protection flood warnings authorized and transmitted across Chadereka Ward 1. Select any broadcast record to audit recipient delivery receipts or re-dispatch failed channels.
+              Select a record for delivery receipts or retry.
             </p>
           </div>
         </div>
 
         {historicalAlerts.length === 0 ? (
           <p className="text-muted" style={{ padding: "24px 20px", margin: 0 }}>
-            No historical broadcast records on file. Approved dispatches and stood-down alerts will be archived here.
+            No archive records yet.
           </p>
         ) : (
           <div className="table-responsive">
@@ -1336,7 +1333,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                   <input
                     type="text"
                     className="search-input"
-                    placeholder="Search name or phone (+263)..."
+                    placeholder="Search name or phone…"
                     style={{ fontSize: "0.8rem", padding: "6px 28px" }}
                     value={deliverySearch}
                     onChange={(e) => setDeliverySearch(e.target.value)}
@@ -1358,7 +1355,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                     className="btn btn-danger btn-sm"
                     disabled={retrying}
                     onClick={handleRetryFailed}
-                    title="Re-dispatch only to failed community recipients"
+                    title="Retry failed recipients only"
                     style={{ display: "inline-flex", alignItems: "center", gap: "6px" }}
                   >
                     <RotateCcw size={14} className={retrying ? "spin" : ""} />
@@ -1377,7 +1374,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
               <div style={{ textAlign: "center", padding: "44px 0", color: "var(--text-muted)" }}>
                 <RefreshCw size={26} className="spin" style={{ marginBottom: "10px" }} />
                 <div style={{ fontSize: "0.9rem", fontWeight: 500 }}>
-                  Retrieving transmission audit records from communication gateways...
+                  Loading delivery records…
                 </div>
               </div>
             ) : filteredDeliveries.length === 0 ? (
@@ -1400,8 +1397,8 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                 </h4>
                 <p style={{ margin: 0, fontSize: "0.82rem", color: "var(--text-muted)", maxWidth: "460px", marginInline: "auto" }}>
                   {deliveryFilter === "failed"
-                    ? "All registered community recipients successfully received this emergency alert via SMS and WhatsApp gateways."
-                    : "Individual recipient transmissions will appear here once the warning broadcast is dispatched."}
+                    ? "All recipients delivered."
+                    : "Deliveries appear after send."}
                 </p>
               </div>
             ) : (

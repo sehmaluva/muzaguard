@@ -18,7 +18,7 @@ export function formatChartTime(iso?: string) {
   });
 }
 
-export { DEMO_CHART_MINUTES, lineIsRising, recentChartReadings } from "./chartWindow";
+export { LIVE_CHART_MINUTES, lineIsRising, recentChartReadings } from "./chartWindow";
 
 export function toChartPoints(readings: Reading[]): ChartPoint[] {
   return readings.map((reading) => ({
@@ -56,12 +56,7 @@ export function bucketPoints(points: ChartPoint[], buckets: number): ChartPoint[
   return out;
 }
 
-export function levelCeiling(points: ChartPoint[]) {
-  const peak = points.reduce((max, point) => Math.max(max, point.level ?? 0), 0);
-  return Math.max(220, Math.ceil((peak + 16) / 40) * 40);
-}
-
-export function levelTicks(max: number, step = 40) {
+export function levelTicks(max: number, step = 5) {
   const ticks: number[] = [];
   for (let value = 0; value <= max + 0.001; value += step) ticks.push(value);
   return ticks;
@@ -73,29 +68,17 @@ export interface LevelScale {
   danger: number;
   watchLabel: string;
   dangerLabel: string;
-  showTypical: boolean;
   step: number;
 }
 
-export function chartScaleFor(node?: {
-  indoor_demo?: boolean;
-  demo_height_cm?: number;
-  demo_watch_cm?: number;
-  demo_danger_cm?: number;
-} | null): LevelScale | undefined {
-  if (!node?.indoor_demo) return undefined;
-  return indoorScale(node.demo_height_cm ?? 30, node.demo_watch_cm ?? 10, node.demo_danger_cm ?? 5);
-}
-
-export function indoorScale(height: number, watchCm: number, dangerCm: number): LevelScale {
-  const ceiling = height > 0 ? height : 30;
+/** Fixed station scale: level = 30 cm minus the sensor-to-water distance. */
+export function chartScaleFor(): LevelScale {
   return {
-    ceiling,
-    watch: Math.max(0, ceiling - watchCm),
-    danger: Math.max(0, ceiling - dangerCm),
-    watchLabel: `Watch: ${watchCm} cm from sensor`,
-    dangerLabel: `Danger: ${dangerCm} cm from sensor`,
-    showTypical: false,
+    ceiling: 30,
+    watch: 20,
+    danger: 25,
+    watchLabel: "Watch line: 10 cm to water",
+    dangerLabel: "Danger line: 5 cm to water",
     step: 5,
   };
 }

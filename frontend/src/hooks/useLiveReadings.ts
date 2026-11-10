@@ -3,9 +3,7 @@ import { api } from "../services/api";
 import { Reading } from "../types";
 
 /** How often a visible graph asks for the selected station's readings. */
-export const LIVE_READING_POLL_MS = 5_000;
-/** Indoor bucket. Field stations stay on the 5 second poll. */
-export const DEMO_LIVE_POLL_MS = 2_000;
+export const LIVE_READING_POLL_MS = 2_000;
 
 /**
  * Keep one station's history fresh while the tab is open.
@@ -14,7 +12,7 @@ export const DEMO_LIVE_POLL_MS = 2_000;
 export function useLiveDeviceReadings(
   token: string,
   deviceId: string,
-  pageSize = 240,
+  pageSize = 600,
   pollMs = LIVE_READING_POLL_MS,
 ) {
   const [readings, setReadings] = useState<Reading[]>([]);

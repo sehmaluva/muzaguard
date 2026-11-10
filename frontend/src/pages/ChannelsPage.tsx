@@ -23,7 +23,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
   // WhatsApp Tester State
   const [waModeTab, setWaModeTab] = useState<"outbound" | "inbound">("outbound");
   const [waOutPhone, setWaOutPhone] = useState("+263771234567");
-  const [waOutMsg, setWaOutMsg] = useState("🚨 MuzaGuard Early Warning Test: River level test broadcast. System operational.");
+  const [waOutMsg, setWaOutMsg] = useState("🚨 MuzaGuard: River level notification. System operational.");
   const [waOutLoading, setWaOutLoading] = useState(false);
   const [waOutResponse, setWaOutResponse] = useState<string | null>(null);
   const [waOutSuccess, setWaOutSuccess] = useState<boolean | null>(null);
@@ -76,7 +76,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
       void fetchHealth();
     } catch (err) {
       setWaOutSuccess(false);
-      setWaOutResponse(err instanceof Error ? err.message : "Failed to dispatch test WhatsApp");
+      setWaOutResponse(err instanceof Error ? err.message : "Failed to dispatch WhatsApp");
     } finally {
       setWaOutLoading(false);
     }
@@ -143,8 +143,8 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
     <div className="eoc-page">
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">TELECOMMUNICATIONS & GATEWAY MANAGEMENT</span>
-          <h1 className="eoc-page-title">Channel Gateways & Infrastructure Health</h1>
+          <span className="eoc-eyebrow">CHANNELS</span>
+          <h1 className="eoc-page-title">Gateways & health</h1>
         </div>
         <div className="eoc-header-controls">
           <div className="stat-pill-group">
@@ -166,7 +166,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
             disabled={healthLoading}
           >
             <RefreshCw size={13} className={healthLoading ? "spin" : ""} />
-            <span>{healthLoading ? "Checking…" : "Run Health Check"}</span>
+            <span>{healthLoading ? "Checking…" : "Health check"}</span>
           </button>
         </div>
       </header>
@@ -182,8 +182,8 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
       <div className="eoc-panel" style={{ marginBottom: "22px" }}>
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">INFRASTRUCTURE STATUS (DIAGNOSED VIA /API/HEALTH/)</span>
-            <h3>Configured Ingestion & Dissemination Gateways</h3>
+            <span className="panel-kicker">INFRASTRUCTURE</span>
+            <h3>Configured gateways</h3>
           </div>
         </div>
 
@@ -194,7 +194,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                 <th>Service Name</th>
                 <th>Provider / Mode</th>
                 <th>Endpoint / Route</th>
-                <th>Configuration & Details</th>
+                <th>Details</th>
                 <th>Health Status</th>
               </tr>
             </thead>
@@ -202,7 +202,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               {/* Meta WhatsApp */}
               <tr>
                 <td>
-                  <strong>Meta WhatsApp Business Platform</strong>
+                  <strong>WhatsApp</strong>
                 </td>
                 <td>
                   Meta Cloud API ({waGateway?.api_version || "v26.0"})
@@ -217,7 +217,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   Phone Number ID: <code>{waGateway?.phone_number_id || "1277975865407246"}</code>
                   <br />
                   <span className="text-muted" style={{ fontSize: "0.76rem" }}>
-                    Two-way chat, field photo/audio ingestion, and warning broadcasts
+                    Chat, media, and warning broadcasts
                   </span>
                 </td>
                 <td>
@@ -230,10 +230,10 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               {/* Africa's Talking SMS */}
               <tr>
                 <td>
-                  <strong>Africa's Talking SMS Gateway</strong>
+                  <strong>Africa's Talking SMS</strong>
                 </td>
                 <td>
-                  Africa's Talking Official SDK
+                  Africa's Talking SDK
                   <span className={`badge badge-sm ${atGateway?.mode === "live" ? "badge-risk-low" : "badge-sms"}`} style={{ marginLeft: "8px" }}>
                     {atGateway?.mode ? atGateway.mode.toUpperCase() : "MOCK"}
                   </span>
@@ -245,7 +245,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   Account: <code>{atGateway?.username || "sandbox"}</code> {atGateway?.sender_id ? `(Sender: ${atGateway.sender_id})` : ""}
                   <br />
                   <span className="text-muted" style={{ fontSize: "0.76rem" }}>
-                    Two-way registration keywords (REGISTER, STOP) & broadcast SMS
+                    REGISTER / STOP and broadcast SMS
                   </span>
                 </td>
                 <td>
@@ -258,17 +258,17 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               {/* USSD Callback */}
               <tr>
                 <td>
-                  <strong>USSD Feature Phone Gateway (*384#)</strong>
+                  <strong>USSD (*384#)</strong>
                 </td>
-                <td>Africa's Talking Telco Callback</td>
+                <td>Africa's Talking callback</td>
                 <td>
                   <code>POST /api/iks/ussd/</code>
                 </td>
                 <td>
-                  Zero-data interactive menu for basic phones (*384#)
+                  Menu for basic phones (*384#)
                   <br />
                   <span className="text-muted" style={{ fontSize: "0.76rem" }}>
-                    Registration, language selection (Shona/English), and IKS reporting
+                    Register, language, IKS report
                   </span>
                 </td>
                 <td>
@@ -279,9 +279,9 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               {/* ESP32 River Sensors */}
               <tr>
                 <td>
-                  <strong>IoT River Sensors (ESP32)</strong>
+                  <strong>ESP32 sensors</strong>
                 </td>
-                <td>ESP32 DevKit V1 Hardware Node</td>
+                <td>ESP32 DevKit V1</td>
                 <td>
                   <code>POST /api/sensors/readings/</code>
                 </td>
@@ -289,7 +289,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   Key: <code>{sensorGateway?.api_key_configured ? "Configured (X-Device-API-Key)" : "Pending"}</code>
                   <br />
                   <span className="text-muted" style={{ fontSize: "0.76rem" }}>
-                    Ultrasonic water level, rain gauge AO/DO, DHT11 temp/humidity, GPS
+                    Level, rain, temp/humidity, GPS
                   </span>
                 </td>
                 <td>
@@ -302,9 +302,9 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               {/* Database */}
               <tr>
                 <td>
-                  <strong>PostgreSQL / PostGIS Database</strong>
+                  <strong>Database</strong>
                 </td>
-                <td>PostGIS Spatial Engine</td>
+                <td>PostGIS</td>
                 <td>
                   <code>localhost:5432 / Neon</code>
                 </td>
@@ -312,7 +312,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   Engine: <code>{dbHealth?.engine || "django.contrib.gis.db.backends.postgis"}</code>
                   {dbHealth?.error ? (
                     <div style={{ color: "#ef4444", fontSize: "0.75rem", marginTop: "2px" }}>
-                      Note: Local DB instance offline or in container standby
+                      DB offline or standby
                     </div>
                   ) : null}
                 </td>
@@ -334,9 +334,9 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
           <div className="eoc-panel-header">
             <div>
               <span className="panel-kicker">WHATSAPP DIAGNOSTICS</span>
-              <h3>Meta WhatsApp Cloud Platform</h3>
+              <h3>WhatsApp</h3>
               <p className="text-muted">
-                Test outbound WhatsApp broadcast delivery via Meta Graph API or simulate inbound field reports.
+                Send outbound or simulate inbound reports.
               </p>
             </div>
             <div style={{ display: "flex", gap: "6px", marginTop: "4px" }}>
@@ -362,7 +362,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               <div>
                 <form onSubmit={handleSendOutboundWhatsApp} className="eoc-form-grid">
                   <div className="form-group full-width">
-                    <label htmlFor="wa-out-phone">Recipient Phone Number (with Country Code):</label>
+                    <label htmlFor="wa-out-phone">Recipient phone:</label>
                     <input
                       id="wa-out-phone"
                       type="text"
@@ -372,11 +372,11 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                       className="eoc-input"
                       required
                     />
-                    <span className="input-hint">For sandbox accounts, ensure number is added to Meta's 'To' recipient test list.</span>
+                    <span className="input-hint">Sandbox: number must be on Meta's recipient list.</span>
                   </div>
 
                   <div className="form-group full-width">
-                    <label htmlFor="wa-out-msg">WhatsApp Alert Message Body:</label>
+                    <label htmlFor="wa-out-msg">Message:</label>
                     <textarea
                       id="wa-out-msg"
                       rows={3}
@@ -390,7 +390,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   <div className="form-actions full-width">
                     <button type="submit" className="btn btn-primary btn-sm" disabled={waOutLoading}>
                       <Send size={13} />
-                      <span>{waOutLoading ? "Dispatching via Meta…" : "Dispatch Test WhatsApp"}</span>
+                      <span>{waOutLoading ? "Sending…" : "Send WhatsApp"}</span>
                     </button>
                   </div>
                 </form>
@@ -398,7 +398,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                 {waOutResponse ? (
                   <div className="terminal-box" style={{ marginTop: "14px" }}>
                     <div className="terminal-head" style={{ display: "flex", justifyContent: "space-between" }}>
-                      <span>Meta Gateway Response:</span>
+                      <span>Response:</span>
                       <span className={`badge badge-sm ${waOutSuccess ? "badge-risk-low" : "badge-risk-high"}`}>
                         {waOutSuccess ? "SUCCESS" : "ERROR / NOTICE"}
                       </span>
@@ -406,8 +406,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                     <pre>{waOutResponse}</pre>
                     {!waOutSuccess && waOutResponse.includes("expired") ? (
                       <div style={{ marginTop: "8px", padding: "8px", background: "rgba(239, 68, 68, 0.15)", borderRadius: "4px", fontSize: "0.82rem", color: "#fca5a5" }}>
-                        ⚠️ <strong>Token Expired:</strong> Your 24-hour Meta temporary token has expired.
-                        Generate a fresh token in <a href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer" style={{ color: "#60a5fa", textDecoration: "underline" }}>Meta Developer Dashboard</a> &rarr; WhatsApp &rarr; API Setup, and update <code>WHATSAPP_ACCESS_TOKEN</code> in <code>backend/.env</code>.
+                        ⚠️ <strong>Token expired.</strong> Refresh in <a href="https://developers.facebook.com/apps" target="_blank" rel="noreferrer" style={{ color: "#60a5fa", textDecoration: "underline" }}>Meta Developer Dashboard</a> and update <code>WHATSAPP_ACCESS_TOKEN</code>.
                       </div>
                     ) : null}
                   </div>
@@ -417,7 +416,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               <div>
                 <form onSubmit={handleTestWhatsApp} className="eoc-form-grid">
                   <div className="form-group full-width">
-                    <label htmlFor="wa-phone">Sender Phone Number:</label>
+                    <label htmlFor="wa-phone">Sender phone:</label>
                     <input
                       id="wa-phone"
                       type="text"
@@ -429,7 +428,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   </div>
 
                   <div className="form-group full-width">
-                    <label htmlFor="wa-text">Message Body (e.g. 'register', 'nyoresa', or 'river_muddy 5'):</label>
+                    <label htmlFor="wa-text">Message (e.g. register, nyoresa, river_muddy 5):</label>
                     <input
                       id="wa-text"
                       type="text"
@@ -438,26 +437,26 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                       className="eoc-input"
                       required
                     />
-                    <span className="input-hint">Keywords: register | nyoresa | stop | indicator confidence</span>
+                    <span className="input-hint">Keywords: register | nyoresa | stop</span>
                   </div>
 
                   <div className="form-group">
-                    <label htmlFor="wa-media-type">Optional Attached Media:</label>
+                    <label htmlFor="wa-media-type">Media:</label>
                     <select
                       id="wa-media-type"
                       value={waMediaType}
                       onChange={(e) => setWaMediaType(e.target.value as "image" | "audio" | "none")}
                       className="eoc-select"
                     >
-                      <option value="none">None (Text Only)</option>
-                      <option value="image">Photo / Picture</option>
-                      <option value="audio">Audio Voice Note</option>
+                      <option value="none">None</option>
+                      <option value="image">Photo</option>
+                      <option value="audio">Audio</option>
                     </select>
                   </div>
 
                   {waMediaType !== "none" ? (
                     <div className="form-group full-width">
-                      <label htmlFor="wa-media-url">Media Direct URL:</label>
+                      <label htmlFor="wa-media-url">Media URL:</label>
                       <input
                         id="wa-media-url"
                         type="url"
@@ -472,14 +471,14 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
                   <div className="form-actions full-width">
                     <button type="submit" className="btn btn-secondary btn-sm" disabled={waLoading}>
                       <Send size={13} />
-                      <span>{waLoading ? "Submitting…" : "Post to WhatsApp Webhook"}</span>
+                      <span>{waLoading ? "Submitting…" : "Post webhook"}</span>
                     </button>
                   </div>
                 </form>
 
                 {waResponse ? (
                   <div className="terminal-box" style={{ marginTop: "14px" }}>
-                    <span className="terminal-head">Webhook Response (JSON):</span>
+                    <span className="terminal-head">Webhook response:</span>
                     <pre>{waResponse}</pre>
                   </div>
                 ) : null}
@@ -493,9 +492,9 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
           <div className="eoc-panel-header">
             <div>
               <span className="panel-kicker">SESSION DIAGNOSTICS</span>
-              <h3>USSD Callback Menu Tester (*384#)</h3>
+              <h3>USSD (*384#)</h3>
               <p className="text-muted">
-                Test sequential USSD session strings handled by the Africa's Talking callback handler.
+                Simulate USSD session strings.
               </p>
             </div>
           </div>
@@ -503,7 +502,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
           <div className="eoc-panel-body">
             <form onSubmit={handleTestUssd} className="eoc-form-grid">
               <div className="form-group full-width">
-                <label htmlFor="ussd-phone">Subscriber Phone:</label>
+                <label htmlFor="ussd-phone">Phone:</label>
                 <input
                   id="ussd-phone"
                   type="text"
@@ -515,31 +514,31 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               </div>
 
               <div className="form-group full-width">
-                <label htmlFor="ussd-string">USSD Session String:</label>
+                <label htmlFor="ussd-string">Session string:</label>
                 <input
                   id="ussd-string"
                   type="text"
                   value={ussdInput}
                   onChange={(e) => setUssdInput(e.target.value)}
-                  placeholder="Leave empty for root menu, or 1, 1*4, 1*4*1"
+                  placeholder="Empty = root, or 1, 1*4, 1*4*1"
                   className="eoc-input"
                 />
                 <span className="input-hint">
-                  Empty = Language Choice (1 English, 2 ChiShona) | <code>1</code> = English Menu | <code>1*1</code> = Register English | <code>2</code> = Shona Menu | <code>2*1</code> = Nyoresa Shona
+                  Empty = language | <code>1</code> English | <code>2</code> ChiShona
                 </span>
               </div>
 
               <div className="form-actions full-width">
                 <button type="submit" className="btn btn-secondary btn-sm" disabled={ussdLoading}>
                   <Send size={13} />
-                  <span>{ussdLoading ? "Executing…" : "Send USSD Request"}</span>
+                  <span>{ussdLoading ? "Sending…" : "Send USSD"}</span>
                 </button>
               </div>
             </form>
 
             {ussdResponse ? (
               <div className="terminal-box" style={{ marginTop: "14px" }}>
-                <span className="terminal-head">USSD Session Output (Text):</span>
+                <span className="terminal-head">USSD output:</span>
                 <pre>{ussdResponse}</pre>
               </div>
             ) : null}
@@ -551,9 +550,9 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
           <div className="eoc-panel-header">
             <div>
               <span className="panel-kicker">TWO-WAY MESSAGING</span>
-              <h3>Inbound SMS Gateway Tester (TXT)</h3>
+              <h3>Inbound SMS</h3>
               <p className="text-muted">
-                Simulate inbound SMS webhooks (Africa's Talking / Twilio) for community registration, unsubscription, and commands.
+                Simulate inbound SMS webhooks.
               </p>
             </div>
           </div>
@@ -561,7 +560,7 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
           <div className="eoc-panel-body">
             <form onSubmit={handleTestSms} className="eoc-form-grid">
               <div className="form-group full-width">
-                <label htmlFor="sms-phone">Sender Mobile Number:</label>
+                <label htmlFor="sms-phone">Sender phone:</label>
                 <input
                   id="sms-phone"
                   type="text"
@@ -573,32 +572,32 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
               </div>
 
               <div className="form-group full-width">
-                <label htmlFor="sms-text">SMS Text Body:</label>
+                <label htmlFor="sms-text">SMS text:</label>
                 <input
                   id="sms-text"
                   type="text"
                   value={smsText}
                   onChange={(e) => setSmsText(e.target.value)}
-                  placeholder="REGISTER, REGISTER SHONA, STOP, HELP, or REPORT river_muddy 4"
+                  placeholder="REGISTER, STOP, HELP, REPORT…"
                   className="eoc-input"
                   required
                 />
                 <span className="input-hint">
-                  Commands: <code>REGISTER</code> (Join alerts) | <code>STOP</code> (Unsubscribe) | <code>HELP</code> (Instructions)
+                  <code>REGISTER</code> | <code>STOP</code> | <code>HELP</code>
                 </span>
               </div>
 
               <div className="form-actions full-width">
                 <button type="submit" className="btn btn-secondary btn-sm" disabled={smsLoading}>
                   <Send size={13} />
-                  <span>{smsLoading ? "Processing…" : "Simulate Inbound SMS"}</span>
+                  <span>{smsLoading ? "Processing…" : "Simulate SMS"}</span>
                 </button>
               </div>
             </form>
 
             {smsResponse ? (
               <div className="terminal-box" style={{ marginTop: "14px" }}>
-                <span className="terminal-head">Inbound SMS Handler Response (JSON):</span>
+                <span className="terminal-head">SMS response:</span>
                 <pre>{smsResponse}</pre>
               </div>
             ) : null}

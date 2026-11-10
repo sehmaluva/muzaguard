@@ -161,7 +161,7 @@ export const IksPage: React.FC<IksPageProps> = ({
         media_caption: formNotes || undefined,
       });
 
-      setFormSuccess("Community observation successfully recorded into ward register.");
+      setFormSuccess("Observation saved.");
       setFormNotes("");
       setFormMediaUrl("");
       await onRefresh();
@@ -204,7 +204,7 @@ export const IksPage: React.FC<IksPageProps> = ({
       setDetail(opened);
       if (!report.read_at) await onRefresh();
     } catch (err) {
-      setDetailError(err instanceof Error ? err.message : "The report details could not be loaded.");
+      setDetailError(err instanceof Error ? err.message : "Could not load report.");
     } finally {
       setDetailLoading(false);
     }
@@ -236,8 +236,8 @@ export const IksPage: React.FC<IksPageProps> = ({
       {/* Page Header */}
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">COMMUNITY EARLY WARNING INTELLIGENCE</span>
-          <h1 className="eoc-page-title">Indigenous Knowledge Systems (IKS)</h1>
+          <span className="eoc-eyebrow">IKS</span>
+          <h1 className="eoc-page-title">Community reports</h1>
         </div>
         <div className="eoc-header-controls">
           <div className="eoc-pill-tabs">
@@ -273,7 +273,7 @@ export const IksPage: React.FC<IksPageProps> = ({
               onClick={() => setActiveTab("record")}
             >
               <PlusCircle size={14} style={{ display: "inline", marginRight: 4, verticalAlign: "-2px" }} />
-              Log Field Report
+              Log report
             </button>
             <button
               type="button"
@@ -320,7 +320,7 @@ export const IksPage: React.FC<IksPageProps> = ({
               <Search size={15} className="search-icon" />
               <input
                 type="text"
-                placeholder="Search indicators, notes, transcriptions…"
+                placeholder="Search reports…"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 className="eoc-input search-input"
@@ -447,7 +447,7 @@ export const IksPage: React.FC<IksPageProps> = ({
           </div>
 
           <div className="filter-results-info">
-            Showing <strong>{filteredReports.length}</strong> of {reports.length} incoming observations
+            Showing <strong>{filteredReports.length}</strong> of {reports.length}
             {unreadCount > 0 ? (
               <span>
                 {" "}
@@ -461,7 +461,7 @@ export const IksPage: React.FC<IksPageProps> = ({
             <div className="empty-state">
               <MessageSquare size={32} className="empty-icon" />
               <h3>No matching community reports</h3>
-              <p>Adjust your search criteria or clear the filters above.</p>
+              <p>Clear filters to reset.</p>
               <button type="button" className="btn btn-secondary btn-sm" onClick={resetFilters}>
                 Clear filters
               </button>
@@ -473,11 +473,11 @@ export const IksPage: React.FC<IksPageProps> = ({
                   <tr>
                     <th>Reported</th>
                     <th>Channel</th>
-                    <th>Indigenous Sign (Shona / English)</th>
+                    <th>Sign</th>
                     <th>Confidence</th>
-                    <th>Media & Content</th>
+                    <th>Media</th>
                     <th>Location</th>
-                    <th>Notes & Hash</th>
+                    <th>Notes</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -656,9 +656,9 @@ export const IksPage: React.FC<IksPageProps> = ({
           <div className="eoc-panel-header">
             <div>
               <span className="panel-kicker">FIELD INTAKE</span>
-              <h3>Record Focal Person Observation</h3>
+              <h3>Log observation</h3>
               <p className="text-muted">
-                Authorized field monitors log verified hydrological and biological signs observed in Chadereka Ward 1.
+                Focal persons log verified signs in Chadereka Ward 1.
               </p>
             </div>
           </div>
@@ -680,7 +680,7 @@ export const IksPage: React.FC<IksPageProps> = ({
             {canReport ? (
               <form onSubmit={handleSaveReport} className="eoc-form-grid">
                 <div className="form-group full-width">
-                  <label htmlFor="focal-indicator">Indigenous Sign / Indicator:</label>
+                  <label htmlFor="focal-indicator">Sign / indicator:</label>
                   <select
                     id="focal-indicator"
                     value={formCode}
@@ -697,7 +697,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="focal-conf">Confidence Score (1 to 5):</label>
+                  <label htmlFor="focal-conf">Confidence (1–5):</label>
                   <input
                     id="focal-conf"
                     type="number"
@@ -708,7 +708,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                     className="eoc-input"
                     required
                   />
-                  <span className="input-hint">1 = Weak indicator, 5 = Decisive verified sign</span>
+                  <span className="input-hint">1 = weak, 5 = decisive</span>
                 </div>
 
                 <div className="form-group">
@@ -721,7 +721,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                     className="eoc-input"
                     required
                   />
-                  <span className="input-hint">Default: Chadereka Basin (-16.400)</span>
+                  <span className="input-hint">Default basin lat</span>
                 </div>
 
                 <div className="form-group">
@@ -734,26 +734,26 @@ export const IksPage: React.FC<IksPageProps> = ({
                     className="eoc-input"
                     required
                   />
-                  <span className="input-hint">Default: Chadereka Basin (31.050)</span>
+                  <span className="input-hint">Default basin lng</span>
                 </div>
 
                 <div className="form-group">
-                  <label htmlFor="focal-media-type">Attached Media Modality:</label>
+                  <label htmlFor="focal-media-type">Media:</label>
                   <select
                     id="focal-media-type"
                     value={formMediaType}
                     onChange={(e) => setFormMediaType(e.target.value)}
                     className="eoc-select"
                   >
-                    <option value="none">Text Only (No Media)</option>
-                    <option value="image">Field Photo (URL)</option>
-                    <option value="audio">Voice Audio Recording (URL)</option>
+                    <option value="none">Text only</option>
+                    <option value="image">Photo URL</option>
+                    <option value="audio">Audio URL</option>
                   </select>
                 </div>
 
                 {formMediaType !== "none" ? (
                   <div className="form-group full-width">
-                    <label htmlFor="focal-media-url">Media Resource URL:</label>
+                    <label htmlFor="focal-media-url">Media URL:</label>
                     <input
                       id="focal-media-url"
                       type="url"
@@ -770,26 +770,26 @@ export const IksPage: React.FC<IksPageProps> = ({
                 ) : null}
 
                 <div className="form-group full-width">
-                  <label htmlFor="focal-notes">Observation Field Notes:</label>
+                  <label htmlFor="focal-notes">Notes:</label>
                   <textarea
                     id="focal-notes"
                     rows={4}
                     value={formNotes}
                     onChange={(e) => setFormNotes(e.target.value)}
-                    placeholder="Provide context, river bank conditions, community elder observations, etc."
+                    placeholder="Context, bank conditions, elder notes…"
                     className="eoc-textarea"
                   />
                 </div>
 
                 <div className="form-actions full-width">
                   <button type="submit" className="btn btn-primary" disabled={formSaving}>
-                    {formSaving ? "Saving Observation…" : "Submit to IKS Register"}
+                    {formSaving ? "Saving…" : "Submit report"}
                   </button>
                 </div>
               </form>
             ) : (
               <p className="text-muted">
-                You are signed in with read-only viewer permissions. Rescue coordinators and administrators can log focal reports.
+                Read-only. Coordinators can log reports.
               </p>
             )}
           </div>
@@ -801,10 +801,10 @@ export const IksPage: React.FC<IksPageProps> = ({
         <div className="eoc-panel">
           <div className="eoc-panel-header">
             <div>
-              <span className="panel-kicker">COMMUNITY KNOWLEDGE REGISTER</span>
-              <h3>Chadereka Ward 1 Flood Sign Indicators</h3>
+              <span className="panel-kicker">INDICATORS</span>
+              <h3>Flood sign indicators</h3>
               <p className="text-muted">
-                Established indigenous knowledge indicators used by residents and focal persons to identify impending flash flood events.
+                Signs residents and focal persons use.
               </p>
             </div>
           </div>
@@ -815,8 +815,8 @@ export const IksPage: React.FC<IksPageProps> = ({
                 <tr>
                   <th>Code</th>
                   <th>Category</th>
-                  <th>{iksLanguage === "sn" ? "Zita reChiratidzo (ChiShona)" : "Flood Sign Indicator (English)"}</th>
-                  <th>{iksLanguage === "sn" ? "Tsanangudzo yeMamiriro" : "Environmental Meaning & Threat Level"}</th>
+                  <th>{iksLanguage === "sn" ? "Zita reChiratidzo (ChiShona)" : "Indicator (English)"}</th>
+                  <th>{iksLanguage === "sn" ? "Tsanangudzo yeMamiriro" : "Meaning"}</th>
                   <th>{iksLanguage === "sn" ? "Mwaka" : "Season"}</th>
                 </tr>
               </thead>

@@ -125,7 +125,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
               </div>
             </form>
           ) : (
-            <p className="quiet">A rescue coordinator records focal-person reports.</p>
+            <p className="quiet">Coordinators can log focal reports.</p>
           )}
         </section>
 
@@ -136,7 +136,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
               <h2>USSD</h2>
             </div>
           </header>
-          <p className="quiet">Sandbox session for the Africa&apos;s Talking callback.</p>
+          <p className="quiet">Africa&apos;s Talking USSD callback.</p>
           <div className="handset">
             <div className="earpiece" />
             <pre>{ussdScreen}</pre>
@@ -165,8 +165,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
             </div>
           </header>
           <p className="quiet">
-            Write <span className="mono">indicator confidence latitude longitude</span>. A gateway
-            posts the same body.
+            Format: <span className="mono">indicator confidence lat lng</span>.
           </p>
           <form className="chat" onSubmit={sendWhatsapp}>
             <div className="chat-bar">MuzaGuard</div>

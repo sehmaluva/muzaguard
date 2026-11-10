@@ -1,12 +1,11 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Download, RefreshCw, Waves } from "lucide-react";
 import { ClimateChart } from "../components/charts/ClimateChart";
 import { HydroChart } from "../components/charts/HydroChart";
-import { DEMO_CHART_MINUTES, chartScaleFor, recentChartReadings } from "../components/charts/chartData";
-import { useStationProfile } from "../hooks/useStationProfile";
+import { LIVE_CHART_MINUTES, chartScaleFor } from "../components/charts/chartData";
 import { Pagination } from "../components/Pagination";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { DEMO_LIVE_POLL_MS, LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { Reading } from "../types";
 
 interface HydrologyPageProps {
@@ -24,32 +23,28 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   deviceId,
   onDeviceChange,
 }) => {
-  const [selectedRange, setSelectedRange] = useState<TimeRangePreset>("all");
-  const rangePicked = useRef(false);
+  const [selectedRange, setSelectedRange] = useState<TimeRangePreset>("15m");
   const [hovered, setHovered] = useState<Reading | null>(null);
-  const station = useStationProfile(token, deviceId);
   const live = useLiveDeviceReadings(
     token,
     deviceId,
-    station?.indoor_demo ? 600 : 1000,
-    station?.indoor_demo ? DEMO_LIVE_POLL_MS : LIVE_READING_POLL_MS,
+    600,
+    LIVE_READING_POLL_MS,
   );
-  const chartScale = chartScaleFor(station);
-  const readings = station?.indoor_demo && !rangePicked.current
-    ? recentChartReadings(live.readings, DEMO_CHART_MINUTES)
-    : live.readings;
+  const chartScale = chartScaleFor();
+  const readings = live.readings;
 
   useEffect(() => {
-    rangePicked.current = false;
-    setSelectedRange(station?.indoor_demo ? "15m" : "all");
-  }, [deviceId, station?.indoor_demo]);
+    setSelectedRange("15m");
+    setHovered(null);
+  }, [deviceId]);
   const error = live.error;
 
   const visibleReadings = useMemo(() => {
     if (!readings.length || selectedRange === "all") return readings;
     const latestTime = new Date(readings[readings.length - 1].recorded_at).getTime();
     const windows: Record<Exclude<TimeRangePreset, "all">, number> = {
-      "15m": DEMO_CHART_MINUTES * 60 * 1000,
+      "15m": LIVE_CHART_MINUTES * 60 * 1000,
       "1h": 60 * 60 * 1000,
       "6h": 6 * 60 * 60 * 1000,
       "24h": 24 * 60 * 60 * 1000,
@@ -153,8 +148,8 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
     <div className="eoc-page">
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">STREAM MONITORING & HYDROLOGY</span>
-          <h1 className="eoc-page-title">Water Level Analytics & History</h1>
+          <span className="eoc-eyebrow">HYDROLOGY</span>
+          <h1 className="eoc-page-title">Water level history</h1>
         </div>
         <div className="eoc-header-controls">
           <div className="station-selector-wrap">
@@ -218,14 +213,14 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
         <div className="metric-card">
           <div className="metric-header">
             <span className="metric-title">PEAK IN WINDOW</span>
-            <span className="badge badge-risk-high badge-sm">180 cm</span>
+            <span className="badge badge-risk-high badge-sm">Danger ≥25 cm</span>
           </div>
           <div className="metric-body">
             <span className="metric-big-num">{stats.max ? stats.max.toFixed(1) : "—"}</span>
             <span className="metric-unit">cm</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">Highest level in the selected range</span>
+            <span className="metric-muted">Peak in selected range</span>
           </div>
         </div>
         <div className="metric-card">
@@ -248,7 +243,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
             <span className="metric-big-num">{visibleReadings.length}</span>
           </div>
           <div className="metric-footer">
-            <span className="metric-muted">Touch the curve for one reading</span>
+            <span className="metric-muted">Hover for one reading</span>
           </div>
         </div>
       </div>
@@ -256,7 +251,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
       <div className="eoc-panel chart-panel">
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">RIVER PROFILE</span>
+            <span className="panel-kicker">WATER LEVEL</span>
             <h3>Musengezi water level</h3>
           </div>
           <div className="graph-controls-bar">
@@ -267,7 +262,6 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
                   type="button"
                   className={`pill-tab ${selectedRange === range ? "active" : ""}`}
                   onClick={() => {
-                    rangePicked.current = true;
                     setSelectedRange(range);
                   }}
                 >
@@ -281,8 +275,8 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
           <HydroChart readings={visibleReadings} onActive={setHovered} scale={chartScale} />
           <div className="chart-legend" aria-hidden="true">
             <span><i className="swatch swatch-river" /> River level</span>
-            <span><i className="swatch swatch-watch" /> {chartScale?.watchLabel ?? "Watch 140 cm"}</span>
-            <span><i className="swatch swatch-danger" /> {chartScale?.dangerLabel ?? "Danger 180 cm"}</span>
+            <span><i className="swatch swatch-watch" /> {chartScale.watchLabel}</span>
+            <span><i className="swatch swatch-danger" /> {chartScale.dangerLabel}</span>
           </div>
         </div>
         {activeReading ? (
@@ -356,12 +350,12 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               </thead>
               <tbody>
                 {paginatedReadings.map((reading) => {
-                  const value = reading.water_level_cm ?? 0;
-                  const status = value >= 180 ? "DANGER" : value >= 140 ? "WATCH" : "NORMAL";
+                  const value = reading.water_level_cm;
+                  const status = value == null ? "UNKNOWN" : value >= chartScale.danger ? "DANGER" : value >= chartScale.watch ? "WATCH" : "NORMAL";
                   return (
                     <tr key={reading.id}>
                       <td>{formatDate(reading.recorded_at)}</td>
-                      <td><strong>{value.toFixed(1)}</strong></td>
+                      <td><strong>{value == null ? "—" : value.toFixed(1)}</strong></td>
                       <td>{reading.rain_detected === true || reading.data_quality_flags?.rain_detected ? "Raining" : reading.rain_detected === false || reading.data_quality_flags?.rain_detected === false ? "Dry" : "—"}</td>
                       <td>{reading.temperature_c != null ? `${reading.temperature_c.toFixed(1)}°C` : "—"}</td>
                       <td>{reading.humidity_pct != null ? `${reading.humidity_pct.toFixed(0)}%` : "—"}</td>
@@ -373,7 +367,9 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
                               ? "badge-risk-high"
                               : status === "WATCH"
                                 ? "badge-risk-moderate"
-                                : "badge-risk-low"
+                                : status === "UNKNOWN"
+                                  ? "badge-muted"
+                                  : "badge-risk-low"
                           }`}
                         >
                           {status}

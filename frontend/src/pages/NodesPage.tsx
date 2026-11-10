@@ -4,8 +4,8 @@ import { NodeMap } from "../components/NodeMap";
 import { HydroChart } from "../components/charts/HydroChart";
 import { chartScaleFor } from "../components/charts/chartData";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { DEMO_LIVE_POLL_MS, LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
-import { DEMO_CHART_MINUTES, recentChartReadings } from "../components/charts/chartData";
+import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { LIVE_CHART_MINUTES, recentChartReadings } from "../components/charts/chartData";
 import { api } from "../services/api";
 import { MonitoringNodeSummary, MonitoringOverview } from "../types";
 
@@ -51,12 +51,11 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [tilesFailed, setTilesFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(deviceId);
-  const demoStation = (overview?.nodes ?? []).find((node) => node.device_id === selectedId);
   const liveHistory = useLiveDeviceReadings(
     token,
     selectedId,
-    demoStation?.indoor_demo ? 600 : 240,
-    demoStation?.indoor_demo ? DEMO_LIVE_POLL_MS : LIVE_READING_POLL_MS,
+    600,
+    LIVE_READING_POLL_MS,
   );
   const history = liveHistory.readings;
   const historyError = liveHistory.error;
@@ -73,12 +72,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [setupSimulated, setSetupSimulated] = useState(false);
   const [setupOutside, setSetupOutside] = useState(false);
   const [setupKey, setSetupKey] = useState(false);
-  const [setupDemo, setSetupDemo] = useState(false);
-  const [demoOn, setDemoOn] = useState(false);
-  const [demoHeight, setDemoHeight] = useState("30");
-  const [demoWatch, setDemoWatch] = useState("10");
-  const [demoDanger, setDemoDanger] = useState("5");
-  const [demoWindow, setDemoWindow] = useState("2");
   const [setupError, setSetupError] = useState("");
   const [setupSaving, setSetupSaving] = useState(false);
   const [issuedKey, setIssuedKey] = useState("");
@@ -152,15 +145,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
     setSaveError("");
   }, [selectedId, selectedWard, selectedVillage, selectedName]);
 
-  useEffect(() => {
-    if (!selected) return;
-    setDemoOn(Boolean(selected.indoor_demo));
-    setDemoHeight(String(selected.demo_height_cm ?? 30));
-    setDemoWatch(String(selected.demo_watch_cm ?? 10));
-    setDemoDanger(String(selected.demo_danger_cm ?? 5));
-    setDemoWindow(String(selected.demo_rate_window_minutes ?? 2));
-  }, [selected]);
-
   const choose = (id: string) => {
     setSelectedId(id);
     onDeviceChange(id);
@@ -217,10 +201,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
         name: setupName.trim(),
         village: setupVillage.trim(),
         is_simulated: setupSimulated,
-        indoor_demo: setupDemo,
-        demo_height_cm: 30,
-        demo_watch_cm: 10,
-        demo_danger_cm: 5,
         ward: setupSimulated ? "" : setupOutside ? "other" : "ward_1",
         provision_node_key: setupKey,
       });
@@ -241,36 +221,10 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
       setSetupSimulated(false);
       setSetupOutside(false);
       setSetupKey(false);
-      setSetupDemo(false);
     } catch (err) {
       setSetupError(err instanceof Error ? err.message : "The station could not be created.");
     } finally {
       setSetupSaving(false);
-    }
-  };
-
-  const saveDemo = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!selected) return;
-    setSaving(true);
-    setSaveError("");
-    try {
-      const updated = await api.updateMonitoringNode(token, selected.device_id, {
-        indoor_demo: demoOn,
-        demo_height_cm: Number(demoHeight),
-        demo_watch_cm: Number(demoWatch),
-        demo_danger_cm: Number(demoDanger),
-        demo_rate_window_minutes: Number(demoWindow),
-      });
-      setOverview((current) =>
-        current
-          ? { ...current, nodes: current.nodes.map((node) => (node.device_id === updated.device_id ? updated : node)) }
-          : current
-      );
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : "The Indoor bucket profile could not be saved.");
-    } finally {
-      setSaving(false);
     }
   };
 
@@ -312,9 +266,8 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
           <span className="eoc-eyebrow">STATIONS · GPS</span>
           <h1 className="eoc-page-title">Monitoring Nodes</h1>
           <p className="nodes-lead">
-            Project site: Chadereka Ward 1. Each marker is a GPS fix from that station.
-            A station with no fix stays in the list and is not given a position.
-            {overview?.project_site ? ` Configured site: ${overview.project_site.label}.` : ""}
+            Chadereka Ward 1. Markers need a GPS fix.
+            {overview?.project_site ? ` Site: ${overview.project_site.label}.` : ""}
           </p>
         </div>
       </header>
@@ -322,13 +275,13 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
       {offline ? (
         <div className="eoc-banner banner-warning" role="status">
           <TriangleAlert size={18} />
-          <span>This browser is offline. New map tiles and node updates cannot load until the connection returns.</span>
+          <span>Offline. Map tiles and node updates paused.</span>
         </div>
       ) : null}
       {tilesFailed ? (
         <div className="eoc-banner banner-warning" role="status">
           <TriangleAlert size={18} />
-          <span>Map tiles failed to load. Pan and zoom still work, and every station remains in the list.</span>
+          <span>Map tiles failed. Stations still listed.</span>
         </div>
       ) : null}
       {error ? (
@@ -367,22 +320,18 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                 Kind
                 <select value={setupSimulated ? "simulated" : "real"} onChange={(event) => setSetupSimulated(event.target.value === "simulated")}>
                   <option value="real">Real station · Chadereka Ward 1</option>
-                  <option value="simulated">Simulated · not sent by SMS</option>
+                  <option value="simulated">Simulated · no SMS</option>
                 </select>
               </label>
               <p className="nodes-note">
-                This form stores the station identity only. A map marker appears after the station reports a GPS fix. Water level is not entered here.
+                Identity only. A map marker appears after a GPS fix.
               </p>
               {!setupSimulated ? (
                 <label className="nodes-check">
                   <input type="checkbox" checked={setupOutside} onChange={(event) => setSetupOutside(event.target.checked)} />
-                  Store this station as outside Chadereka Ward 1
+                  Outside Chadereka Ward 1
                 </label>
               ) : null}
-              <label className="nodes-check">
-                <input type="checkbox" checked={setupDemo} onChange={(event) => setSetupDemo(event.target.checked)} />
-                Indoor bucket, 30 cm container
-              </label>
               <label className="nodes-check">
                 <input type="checkbox" checked={setupKey} onChange={(event) => setSetupKey(event.target.checked)} />
                 Issue a one-time station key
@@ -393,14 +342,16 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
               {setupError ? <p role="alert">{setupError}</p> : null}
               {issuedKey ? (
                 <p role="status">
-                  Station key, shown once: <code>{issuedKey}</code>. It is stored only as a hash. Copy it now.
+                  Station key (shown once): <code>{issuedKey}</code>. Copy it now.
                 </p>
               ) : null}
             </form>
           ) : null}
           <form className="nodes-setup-form" onSubmit={saveDuty}>
-            <h3>Chadereka Ward 1 duty contacts</h3>
-            <p className="nodes-note">These people receive the staff notice. They are not the public warning list. Leave a row blank to keep it unchanged.</p>
+            <h3>Duty contacts</h3>
+            <p className="nodes-note" title="Staff notice only. Not the public warning list. Blank rows stay unchanged.">
+              Staff notice recipients (not public SMS).
+            </p>
             <label>
               Duty name
               <input value={dutyName} onChange={(event) => setDutyName(event.target.value)} maxLength={150} />
@@ -433,8 +384,8 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
         <span><strong>{counts?.simulated ?? 0}</strong> Simulated</span>
       </div>
       <p className="nodes-count-note">
-        Alert can overlap stale. A missing or insufficient rate is unknown, not normal.
-        {overview ? ` A reading older than ${overview.stale_after_minutes} minutes is stale.` : ""}
+        Missing rate is unknown, not normal.
+        {overview ? ` Stale after ${overview.stale_after_minutes} min.` : ""}
       </p>
 
       <div className="nodes-layout">
@@ -449,10 +400,10 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
               aria-label="Search stations"
             />
           </label>
-          {loading && !overview ? <p className="nodes-empty">Loading monitoring nodes…</p> : null}
+          {loading && !overview ? <p className="nodes-empty">Loading stations…</p> : null}
           {!loading && !error && nodes.length === 0 ? (
             <p className="nodes-empty">
-              No monitoring nodes yet. The physical station appears here after it posts a reading. This page does not invent a position.
+              No stations yet. They appear after the first reading.
             </p>
           ) : null}
           {!loading && nodes.length > 0 && filtered.length === 0 ? (
@@ -502,17 +453,16 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
             onTileLoad={() => setTilesFailed(false)}
           />
           <p className="nodes-attribution">
-            Map tiles © OpenStreetMap contributors. The opening view of Zimbabwe is only the camera.
-            It is not a station. Tiles are from the OpenStreetMap standard layer. Their use policy asks for this attribution and for light traffic.
+            Map © OpenStreetMap contributors.
           </p>
           {nodes.length > 0 && nodes.every((node) => !node.map_point) ? (
-            <p className="nodes-empty">No station has a GPS fix, so the map has no marker.</p>
+            <p className="nodes-empty">No GPS fix yet — no map markers.</p>
           ) : null}
         </section>
 
         <section className="nodes-detail-card" aria-live="polite">
           {!selected ? (
-            <p className="nodes-empty">Select a station to see its latest reading.</p>
+            <p className="nodes-empty">Select a station.</p>
           ) : (
             <>
               <header className="nodes-detail-head">
@@ -520,7 +470,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                   <h2>{selected.name}</h2>
                   <p>{selected.device_id}</p>
                 </div>
-                {selected.is_simulated ? <strong className="sim-banner">Simulated — not a field node</strong> : null}
+                {selected.is_simulated ? <strong className="sim-banner">Simulated</strong> : null}
               </header>
               <dl className="nodes-facts">
                 <div>
@@ -563,7 +513,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                     {selected.gps.lat != null && selected.gps.lng != null
                       ? ` · ${selected.gps.lat.toFixed(5)}, ${selected.gps.lng.toFixed(5)}`
                       : ""}
-                    {selected.gps.is_last_known ? " · last known, not a live fix" : ""}
+                    {selected.gps.is_last_known ? " · last known" : ""}
                   </dd>
                 </div>
                 <div>
@@ -583,9 +533,8 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
               <p className="nodes-note">{selected.decision_explanation}</p>
               {selected.corroboration_reason ? <p className="nodes-note">{selected.corroboration_reason}</p> : null}
               <p className="nodes-note">{selected.hardware_note}</p>
-              <p className="nodes-thresholds">
-                Rate rule: normal below 0.2 cm/min, moderate from 0.2 and below 0.5, high at 0.5 and above.
-                Distinct registered reporters in 12 hours are counted beside that band. The count does not change it.
+              <p className="nodes-thresholds" title="Reporters in 12 hours are support only and do not change the rate band.">
+                Rate: &lt;0.2 normal, 0.2–0.5 moderate, ≥0.5 high. Reporters do not change risk.
               </p>
               {canEdit && !selected.is_simulated ? (
                 <form className="nodes-ward-form" onSubmit={saveAssociation}>
@@ -596,10 +545,10 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
                   </label>
                   <p className="nodes-note">
                     {ward === "other"
-                      ? "This station is stored outside Chadereka Ward 1 and is excluded from Ward 1 warnings."
+                      ? "Outside Ward 1 — excluded from Ward 1 warnings."
                       : ward && ward !== "ward_1"
-                        ? `Stored ward “${ward}” was not recognised, so it was left unchanged.`
-                        : "Project site: Chadereka Ward 1. A blank real station uses this site. Simulated stations are not sent to live recipients."}
+                        ? `Unrecognized ward “${ward}” left unchanged.`
+                        : "Default site: Chadereka Ward 1. Simulated stations are not SMS recipients."}
                   </p>
                   {ward && ward !== "ward_1" ? (
                     <button type="button" className="btn btn-secondary" onClick={() => setWard("ward_1")}>
@@ -618,47 +567,16 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
               ) : null}
               {history[history.length - 1]?.buzzer_active === true ||
               history[history.length - 1]?.data_quality_flags?.buzzer_active === true ? (
-                <div className="eoc-banner banner-warning" role="status">Local buzzer alarm ringing</div>
+                <div className="eoc-banner banner-warning" role="status">Buzzer ringing</div>
               ) : null}
-              {isAdmin ? (
-                <form className="nodes-ward-form" onSubmit={saveDemo}>
-                  <h3>Indoor bucket</h3>
-                  <p className="nodes-note">
-                    Scale, headroom lines, a short rate window, and a 2 second refresh. Water level, rain, and the buzzer come from this station's readings.
-                  </p>
-                  <label className="nodes-check">
-                    <input type="checkbox" checked={demoOn} onChange={(event) => setDemoOn(event.target.checked)} />
-                    Indoor bucket
-                  </label>
-                  <label>
-                    Container height cm
-                    <input value={demoHeight} onChange={(event) => setDemoHeight(event.target.value)} inputMode="decimal" />
-                  </label>
-                  <label>
-                    Watch, cm from sensor
-                    <input value={demoWatch} onChange={(event) => setDemoWatch(event.target.value)} inputMode="decimal" />
-                  </label>
-                  <label>
-                    Danger, cm from sensor
-                    <input value={demoDanger} onChange={(event) => setDemoDanger(event.target.value)} inputMode="decimal" />
-                  </label>
-                  <label>
-                    Rate window, minutes
-                    <input value={demoWindow} onChange={(event) => setDemoWindow(event.target.value)} inputMode="decimal" />
-                  </label>
-                  <button type="submit" className="btn btn-secondary" disabled={saving}>
-                    {saving ? "Saving…" : "Save Indoor bucket"}
-                  </button>
-                </form>
-              ) : null}
-              <h3 className="nodes-history-title">Water level for this station</h3>
+              <h3 className="nodes-history-title">Water level</h3>
               <LiveReadingsStatus paused={liveHistory.paused} updatedAt={liveHistory.updatedAt} pollMs={liveHistory.pollMs} />
-              {historyLoading ? <p className="nodes-empty">Loading this station's history…</p> : null}
+              {historyLoading ? <p className="nodes-empty">Loading history…</p> : null}
               {historyError ? <p className="nodes-empty" role="alert">{historyError}</p> : null}
               {!historyLoading && !historyError ? (
                 <HydroChart
-                  readings={selected?.indoor_demo ? recentChartReadings(history, DEMO_CHART_MINUTES) : history}
-                  scale={chartScaleFor(selected)}
+                  readings={recentChartReadings(history, LIVE_CHART_MINUTES)}
+                  scale={chartScaleFor()}
                 />
               ) : null}
             </>
