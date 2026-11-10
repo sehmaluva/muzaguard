@@ -73,6 +73,14 @@ services:
         sync: false
       - key: AFRICASTALKING_SENDER_ID
         sync: false
+      - key: TWILIO_ACCOUNT_SID
+        sync: false
+      - key: TWILIO_AUTH_TOKEN
+        sync: false
+      - key: TWILIO_FROM_NUMBER
+        sync: false
+      - key: TWILIO_MESSAGING_SERVICE_SID
+        sync: false
       - key: WHATSAPP_ACCESS_TOKEN
         sync: false
       - key: WHATSAPP_PHONE_NUMBER_ID
@@ -166,6 +174,26 @@ services:
           type: web
           name: muzaguard-backend
           envVarKey: AFRICASTALKING_SENDER_ID
+      - key: TWILIO_ACCOUNT_SID
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: TWILIO_ACCOUNT_SID
+      - key: TWILIO_AUTH_TOKEN
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: TWILIO_AUTH_TOKEN
+      - key: TWILIO_FROM_NUMBER
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: TWILIO_FROM_NUMBER
+      - key: TWILIO_MESSAGING_SERVICE_SID
+        fromService:
+          type: web
+          name: muzaguard-backend
+          envVarKey: TWILIO_MESSAGING_SERVICE_SID
       - key: WHATSAPP_ACCESS_TOKEN
         fromService:
           type: web
