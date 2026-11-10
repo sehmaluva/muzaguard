@@ -38,3 +38,5 @@ redis>=5.0,<6.0
 # ---- Production WSGI Server & Static Files ----
 gunicorn>=22.0,<24.0
 whitenoise>=6.8,<7.0
+
+twilio>=9.0,<10.0
