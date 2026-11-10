@@ -52,7 +52,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   return (
     <aside className={`eoc-sidebar ${open ? "is-open" : ""}`} id="app-sidebar">
       <div className="eoc-brand">
-        <img src="/favicon.svg" alt="" width={38} height={38} className="brand-mark" />
+        <img
+          src="/favicon.svg"
+          alt=""
+          width={38}
+          height={38}
+          className="brand-mark"
+        />
         <div className="eoc-brand-text">
           <span className="eoc-title">MuzaGuard</span>
           <span className="eoc-subtitle">Chadereka Ward 1</span>
@@ -65,9 +71,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aria-controls="app-sidebar"
           aria-label={collapsed ? "Expand navigation" : "Collapse navigation"}
         >
-          {collapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+          {collapsed ? (
+            <PanelLeftOpen size={18} />
+          ) : (
+            <PanelLeftClose size={18} />
+          )}
         </button>
-        <button type="button" className="sidebar-close" onClick={onClose} aria-label="Close menu">
+        <button
+          type="button"
+          className="sidebar-close"
+          onClick={onClose}
+          aria-label="Close menu"
+        >
           <X size={18} />
         </button>
       </div>
@@ -112,7 +127,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           aria-current={currentScreen === "forecast" ? "page" : undefined}
         >
           <Cpu size={18} className="nav-icon" />
-          <span className="nav-label">Predictive ML Models</span>
+          <span className="nav-label">Risk Decision</span>
         </button>
 
         <div className="eoc-nav-section-label" style={{ marginTop: "14px" }}>
@@ -128,7 +143,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <BookOpen size={18} className="nav-icon" />
           <span className="nav-label">Indigenous Knowledge (IKS)</span>
           {unreadIksCount > 0 ? (
-            <span className="nav-counter alert-counter" title={`${unreadIksCount} unread community reports`}>
+            <span
+              className="nav-counter alert-counter"
+              title={`${unreadIksCount} unread community reports`}
+            >
               {unreadIksCount}
             </span>
           ) : null}
@@ -143,7 +161,10 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <AlertTriangle size={18} className="nav-icon" />
           <span className="nav-label">Early Warnings & SMS</span>
           {pendingAlertsCount > 0 ? (
-            <span className="nav-counter alert-counter" title={`${pendingAlertsCount} pending approvals`}>
+            <span
+              className="nav-counter alert-counter"
+              title={`${pendingAlertsCount} pending approvals`}
+            >
               {pendingAlertsCount}
             </span>
           ) : null}
