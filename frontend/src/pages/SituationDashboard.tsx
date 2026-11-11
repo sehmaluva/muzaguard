@@ -377,24 +377,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
         </div>
 
-        {/* Sensor 6: Indigenous Knowledge Signals (IKS) */}
-        <div className="metric-card">
-          <div className="metric-header">
-            <span className="metric-title">IKS SIGNALS</span>
-            <BookOpen size={16} className="metric-icon" />
-          </div>
-          <div className="metric-body">
-            <span className="metric-big-num">
-              {review?.iks_corroboration.support_count ?? review?.iks_corroboration.qualifying_reporter_count ?? 0}
-            </span>
-            <span className="metric-unit">reporters</span>
-          </div>
-          <div className="metric-footer">
-            <span className="badge badge-muted badge-sm">Support, not a higher risk</span>
-          </div>
-        </div>
-      </div>
-
       {/* Clean Operations Modules Nav Cards (2x2 Grid) */}
       <div className="eoc-section-title" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: "12px" }}>
         MODULES

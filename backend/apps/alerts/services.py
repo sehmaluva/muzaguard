@@ -20,8 +20,12 @@ logger = logging.getLogger(__name__)
 
 
 def get_sms_client():
-    provider = getattr(settings, "SMS_PROVIDER", os.environ.get("SMS_PROVIDER", "")).lower()
-    if provider == "twilio" or (provider != "africastalking" and getattr(settings, "TWILIO_ACCOUNT_SID", None)):
+    provider = getattr(
+        settings, "SMS_PROVIDER", os.environ.get("SMS_PROVIDER", "")
+    ).lower()
+    if provider == "twilio" or (
+        provider != "africastalking" and getattr(settings, "TWILIO_ACCOUNT_SID", None)
+    ):
         return TwilioClient()
     return AfricasTalkingClient()
 
@@ -52,7 +56,10 @@ def public_sms_channels() -> list[str]:
 
     row = SmsChannelSettings.load()
     primary = row.primary_provider
-    if primary not in (SmsChannelSettings.PRIMARY_TWILIO, SmsChannelSettings.PRIMARY_AFRICASTALKING):
+    if primary not in (
+        SmsChannelSettings.PRIMARY_TWILIO,
+        SmsChannelSettings.PRIMARY_AFRICASTALKING,
+    ):
         primary = SmsChannelSettings.PRIMARY_AFRICASTALKING
     names = [primary]
     if row.secondary_enabled:
@@ -61,7 +68,10 @@ def public_sms_channels() -> list[str]:
             if primary == SmsChannelSettings.PRIMARY_TWILIO
             else SmsChannelSettings.PRIMARY_TWILIO
         )
-    return ["twilio" if name == SmsChannelSettings.PRIMARY_TWILIO else "sms" for name in names]
+    return [
+        "twilio" if name == SmsChannelSettings.PRIMARY_TWILIO else "sms"
+        for name in names
+    ]
 
 
 def channels_for_recipient(recipient) -> list[str]:
@@ -82,7 +92,10 @@ def send_named_sms(channel: str, phone: str, body: str) -> tuple[str | None, str
     try:
         if channel == "twilio":
             if not twilio_is_configured():
-                return None, "Twilio is selected but its account, token, and sender are not set."
+                return (
+                    None,
+                    "Twilio is selected but its account, token, and sender are not set.",
+                )
             response = get_twilio_client().send_sms(phone, body)
         else:
             response = get_sms_client().send_sms(phone, body)
@@ -133,7 +146,9 @@ def station_alert_scope(device_id: str) -> tuple[str, str]:
 def station_is_simulated(device_id: str) -> bool:
     from apps.monitoring.models import MonitoringNode
 
-    node = MonitoringNode.objects.filter(device_id=device_id).only("is_simulated").first()
+    node = (
+        MonitoringNode.objects.filter(device_id=device_id).only("is_simulated").first()
+    )
     return bool(node and node.is_simulated)
 
 
@@ -158,12 +173,16 @@ def register_or_update_recipient(
         raise ValueError("A valid phone number is required.")
 
     chosen_role = role if role is not _MISSING else AlertRecipient.ROLE_COMMUNITY
-    chosen_language = language if language is not _MISSING else AlertRecipient.LANG_ENGLISH
+    chosen_language = (
+        language if language is not _MISSING else AlertRecipient.LANG_ENGLISH
+    )
     chosen_channel = channel if channel is not _MISSING else AlertRecipient.CHANNEL_SMS
     chosen_source = source if source is not _MISSING else AlertRecipient.REG_WEB
     chosen_village = village if village is not _MISSING else "Chadereka Ward 1"
     default_name = name.strip() or (
-        "Community Resident" if chosen_role == AlertRecipient.ROLE_COMMUNITY else "Alert Coordinator"
+        "Community Resident"
+        if chosen_role == AlertRecipient.ROLE_COMMUNITY
+        else "Alert Coordinator"
     )
     recipient = AlertRecipient.objects.filter(phone_number=normalized).first()
     created = recipient is None
@@ -172,7 +191,11 @@ def register_or_update_recipient(
             name=default_name,
             role=chosen_role,
             preferred_channel=chosen_channel,
-            preferred_language=chosen_language if chosen_language in dict(AlertRecipient.LANG_CHOICES) else AlertRecipient.LANG_ENGLISH,
+            preferred_language=(
+                chosen_language
+                if chosen_language in dict(AlertRecipient.LANG_CHOICES)
+                else AlertRecipient.LANG_ENGLISH
+            ),
             registered_via=chosen_source,
             village=chosen_village or "Chadereka Ward 1",
             is_active=True,
@@ -201,7 +224,9 @@ def register_or_update_recipient(
 
 def deactivate_recipient(phone: str) -> bool:
     normalized = normalize_phone(phone)
-    updated = AlertRecipient.objects.filter(phone_number=normalized).update(is_active=False)
+    updated = AlertRecipient.objects.filter(phone_number=normalized).update(
+        is_active=False
+    )
     return updated > 0
 
 
@@ -256,7 +281,9 @@ def _message_id(response):
     return response.get("message_id")
 
 
-def bilingual_warning(device_id: str, risk_level: str = Alert.RISK_HIGH, explanation: str = ""):
+def bilingual_warning(
+    device_id: str, risk_level: str = Alert.RISK_HIGH, explanation: str = ""
+):
     """Generate separate English (default) and Shona emergency texts tailored to risk severity.
 
     End users receive direct, practical flood warnings with zero ML jargon.
@@ -274,7 +301,7 @@ def bilingual_warning(device_id: str, risk_level: str = Alert.RISK_HIGH, explana
         shona = (
             f"YAMBIRO YENJODZI YE MAFASHAMO: Rwizi rwasvika pachikamu chinotyisa zvakanyanya pa {device_id}! "
             "Mvura yakazara zvisina mwero. "
-            "BVAIPO PA RWIZI IZVIZVI: Takurirai mhuri nezvipfuyo kunzvimbo dzakakwirira nekukurumidza. "
+            "Takurai mhuri nezvipfuyo muende kunzvimbo dzakakwirira nekukurumidza. "
             "Musamboyambuka nzizi kana makwara akafukidzwa nemvura!"
         )
     elif clean_risk == Alert.RISK_MODERATE:
@@ -295,7 +322,7 @@ def bilingual_warning(device_id: str, risk_level: str = Alert.RISK_HIGH, explana
             "Stay alert, monitor water levels, and avoid crossing flooded low-lying bridges."
         )
         shona = (
-            f"CHIZIVISO CHEMVURA: Mvura yati kurei zvishoma pa {device_id}. "
+            f"CHIZIVISO CHEMVURA: Mvura yati kwirei zvishoma pa {device_id}. "
             "Parizvino hapana njodzi huru, asi rwizi rwuri kuyerera zvakanyanya. "
             "Rambai makacherechedza rwizi uye musayambuke mabhiriji akaderera."
         )
@@ -337,7 +364,9 @@ def _send_alert(
     )
 
 
-def _event_already_open(device_id: str, current_assessment_id: int | None = None) -> bool:
+def _event_already_open(
+    device_id: str, current_assessment_id: int | None = None
+) -> bool:
     """True when this rise already has an alert and the river has not returned to normal."""
 
     from apps.forecasting.models import RiskAssessment
@@ -359,7 +388,9 @@ def _event_already_open(device_id: str, current_assessment_id: int | None = None
     return not cleared.exists()
 
 
-def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool = False) -> list[Alert]:
+def queue_pending_alert_for_assessment(
+    assessment, *, require_recipients: bool = False
+) -> list[Alert]:
     """Queue one pending warning for a moderate or high assessment.
 
     A second pending row is not created while a warning for this rise is still
@@ -395,7 +426,9 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
     )
     if block and block not in reason:
         reason = f"{reason} {block}"
-    shona, english, default_msg = bilingual_warning(device_id, risk_level=risk_level, explanation=reason)
+    shona, english, default_msg = bilingual_warning(
+        device_id, risk_level=risk_level, explanation=reason
+    )
     now = timezone.now()
     reading = getattr(assessment, "reading", None)
     reading_received_at = getattr(assessment, "reading_received_at", None)
@@ -423,17 +456,29 @@ def queue_pending_alert_for_assessment(assessment, *, require_recipients: bool =
         attention_status=Alert.ATTENTION_UNACKNOWLEDGED,
     )
 
-    primary_recipients = [] if block else list(
-        recipients_for_station(device_id, role=AlertRecipient.ROLE_PRIMARY)[0]
+    primary_recipients = (
+        []
+        if block
+        else list(
+            recipients_for_station(device_id, role=AlertRecipient.ROLE_PRIMARY)[0]
+        )
     )
     for recipient in primary_recipients:
         AlertDelivery.objects.create(
             alert=alert,
             recipient_phone=recipient.phone_number,
             recipient_name=recipient.name,
-            channel=recipient.preferred_channel if recipient.preferred_channel != "both" else "sms",
+            channel=(
+                recipient.preferred_channel
+                if recipient.preferred_channel != "both"
+                else "sms"
+            ),
             language=recipient.preferred_language,
-            message_text=shona if recipient.preferred_language == AlertRecipient.LANG_SHONA else english,
+            message_text=(
+                shona
+                if recipient.preferred_language == AlertRecipient.LANG_SHONA
+                else english
+            ),
             status=AlertDelivery.STATUS_PENDING,
         )
     from django.db import transaction
@@ -491,7 +536,9 @@ def approve_alert(
     alert = get_object_or_404(Alert, pk=alert_id)
     if alert.status == Alert.STATUS_PENDING:
         scoped_role = None if broadcast else AlertRecipient.ROLE_PRIMARY
-        scoped_recipients, block = recipients_for_station(alert.device_id, role=scoped_role)
+        scoped_recipients, block = recipients_for_station(
+            alert.device_id, role=scoped_role
+        )
         if block:
             raise ApprovalError(block)
         if not scoped_recipients.exists():
@@ -500,7 +547,10 @@ def approve_alert(
                 "Other wards were not messaged."
             )
     if alert.status != Alert.STATUS_PENDING:
-        if alert.status in (Alert.STATUS_SENT, Alert.STATUS_FAILED) and alert.approved_by == user:
+        if (
+            alert.status in (Alert.STATUS_SENT, Alert.STATUS_FAILED)
+            and alert.approved_by == user
+        ):
             return alert
         raise ApprovalError("Only a queued warning can be approved.", status_code=409)
 
@@ -519,23 +569,31 @@ def approve_alert(
 
     # Fetch recipients: if broadcast=True, send to all active community members & coordinators
     if broadcast:
-        recipients = list(recipients_for_station(alert.device_id)[0].order_by("role", "name"))
+        recipients = list(
+            recipients_for_station(alert.device_id)[0].order_by("role", "name")
+        )
     else:
         recipients = list(
-            recipients_for_station(alert.device_id, role=AlertRecipient.ROLE_PRIMARY)[0].order_by(
-                "role", "name"
-            )
+            recipients_for_station(alert.device_id, role=AlertRecipient.ROLE_PRIMARY)[
+                0
+            ].order_by("role", "name")
         )
 
     succeeded_count = 0
     failed_count = 0
 
     # Clear pending stubs for clean logging
-    AlertDelivery.objects.filter(alert=alert, status=AlertDelivery.STATUS_PENDING).delete()
+    AlertDelivery.objects.filter(
+        alert=alert, status=AlertDelivery.STATUS_PENDING
+    ).delete()
 
     for recipient in recipients:
         lang = recipient.preferred_language
-        body = alert.message_shona if lang == AlertRecipient.LANG_SHONA and alert.message_shona else alert.message_english or alert.message_sent
+        body = (
+            alert.message_shona
+            if lang == AlertRecipient.LANG_SHONA and alert.message_shona
+            else alert.message_english or alert.message_sent
+        )
 
         channels = channels_for_recipient(recipient)
 
@@ -550,17 +608,28 @@ def approve_alert(
                         wa_client = get_whatsapp_client()
                     res = wa_client.send_message(recipient.phone_number, body)
                     msg_id = res.get("sandbox_message_id") or res.get("id")
-                    delivery_status = AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
+                    delivery_status = (
+                        AlertDelivery.STATUS_SENT
+                        if msg_id
+                        else AlertDelivery.STATUS_FAILED
+                    )
                     if not msg_id:
-                        err_msg = str(res.get("error", "WhatsApp gateway returned error"))
+                        err_msg = str(
+                            res.get("error", "WhatsApp gateway returned error")
+                        )
                 else:
                     msg_id, err_msg = send_named_sms(ch, recipient.phone_number, body)
-                    delivery_status = AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
+                    delivery_status = (
+                        AlertDelivery.STATUS_SENT
+                        if msg_id
+                        else AlertDelivery.STATUS_FAILED
+                    )
                     res = {"sandbox_message_id": msg_id} if msg_id else {}
             except Exception as e:
                 logger.exception("Failed dispatch via %s", ch)
                 delivery_status = AlertDelivery.STATUS_FAILED
                 from .sanitizer import sanitize_error
+
                 err_msg = sanitize_error(str(e))
 
             accepted_at = None
@@ -600,7 +669,9 @@ def approve_alert(
 def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
     """Retry delivering to recipients that failed in a previous broadcast."""
     alert = get_object_or_404(Alert, pk=alert_id)
-    failed_deliveries = list(AlertDelivery.objects.filter(alert=alert, status=AlertDelivery.STATUS_FAILED))
+    failed_deliveries = list(
+        AlertDelivery.objects.filter(alert=alert, status=AlertDelivery.STATUS_FAILED)
+    )
     if not failed_deliveries:
         return 0, 0
 
@@ -619,16 +690,23 @@ def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
                     wa_client = get_whatsapp_client()
                 res = wa_client.send_message(d.recipient_phone, d.message_text)
                 msg_id = res.get("sandbox_message_id") or res.get("id")
-                new_status = AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
+                new_status = (
+                    AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
+                )
                 if not msg_id:
                     err_msg = str(res.get("error", "WhatsApp gateway returned error"))
             else:
-                msg_id, err_msg = send_named_sms(d.channel or "sms", d.recipient_phone, d.message_text)
-                new_status = AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
+                msg_id, err_msg = send_named_sms(
+                    d.channel or "sms", d.recipient_phone, d.message_text
+                )
+                new_status = (
+                    AlertDelivery.STATUS_SENT if msg_id else AlertDelivery.STATUS_FAILED
+                )
                 res = {"sandbox_message_id": msg_id} if msg_id else {}
         except Exception as e:
             new_status = AlertDelivery.STATUS_FAILED
             from .sanitizer import sanitize_error
+
             err_msg = sanitize_error(str(e))
 
         if new_status == AlertDelivery.STATUS_SENT:
@@ -645,8 +723,12 @@ def retry_failed_deliveries(alert_id: int, user) -> tuple[int, int]:
 
         d.save()
 
-    alert.succeeded_count = alert.deliveries.filter(status=AlertDelivery.STATUS_SENT).count()
-    alert.failed_count = alert.deliveries.filter(status=AlertDelivery.STATUS_FAILED).count()
+    alert.succeeded_count = alert.deliveries.filter(
+        status=AlertDelivery.STATUS_SENT
+    ).count()
+    alert.failed_count = alert.deliveries.filter(
+        status=AlertDelivery.STATUS_FAILED
+    ).count()
     alert.save(update_fields=["succeeded_count", "failed_count"])
 
     return retried_success, retried_fail
