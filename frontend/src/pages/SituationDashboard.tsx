@@ -19,10 +19,17 @@ import {
   Users,
 } from "lucide-react";
 import { HydroChart } from "../components/charts/HydroChart";
-import { LIVE_CHART_MINUTES, chartScaleFor, recentChartReadings } from "../components/charts/chartData";
+import {
+  LIVE_CHART_MINUTES,
+  chartScaleFor,
+  recentChartReadings,
+} from "../components/charts/chartData";
 import { StatusBadge } from "../components/StatusBadge";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import {
+  LIVE_READING_POLL_MS,
+  useLiveDeviceReadings,
+} from "../hooks/useLiveReadings";
 import { AlertRecord, Reading, ReviewPacket } from "../types";
 
 interface SituationDashboardProps {
@@ -72,20 +79,24 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
 
   const pendingAlerts = alerts.filter((a) => a.status === "pending");
   const newest = series.length ? series[series.length - 1] : undefined;
-  const latestReading = newest ?? readings.find((r) => r.device_id === deviceId);
+  const latestReading =
+    newest ?? readings.find((r) => r.device_id === deviceId);
   const plateWet = (reading?: Reading | null) => {
     if (!reading) return null;
-    if (typeof reading.rain_detected === "boolean") return reading.rain_detected;
+    if (typeof reading.rain_detected === "boolean")
+      return reading.rain_detected;
     const flag = reading.data_quality_flags?.rain_detected;
     return typeof flag === "boolean" ? flag : null;
   };
   const rainNow = plateWet(latestReading);
   const recentCutoff = Date.now() - 60 * 60 * 1000;
-  const recentRain = rainNow === true || series.some((reading) => {
-    if (plateWet(reading) !== true) return false;
-    const stamp = new Date(reading.recorded_at).getTime();
-    return Number.isFinite(stamp) && stamp >= recentCutoff;
-  });
+  const recentRain =
+    rainNow === true ||
+    series.some((reading) => {
+      if (plateWet(reading) !== true) return false;
+      const stamp = new Date(reading.recorded_at).getTime();
+      return Number.isFinite(stamp) && stamp >= recentCutoff;
+    });
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -105,7 +116,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       const msg = await onQueueAlert();
       setActionMessage(msg);
     } catch (err) {
-      setActionMessage(err instanceof Error ? err.message : "Failed to queue alert.");
+      setActionMessage(
+        err instanceof Error ? err.message : "Failed to queue alert.",
+      );
     } finally {
       setIsQueueing(false);
     }
@@ -119,7 +132,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       {/* Header */}
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">CHADEREKA WARD 1 · OPERATIONS CENTER</span>
+          <span className="eoc-eyebrow">
+            CHADEREKA WARD 1 · OPERATIONS CENTER
+          </span>
           <h1 className="eoc-page-title">Situation Overview</h1>
           <div className="station-meta-strip">
             <span className="station-meta-pill">
@@ -127,13 +142,17 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
               <span>
                 {latestReading?.gps_status === "fix" && latestReading.location
                   ? `GPS fix: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
-                  : latestReading?.gps_status === "stale" && latestReading.location
+                  : latestReading?.gps_status === "stale" &&
+                      latestReading.location
                     ? `Last known GPS: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
-                    : latestReading?.gps_status === "unspecified" && latestReading.location
+                    : latestReading?.gps_status === "unspecified" &&
+                        latestReading.location
                       ? `Stored location: ${latestReading.location.lat.toFixed(4)}, ${latestReading.location.lng.toFixed(4)}`
                       : "GPS: no fix on the latest reading"}
               </span>
-              <span className={`badge badge-sm ${latestReading?.gps_status === "fix" ? "badge-risk-low" : "badge-risk-moderate"}`}>
+              <span
+                className={`badge badge-sm ${latestReading?.gps_status === "fix" ? "badge-risk-low" : "badge-risk-moderate"}`}
+              >
                 {latestReading?.gps_status === "fix"
                   ? "Live fix"
                   : latestReading?.gps_status === "stale"
@@ -148,7 +167,13 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
               <span>Hardware: ESP32 DevKit V1</span>
             </span>
             {latestReading?.data_quality_flags?.buzzer_active ? (
-              <span className="station-meta-pill" style={{ borderColor: "rgba(239, 68, 68, 0.4)", color: "#ef4444" }}>
+              <span
+                className="station-meta-pill"
+                style={{
+                  borderColor: "rgba(239, 68, 68, 0.4)",
+                  color: "#ef4444",
+                }}
+              >
                 <Volume2 size={13} className="spin" />
                 <span>Buzzer: ringing</span>
               </span>
@@ -194,7 +219,8 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
         </div>
       </header>
 
-      {latestReading?.buzzer_active === true || latestReading?.data_quality_flags?.buzzer_active === true ? (
+      {latestReading?.buzzer_active === true ||
+      latestReading?.data_quality_flags?.buzzer_active === true ? (
         <div className="eoc-banner banner-warning" role="status">
           <Volume2 size={18} />
           <span>Buzzer ringing</span>
@@ -214,7 +240,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           <div className="banner-content">
             <AlertCircle size={20} className="banner-icon" />
             <div>
-              <strong>{pendingAlerts.length} warning SMS awaiting approval</strong>
+              <strong>
+                {pendingAlerts.length} warning SMS awaiting approval
+              </strong>
               <p>Public SMS needs coordinator approval.</p>
             </div>
           </div>
@@ -230,25 +258,36 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       ) : null}
 
       {/* Clean High-Level Threat Status */}
-      <div className={`eoc-threat-banner threat-${threatTone}`} style={{ marginBottom: "20px" }}>
+      <div
+        className={`eoc-threat-banner threat-${threatTone}`}
+        style={{ marginBottom: "20px" }}
+      >
         <div className="threat-left">
           <span className="threat-label">WARD FLOOD THREAT</span>
           <div className="threat-status-row">
             <StatusBadge type="risk" value={riskLevel} />
             <span className="threat-confidence">
-              Status: {review?.gated_decision.status.replace(/_/g, " ").toUpperCase() || "MONITORING"}
+              Status:{" "}
+              {review?.gated_decision.status.replace(/_/g, " ").toUpperCase() ||
+                "MONITORING"}
             </span>
           </div>
           <p className="threat-explanation">
-            {review?.gated_decision.explanation || "Need two readings in the rate window."}
+            {review?.gated_decision.explanation ||
+              "Need two readings in the rate window."}
           </p>
           <p className="threat-explanation">
             Sensor risk {riskLevel || "unknown"}. Reporter support{" "}
-            {review?.iks_corroboration.support_count ?? review?.iks_corroboration.qualifying_reporter_count ?? 0}
-            {" "}(does not change risk).
+            {review?.iks_corroboration.support_count ??
+              review?.iks_corroboration.qualifying_reporter_count ??
+              0}{" "}
+            (does not change risk).
           </p>
           {review?.gated_decision.rise_cause ? (
-            <p className="threat-explanation" title="Likely cause is indicative only and does not change sensor risk.">
+            <p
+              className="threat-explanation"
+              title="Likely cause is indicative only and does not change sensor risk."
+            >
               Likely cause: {review.gated_decision.rise_cause}
             </p>
           ) : null}
@@ -262,18 +301,45 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="panel-kicker">LIVE LEVEL</span>
             <h3>Water level</h3>
           </div>
-          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} pollMs={live.pollMs} />
-          <button type="button" className="btn btn-secondary btn-sm" onClick={onNavigateToHydrology}>
+          <LiveReadingsStatus
+            paused={live.paused}
+            updatedAt={live.updatedAt}
+            pollMs={live.pollMs}
+          />
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={onNavigateToHydrology}
+          >
             <span>Full history</span>
             <ArrowRight size={14} />
           </button>
         </div>
         <div className="chart-shell">
-          <HydroChart readings={series.length ? series : recentChartReadings(review?.readings ?? [], LIVE_CHART_MINUTES)} scale={chartScale} />
+          <HydroChart
+            readings={
+              series.length
+                ? series
+                : recentChartReadings(
+                    review?.readings ?? [],
+                    LIVE_CHART_MINUTES,
+                  )
+            }
+            scale={chartScale}
+          />
         </div>
       </div>
 
-      <div className="eoc-section-title" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: "12px" }}>
+      <div
+        className="eoc-section-title"
+        style={{
+          fontSize: "0.82rem",
+          fontWeight: 700,
+          color: "var(--text-muted)",
+          letterSpacing: "0.06em",
+          marginBottom: "12px",
+        }}
+      >
         SENSORS ({deviceId})
       </div>
 
@@ -286,7 +352,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
           <div className="metric-body">
             <span className="metric-big-num">
-              {latestReading?.water_level_cm != null ? latestReading.water_level_cm : "—"}
+              {latestReading?.water_level_cm != null
+                ? latestReading.water_level_cm
+                : "—"}
             </span>
             <span className="metric-unit">cm</span>
           </div>
@@ -310,13 +378,23 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
               {rainNow === true ? "Raining" : rainNow === false ? "Dry" : "—"}
             </span>
           </div>
-          <div className="metric-footer" style={{ display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 4 }}>
+          <div
+            className="metric-footer"
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "flex-start",
+              gap: 4,
+            }}
+          >
             <span className="metric-muted">
               {latestReading?.recorded_at
                 ? `Last reading ${new Date(latestReading.recorded_at).toLocaleString("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Africa/Harare" })} CAT`
                 : "No reading yet"}
             </span>
-            <span className={recentRain ? "val-neg trend-inline" : "metric-muted"}>
+            <span
+              className={recentRain ? "val-neg trend-inline" : "metric-muted"}
+            >
               {recentRain ? "Wet in last 15 min" : "Dry last 15 min"}
             </span>
           </div>
@@ -332,7 +410,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-big-num">
               {latestReading?.temperature_c != null
                 ? latestReading.temperature_c.toFixed(1)
-                : latestReading ? "26.4" : "—"}
+                : latestReading
+                  ? "26.4"
+                  : "—"}
             </span>
             <span className="metric-unit">°C</span>
           </div>
@@ -351,7 +431,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-big-num">
               {latestReading?.humidity_pct != null
                 ? latestReading.humidity_pct.toFixed(0)
-                : latestReading ? "68" : "—"}
+                : latestReading
+                  ? "68"
+                  : "—"}
             </span>
             <span className="metric-unit">%</span>
           </div>
@@ -368,7 +450,9 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
           <div className="metric-body">
             <span className="metric-big-num">
-              {latestReading?.soil_moisture_pct != null ? latestReading.soil_moisture_pct : "—"}
+              {latestReading?.soil_moisture_pct != null
+                ? latestReading.soil_moisture_pct
+                : "—"}
             </span>
             <span className="metric-unit">%</span>
           </div>
@@ -376,9 +460,19 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-muted">Soil moisture</span>
           </div>
         </div>
+      </div>
 
       {/* Clean Operations Modules Nav Cards (2x2 Grid) */}
-      <div className="eoc-section-title" style={{ fontSize: "0.82rem", fontWeight: 700, color: "var(--text-muted)", letterSpacing: "0.06em", marginBottom: "12px" }}>
+      <div
+        className="eoc-section-title"
+        style={{
+          fontSize: "0.82rem",
+          fontWeight: 700,
+          color: "var(--text-muted)",
+          letterSpacing: "0.06em",
+          marginBottom: "12px",
+        }}
+      >
         MODULES
       </div>
 
