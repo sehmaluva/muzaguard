@@ -267,10 +267,12 @@ export const api = {
     token: string,
     deviceId: string,
     pageSize = 300,
-    since?: string
+    since?: string,
+    maxPoints?: number
   ): Promise<{ results: Reading[]; count: number }> {
     let url = `/sensors/readings/?device_id=${encodeURIComponent(deviceId)}&page_size=${pageSize}`;
     if (since) url += `&since=${encodeURIComponent(since)}`;
+    if (maxPoints) url += `&max_points=${maxPoints}`;
     return request<{ results: Reading[]; count: number }>(url, token);
   },
 

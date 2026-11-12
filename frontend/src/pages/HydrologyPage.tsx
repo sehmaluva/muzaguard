@@ -19,6 +19,17 @@ type TimeRangePreset = "15m" | "1h" | "6h" | "24h" | "7d" | "30d" | "all";
 
 const RANGES: TimeRangePreset[] = ["15m", "1h", "6h", "24h", "7d", "30d", "all"];
 
+const MINUTE_MS = 60 * 1000;
+const RANGE_MS: Record<TimeRangePreset, number | null> = {
+  "15m": 15 * MINUTE_MS,
+  "1h": 60 * MINUTE_MS,
+  "6h": 6 * 60 * MINUTE_MS,
+  "24h": 24 * 60 * MINUTE_MS,
+  "7d": 7 * 24 * 60 * MINUTE_MS,
+  "30d": 30 * 24 * 60 * MINUTE_MS,
+  all: null,
+};
+
 export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   token,
   deviceId,
@@ -26,11 +37,14 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
 }) => {
   const [selectedRange, setSelectedRange] = useState<TimeRangePreset>("15m");
   const [hovered, setHovered] = useState<Reading | null>(null);
+  // 15M keeps the newest 600 readings so the live demo graph never goes blank.
+  const rangeMs = selectedRange === "15m" ? undefined : RANGE_MS[selectedRange];
   const live = useLiveDeviceReadings(
     token,
     deviceId,
     600,
-    LIVE_READING_POLL_MS,
+    selectedRange === "15m" || selectedRange === "1h" ? LIVE_READING_POLL_MS : 30_000,
+    rangeMs,
   );
   const station = useStationProfile(token, deviceId);
   const stationName = station?.name?.trim() || deviceId;

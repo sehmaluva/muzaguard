@@ -1,6 +1,9 @@
+import math
 import secrets
 
 from django.conf import settings
+from django.db.models import F, Window
+from django.db.models.functions import RowNumber
 from django.utils.dateparse import parse_datetime
 from rest_framework import status
 from rest_framework.pagination import PageNumberPagination
@@ -68,6 +71,30 @@ class SensorReadingListCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             queryset = queryset.filter(recorded_at__gte=parsed_since)
+
+        max_points = request.query_params.get("max_points")
+        if max_points:
+            try:
+                max_points = max(10, min(int(max_points), SensorReadingPagination.max_page_size))
+            except ValueError:
+                return Response(
+                    {"max_points": ["Enter a whole number."]},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            total = queryset.count()
+            if total > max_points:
+                # Keep every Nth reading (newest first) so a long range fits one page.
+                step = math.ceil(total / max_points)
+                queryset = (
+                    queryset.annotate(
+                        _row=Window(
+                            RowNumber(),
+                            order_by=[F("recorded_at").desc(), F("created_at").desc(), F("pk").desc()],
+                        )
+                    )
+                    .annotate(_slot=(F("_row") - 1) % step)
+                    .filter(_slot=0)
+                )
 
         paginator = SensorReadingPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)

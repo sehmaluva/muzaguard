@@ -14,6 +14,8 @@ export function useLiveDeviceReadings(
   deviceId: string,
   pageSize = 600,
   pollMs = LIVE_READING_POLL_MS,
+  /** Optional history window in ms; the server thins it to pageSize points. */
+  rangeMs?: number | null,
 ) {
   const [readings, setReadings] = useState<Reading[]>([]);
   const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
@@ -36,7 +38,10 @@ export function useLiveDeviceReadings(
     const gen = generation.current;
     inFlight.current = true;
     try {
-      const page = await api.readingsHistory(token, deviceId, pageSize);
+      const since = rangeMs ? new Date(Date.now() - rangeMs).toISOString() : undefined;
+      const page = rangeMs === undefined
+        ? await api.readingsHistory(token, deviceId, pageSize)
+        : await api.readingsHistory(token, deviceId, pageSize, since, pageSize);
       if (gen !== generation.current) return;
       setReadings([...(page.results || [])].reverse());
       setUpdatedAt(new Date());
@@ -54,7 +59,7 @@ export function useLiveDeviceReadings(
         again.current = false;
       }
     }
-  }, [token, deviceId, pageSize]);
+  }, [token, deviceId, pageSize, rangeMs]);
 
   useEffect(() => {
     generation.current += 1;

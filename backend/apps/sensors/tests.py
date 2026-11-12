@@ -503,3 +503,48 @@ class SensorReadingAPITests(APITestCase):
         reading = SensorReading.objects.get(device_id="ESP32-REAL")
         self.assertFalse(reading.is_simulated)
         self.assertFalse(response.data["is_simulated"])
+
+
+@override_settings(MUZAGUARD_DEVICE_API_KEY="test-device-key")
+class SensorReadingHistoryThinningTests(APITestCase):
+    def setUp(self):
+        self.url = reverse("sensors:readings")
+        self.user = get_user_model().objects.create_user(
+            username="history_viewer", password="ViewerPassword123!"
+        )
+        Profile.objects.update_or_create(
+            user=self.user, defaults={"role": Profile.ROLE_VIEWER}
+        )
+        token = RefreshToken.for_user(self.user).access_token
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        now = timezone.now()
+        SensorReading.objects.bulk_create(
+            [
+                SensorReading(
+                    device_id="ESP32-HIST",
+                    location=Point(31.34, -17.29, srid=4326),
+                    water_level_cm=float(i % 30),
+                    recorded_at=now - timedelta(hours=i),
+                )
+                for i in range(100)
+            ]
+        )
+
+    def test_max_points_thins_long_range_and_keeps_newest(self):
+        since = (timezone.now() - timedelta(days=30)).isoformat()
+        response = self.client.get(
+            self.url,
+            {"device_id": "ESP32-HIST", "since": since, "max_points": 20, "page_size": 20},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        results = response.data["results"]
+        self.assertLessEqual(len(results), 20)
+        self.assertGreaterEqual(len(results), 15)
+        newest = SensorReading.objects.filter(device_id="ESP32-HIST").first()
+        self.assertEqual(results[0]["id"], newest.id)
+        oldest_returned = parse_datetime(results[-1]["recorded_at"])
+        self.assertLess(oldest_returned, timezone.now() - timedelta(days=3))
+
+    def test_invalid_max_points_is_rejected(self):
+        response = self.client.get(self.url, {"device_id": "ESP32-HIST", "max_points": "lots"})
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
