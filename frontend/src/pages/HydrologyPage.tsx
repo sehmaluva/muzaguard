@@ -6,6 +6,7 @@ import { LIVE_CHART_MINUTES, chartScaleFor } from "../components/charts/chartDat
 import { Pagination } from "../components/Pagination";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
 import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
+import { useStationProfile } from "../hooks/useStationProfile";
 import { Reading } from "../types";
 
 interface HydrologyPageProps {
@@ -31,6 +32,8 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
     600,
     LIVE_READING_POLL_MS,
   );
+  const station = useStationProfile(token, deviceId);
+  const stationName = station?.name?.trim() || deviceId;
   const chartScale = chartScaleFor();
   const readings = live.readings;
 
@@ -252,7 +255,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
         <div className="eoc-panel-header">
           <div>
             <span className="panel-kicker">WATER LEVEL</span>
-            <h3>Musengezi water level</h3>
+            <h3>{stationName} water level</h3>
           </div>
           <div className="graph-controls-bar">
             <div className="eoc-pill-tabs" role="tablist" aria-label="Time range">
