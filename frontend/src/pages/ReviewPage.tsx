@@ -109,7 +109,7 @@ function Metric({
   series,
 }: {
   label: string;
-  value: number | null | undefined;
+  value: number | string | null | undefined;
   unit: string;
   series?: number[];
 }) {
@@ -117,12 +117,19 @@ function Metric({
     <article className="metric">
       <p className="eyebrow">{label}</p>
       <p className="metric-value">
-        {value ?? "—"}
+        {value == null || value === "" ? "—" : value}
         <span>{unit}</span>
       </p>
       {series ? <Spark values={series} /> : null}
     </article>
   );
+}
+
+function rainPlateText(reading: Reading | undefined) {
+  if (!reading) return "—";
+  if (reading.rain_detected === true || reading.data_quality_flags?.rain_detected === true) return "Wet";
+  if (reading.rain_detected === false || reading.data_quality_flags?.rain_detected === false) return "Dry";
+  return "—";
 }
 
 export default function ReviewPage({
@@ -167,8 +174,9 @@ export default function ReviewPage({
 
       <div className="metrics">
         <Metric label="Water" value={latest?.water_level_cm} unit="cm" series={levels} />
-        <Metric label="Rain" value={latest?.rainfall_mm} unit="mm" />
-        <Metric label="Soil" value={latest?.soil_moisture_pct} unit="%" />
+        <Metric label="Temp" value={latest?.temperature_c} unit="°C" />
+        <Metric label="Humidity" value={latest?.humidity_pct} unit="%" />
+        <Metric label="Rain plate" value={rainPlateText(latest)} unit="" />
       </div>
 
       {notice ? (

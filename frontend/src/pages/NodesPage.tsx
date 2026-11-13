@@ -41,16 +41,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [name, setName] = useState("");
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [setupOpen, setSetupOpen] = useState(false);
-  const [setupId, setSetupId] = useState("");
-  const [setupName, setSetupName] = useState("");
-  const [setupVillage, setSetupVillage] = useState("");
-  const [setupSimulated, setSetupSimulated] = useState(false);
-  const [setupOutside, setSetupOutside] = useState(false);
-  const [setupKey, setSetupKey] = useState(false);
-  const [setupError, setSetupError] = useState("");
-  const [setupSaving, setSetupSaving] = useState(false);
-  const [issuedKey, setIssuedKey] = useState("");
+  const [mapLarge, setMapLarge] = useState(false);
   const [dutyName, setDutyName] = useState("");
   const [dutyPhone, setDutyPhone] = useState("");
   const [backupName, setBackupName] = useState("");
@@ -166,44 +157,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
     };
   }, [isAdmin, token]);
 
-  const createStation = async (event: FormEvent) => {
-    event.preventDefault();
-    setSetupSaving(true);
-    setSetupError("");
-    setIssuedKey("");
-    try {
-      const created = await api.createMonitoringNode(token, {
-        device_id: setupId.trim(),
-        name: setupName.trim(),
-        village: setupVillage.trim(),
-        is_simulated: setupSimulated,
-        ward: setupSimulated ? "" : setupOutside ? "other" : "ward_1",
-        provision_node_key: setupKey,
-      });
-      setOverview((current) =>
-        current
-          ? {
-              ...current,
-              nodes: [created.node, ...current.nodes.filter((node) => node.device_id !== created.node.device_id)],
-            }
-          : current
-      );
-      setSelectedId(created.node.device_id);
-      onDeviceChange(created.node.device_id);
-      setIssuedKey(created.node_key || "");
-      setSetupId("");
-      setSetupName("");
-      setSetupVillage("");
-      setSetupSimulated(false);
-      setSetupOutside(false);
-      setSetupKey(false);
-    } catch (err) {
-      setSetupError(err instanceof Error ? err.message : "The station could not be created.");
-    } finally {
-      setSetupSaving(false);
-    }
-  };
-
   const saveDuty = async (event: FormEvent) => {
     event.preventDefault();
     setDutyError("");
@@ -242,7 +195,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
           <span className="eoc-eyebrow">STATIONS · GPS</span>
           <h1 className="eoc-page-title">Monitoring Nodes</h1>
           <p className="nodes-lead">
-            Chadereka Ward 1. Markers need a GPS fix.
+            Muzarabani District. Markers need a GPS fix.
             {overview?.project_site ? ` Site: ${overview.project_site.label}.` : ""}
           </p>
         </div>
@@ -268,61 +221,7 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
       ) : null}
 
       {isAdmin ? (
-        <section className="eoc-panel nodes-admin-panel" aria-label="Station setup">
-          <div className="eoc-panel-header">
-            <div>
-              <span className="panel-kicker">Admin</span>
-              <h2>Set up a station</h2>
-            </div>
-            <button type="button" className="btn btn-secondary" onClick={() => setSetupOpen((open) => !open)}>
-              {setupOpen ? "Close setup" : "New station"}
-            </button>
-          </div>
-          {setupOpen ? (
-            <form className="nodes-setup-form" onSubmit={createStation}>
-              <label>
-                Device id
-                <input value={setupId} onChange={(event) => setSetupId(event.target.value)} maxLength={100} required autoComplete="off" />
-              </label>
-              <label>
-                Name
-                <input value={setupName} onChange={(event) => setSetupName(event.target.value)} maxLength={150} />
-              </label>
-              <label>
-                Village
-                <input value={setupVillage} onChange={(event) => setSetupVillage(event.target.value)} maxLength={100} />
-              </label>
-              <label>
-                Kind
-                <select value={setupSimulated ? "simulated" : "real"} onChange={(event) => setSetupSimulated(event.target.value === "simulated")}>
-                  <option value="real">Real station · Chadereka Ward 1</option>
-                  <option value="simulated">Simulated · no SMS</option>
-                </select>
-              </label>
-              <p className="nodes-note">
-                Identity only. A map marker appears after a GPS fix.
-              </p>
-              {!setupSimulated ? (
-                <label className="nodes-check">
-                  <input type="checkbox" checked={setupOutside} onChange={(event) => setSetupOutside(event.target.checked)} />
-                  Outside Chadereka Ward 1
-                </label>
-              ) : null}
-              <label className="nodes-check">
-                <input type="checkbox" checked={setupKey} onChange={(event) => setSetupKey(event.target.checked)} />
-                Issue a one-time station key
-              </label>
-              <button type="submit" className="btn btn-primary" disabled={setupSaving}>
-                {setupSaving ? "Saving…" : "Create station"}
-              </button>
-              {setupError ? <p role="alert">{setupError}</p> : null}
-              {issuedKey ? (
-                <p role="status">
-                  Station key (shown once): <code>{issuedKey}</code>. Copy it now.
-                </p>
-              ) : null}
-            </form>
-          ) : null}
+        <section className="eoc-panel nodes-admin-panel" aria-label="Duty contacts">
           <form className="nodes-setup-form" onSubmit={saveDuty}>
             <h3>Duty contacts</h3>
             <p className="nodes-note" title="Staff notice only. Not the public warning list. Blank rows stay unchanged.">
@@ -438,10 +337,17 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
           ) : null}
         </section>
 
-        <section className="nodes-map-card" aria-label="Station map">
+        <section className={`nodes-map-card ${mapLarge ? "is-enlarged" : ""}`} aria-label="Station map">
+          <div className="nodes-map-head">
+            <h2>Station map</h2>
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMapLarge((open) => !open)}>
+              {mapLarge ? "Close" : "Enlarge"}
+            </button>
+          </div>
           <NodeMap
             nodes={filtered}
             selectedId={selectedId}
+            layoutKey={mapLarge ? "large" : "compact"}
             onSelect={choose}
             onOpen={(id) => {
               choose(id);

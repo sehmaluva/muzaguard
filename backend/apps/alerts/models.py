@@ -330,9 +330,14 @@ class AlertRecipient(models.Model):
         blank=True,
         default="",
         help_text=(
-            "What the person said they are. Self-declared only. "
-            "This is not a dashboard login and does not grant any permission."
+            "Village headman, chief, and IKS provider can file flood signs. "
+            "Residents and NGO partners receive warnings only. "
+            "Self-registration stores a resident."
         ),
+    )
+    iks_banned = models.BooleanField(
+        default=False,
+        help_text="When set, this number cannot file indigenous flood-sign reports.",
     )
     registration_status = models.CharField(
         max_length=16,

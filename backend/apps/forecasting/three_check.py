@@ -14,7 +14,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.utils import timezone
 
-from apps.alerts.registration import ROLE_COORDINATOR, ROLE_HEAD
+from apps.alerts.registration import ROLE_COORDINATOR, ROLE_HEAD, ROLE_IKS_PROVIDER
 from apps.monitoring.profile import STATION_PROFILE
 from apps.sensors.models import SensorReading
 
@@ -86,7 +86,8 @@ def trusted_report_ids(device_id: str, moment):
         AlertRecipient.objects.filter(
             is_active=True,
             registration_status=AlertRecipient.STATUS_COMPLETE,
-            community_role__in=(ROLE_HEAD, ROLE_COORDINATOR),
+            community_role__in=(ROLE_HEAD, ROLE_COORDINATOR, ROLE_IKS_PROVIDER),
+            iks_banned=False,
         ).values_list("phone_hash", flat=True)
     )
     trusted.discard("")
@@ -221,4 +222,40 @@ def station_decision(device_id: str, moment=None) -> dict:
             water=water,
         ),
         "latest": latest,
+    }
+
+
+def evaluate_station(device_id: str, now=None) -> dict:
+    """Review-packet view of the same station decision."""
+
+    decision = station_decision(device_id, now)
+    level = decision["risk_level"]
+    actions = {
+        LEVEL_NORMAL: "No public SMS. Buzzer off.",
+        LEVEL_WATCH: "Buzzer on. No public SMS yet.",
+        LEVEL_WARNING: "Automatic public SMS and buzzer.",
+        LEVEL_EMERGENCY: "Automatic public SMS and buzzer.",
+    }
+    return {
+        "rule": "three_check",
+        "level": level,
+        "flood_season": decision["flood_season"],
+        "confidence": "raised" if decision["flood_season"] else "ordinary",
+        "automatic_action": actions.get(level, actions[LEVEL_NORMAL]),
+        "summary": decision["explanation"],
+        "checks": {
+            "water_level": {
+                "met": bool(decision["level_check"] or decision["danger_confirmed"]),
+                "band": "danger" if decision["danger_confirmed"] else "watch" if decision["level_check"] else "none",
+                "detail": "Two consecutive readings at watch (20 cm) or danger (25 cm).",
+            },
+            "rising_trend": {
+                "met": bool(decision["trend_check"]),
+                "detail": "Two rising steps across the last three readings.",
+            },
+            "trusted_iks": {
+                "met": bool(decision["iks_check"]),
+                "detail": "Recent report from a village headman, chief, or IKS provider who is not banned.",
+            },
+        },
     }

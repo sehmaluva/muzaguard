@@ -54,7 +54,7 @@ class IksReport(models.Model):
     SOURCE_CHOICES = (
         (SOURCE_USSD, "USSD"),
         (SOURCE_SMS, "SMS"),
-        (SOURCE_FOCAL_PERSON, "Focal person"),
+        (SOURCE_FOCAL_PERSON, "IKS provider"),
         (SOURCE_WHATSAPP, "WhatsApp"),
     )
 

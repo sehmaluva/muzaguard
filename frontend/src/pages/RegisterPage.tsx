@@ -16,7 +16,7 @@ export default function RegisterPage({ indicators }: { indicators: Indicator[] }
   return (
     <section className="register">
       <p className="quiet lead">
-        Residents report one of these signs by USSD, WhatsApp, or a focal person.
+        Residents report one of these signs by USSD or WhatsApp after an admin grants IKS provider status.
       </p>
       <div className="register-list">
         {indicators.map((indicator) => (

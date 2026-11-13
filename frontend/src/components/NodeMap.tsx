@@ -107,7 +107,13 @@ export function NodeMap({
   const selected = nodes.find((node) => node.device_id === selectedId) ?? null;
 
   return (
-    <MapContainer center={[-17.8, 31.05]} zoom={6} className="node-map" scrollWheelZoom keyboard>
+    <MapContainer
+      center={[-17.8, 31.05]}
+      zoom={6}
+      className={`node-map ${layoutKey === "large" ? "is-enlarged" : ""}`}
+      scrollWheelZoom
+      keyboard
+    >
       <TileLayer
         attribution={TILE_ATTRIBUTION}
         url={TILE_URL}
@@ -147,7 +153,7 @@ export function NodeMap({
             {node.is_simulated ? <div>Simulated station</div> : null}
             <div>{node.map_point!.label}</div>
             <button type="button" onClick={() => onOpen(node.device_id)}>
-              Open this station
+              Water level history
             </button>
           </Popup>
         </Marker>

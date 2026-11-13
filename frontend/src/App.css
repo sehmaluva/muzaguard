@@ -2480,15 +2480,16 @@
 .swatch-river { background: linear-gradient(90deg, #0369a1, #38bdf8); }
 .swatch-watch { background: #f59e0b; }
 .swatch-danger { background: #dc2626; }
-.swatch-rain { background: #38bdf8; }
-.swatch-soil { background: #b45309; }
+.swatch-temp { background: #c2410c; }
+.swatch-humidity { background: #0f766e; }
+.swatch-plate { background: #38bdf8; }
 
 .chart-tooltip {
   background: rgba(12, 36, 58, 0.94);
   color: #f8faf6;
   border-radius: 14px;
   padding: 10px 12px;
-  min-width: 148px;
+  min-width: 220px;
   box-shadow: 0 16px 40px rgba(8, 20, 12, 0.28);
 }
 
@@ -2512,6 +2513,7 @@
 
 .chart-tooltip-meta {
   display: flex;
+  flex-wrap: wrap;
   gap: 14px;
   margin-top: 8px;
 }
@@ -3334,6 +3336,22 @@
   width: 100%;
   border-radius: 12px;
   background: #dbe7f3;
+}
+
+.nodes-map-card.is-enlarged {
+  grid-column: 1 / -1;
+}
+
+.node-map.is-enlarged {
+  height: 720px;
+}
+
+.nodes-map-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 8px;
 }
 
 .node-div-icon {

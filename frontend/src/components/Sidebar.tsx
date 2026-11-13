@@ -61,7 +61,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         />
         <div className="eoc-brand-text">
           <span className="eoc-title">MuzaGuard</span>
-          <span className="eoc-subtitle">Chadereka Ward 1</span>
+          <span className="eoc-subtitle">Muzarabani District</span>
         </div>
         <button
           type="button"

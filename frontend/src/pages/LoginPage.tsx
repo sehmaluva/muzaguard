@@ -47,7 +47,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
           <img src="/favicon.svg" alt="" width={56} height={56} className="brand-mark brand-mark-lg" />
           <h2>MuzaGuard</h2>
           <p className="gate-subtitle">
-            Chadereka Ward 1 Flood Early Warning System
+            Muzarabani District Flood Early Warning System
           </p>
         </div>
 

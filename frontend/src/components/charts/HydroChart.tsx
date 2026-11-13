@@ -59,12 +59,18 @@ function HydroTooltip({
       </p>
       <dl className="chart-tooltip-meta">
         <div>
-          <dt>Rain</dt>
-          <dd>{point.rain == null ? "—" : `${point.rain.toFixed(1)} mm`}</dd>
+          <dt>Temp</dt>
+          <dd>{point.temperature == null ? "—" : `${point.temperature.toFixed(1)} °C`}</dd>
         </div>
         <div>
-          <dt>Soil</dt>
-          <dd>{point.soil == null ? "—" : `${point.soil.toFixed(0)}%`}</dd>
+          <dt>Humidity</dt>
+          <dd>{point.humidity == null ? "—" : `${Math.round(point.humidity)}%`}</dd>
+        </div>
+        <div>
+          <dt>Rain plate</dt>
+          <dd>
+            {point.rainDetected === true ? "Wet" : point.rainDetected === false ? "Dry" : "—"}
+          </dd>
         </div>
       </dl>
     </div>

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useState } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -9,8 +9,6 @@ import {
   Cpu,
   Droplets,
   MapPin,
-  Maximize2,
-  Minimize2,
   RefreshCw,
   Thermometer,
   Users,
@@ -26,11 +24,9 @@ import {
 } from "../components/charts/chartData";
 import { StatusBadge } from "../components/StatusBadge";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { NodeMap } from "../components/NodeMap";
 import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
 import { useStationProfile } from "../hooks/useStationProfile";
-import { api } from "../services/api";
-import { AlertRecord, MonitoringNodeSummary, Reading, ReviewPacket } from "../types";
+import { AlertRecord, Reading, ReviewPacket } from "../types";
 
 interface SituationDashboardProps {
   token: string;
@@ -89,9 +85,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [isQueueing, setIsQueueing] = useState(false);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
-  const [nodes, setNodes] = useState<MonitoringNodeSummary[]>([]);
-  const [mapEnlarged, setMapEnlarged] = useState(false);
-  const [tilesFailed, setTilesFailed] = useState(false);
   const station = useStationProfile(token, deviceId);
   const stationName = station?.name?.trim() || deviceId;
   const live = useLiveDeviceReadings(token, deviceId, {
@@ -111,35 +104,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   const reportCount = review?.iks_corroboration.report_count;
   const riskHelp =
     review?.gated_decision.explanation || "Need two readings in the rate window.";
-
-  useEffect(() => {
-    let cancelled = false;
-    const load = () => {
-      api
-        .monitoringNodes(token)
-        .then((body) => {
-          if (!cancelled) setNodes(body.nodes);
-        })
-        .catch(() => {
-          if (!cancelled) setNodes([]);
-        });
-    };
-    load();
-    const timer = window.setInterval(load, 30_000);
-    return () => {
-      cancelled = true;
-      window.clearInterval(timer);
-    };
-  }, [token]);
-
-  useEffect(() => {
-    if (!mapEnlarged) return;
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setMapEnlarged(false);
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [mapEnlarged]);
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
@@ -166,11 +130,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
     }
   };
 
-  const openStation = (id: string) => {
-    onDeviceChange(id);
-    setMapEnlarged(false);
-  };
-
   const gpsTitle = !latestReading?.location
     ? "No GPS fix on the latest reading"
     : `${latestReading.gps_status === "fix" ? "GPS fix" : "Stored GPS"} ${latestReading.location.lat.toFixed(5)}, ${latestReading.location.lng.toFixed(5)}`;
@@ -179,7 +138,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
     <div className="eoc-page">
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">CHADEREKA WARD 1</span>
+          <span className="eoc-eyebrow">MUZARABANI</span>
           <h1 className="eoc-page-title">Situation Overview</h1>
           <p className="station-name-line">
             <MapPin size={14} aria-hidden="true" />
@@ -270,7 +229,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
           <div className="metric-footer metric-footer-row">
             <span className="metric-muted">Received</span>
-            <HelpTip label="Community reports received. They do not change sensor risk." />
+            <HelpTip label="Community reports received. Only a village headman, chief, or IKS provider counts as check 3." />
           </div>
         </div>
 
@@ -313,7 +272,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
           <div className="metric-body">
             <span className="metric-big-num metric-word">
-              {rainNow === true ? "Raining" : rainNow === false ? "Dry" : "—"}
+              {rainNow === true ? "Wet" : rainNow === false ? "Dry" : "—"}
             </span>
           </div>
           <div className="metric-footer metric-footer-row">
@@ -363,37 +322,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           <HydroChart readings={series} scale={chartScale} />
         </div>
       </div>
-
-      <section className={`situation-map-stage${mapEnlarged ? " is-enlarged" : ""}`} aria-label="Station map">
-        {mapEnlarged ? <button type="button" className="map-enlarge-backdrop" aria-label="Close map" onClick={() => setMapEnlarged(false)} /> : null}
-        <div className="situation-map-frame">
-          <div className="eoc-panel-header">
-            <div>
-              <span className="panel-kicker">MAP</span>
-              <h3>Stations</h3>
-            </div>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm map-enlarge-btn"
-              onClick={() => setMapEnlarged((open) => !open)}
-              aria-pressed={mapEnlarged}
-            >
-              {mapEnlarged ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-              <span>{mapEnlarged ? "Close" : "Enlarge"}</span>
-            </button>
-          </div>
-          {tilesFailed ? <p className="nodes-empty">Map tiles failed. Station list is still available on Monitoring Nodes.</p> : null}
-          <NodeMap
-            nodes={nodes}
-            selectedId={deviceId}
-            onSelect={openStation}
-            onOpen={openStation}
-            onTileError={() => setTilesFailed(true)}
-            onTileLoad={() => setTilesFailed(false)}
-            layoutKey={mapEnlarged}
-          />
-        </div>
-      </section>
 
       <div className="overview-links">
         <button type="button" className="overview-link" onClick={onNavigateToHydrology}>
