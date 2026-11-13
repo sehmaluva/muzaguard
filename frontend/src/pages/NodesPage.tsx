@@ -10,7 +10,6 @@ interface NodesPageProps {
   onDeviceChange: (id: string) => void;
   refreshToken: string;
   canEdit: boolean;
-  isAdmin?: boolean;
   onOpenOverview?: (deviceId: string) => void;
 }
 
@@ -28,7 +27,7 @@ function contactLabel(contact: string) {
   return contact;
 }
 
-export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEdit, isAdmin = false, onOpenOverview }: NodesPageProps) {
+export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEdit, onOpenOverview }: NodesPageProps) {
   const [overview, setOverview] = useState<MonitoringOverview | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -42,13 +41,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [saveError, setSaveError] = useState("");
   const [saving, setSaving] = useState(false);
   const [mapLarge, setMapLarge] = useState(false);
-  const [dutyName, setDutyName] = useState("");
-  const [dutyPhone, setDutyPhone] = useState("");
-  const [backupName, setBackupName] = useState("");
-  const [backupPhone, setBackupPhone] = useState("");
-  const [dutySaved, setDutySaved] = useState("");
-  const [backupSaved, setBackupSaved] = useState("");
-  const [dutyError, setDutyError] = useState("");
 
   useEffect(() => {
     const on = () => setOffline(false);
@@ -140,52 +132,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
     }
   };
 
-  useEffect(() => {
-    if (!isAdmin) return;
-    let cancelled = false;
-    api.dutyContacts(token).then((rows) => {
-      if (cancelled) return;
-      const duty = rows.find((row) => row.slot === "duty" && row.is_active && row.ward === "ward_1");
-      const backup = rows.find((row) => row.slot === "backup" && row.is_active && row.ward === "ward_1");
-      setDutySaved(duty ? `${duty.name} · ${duty.phone_masked}` : "");
-      setBackupSaved(backup ? `${backup.name} · ${backup.phone_masked}` : "");
-    }).catch(() => {
-      if (!cancelled) setDutyError("Duty contacts could not be loaded.");
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [isAdmin, token]);
-
-  const saveDuty = async (event: FormEvent) => {
-    event.preventDefault();
-    setDutyError("");
-    try {
-      if (dutyName.trim() && dutyPhone.trim()) {
-        const saved = await api.saveDutyContact(token, {
-          ward: "ward_1",
-          slot: "duty",
-          name: dutyName.trim(),
-          phone_number: dutyPhone.trim(),
-        });
-        setDutySaved(`${saved.name} · ${saved.phone_masked}`);
-        setDutyPhone("");
-      }
-      if (backupName.trim() && backupPhone.trim()) {
-        const saved = await api.saveDutyContact(token, {
-          ward: "ward_1",
-          slot: "backup",
-          name: backupName.trim(),
-          phone_number: backupPhone.trim(),
-        });
-        setBackupSaved(`${saved.name} · ${saved.phone_masked}`);
-        setBackupPhone("");
-      }
-    } catch (err) {
-      setDutyError(err instanceof Error ? err.message : "The duty contact could not be saved.");
-    }
-  };
-
   const counts = overview?.counts;
 
   return (
@@ -218,37 +164,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
           <TriangleAlert size={18} />
           <span>{error}</span>
         </div>
-      ) : null}
-
-      {isAdmin ? (
-        <section className="eoc-panel nodes-admin-panel" aria-label="Duty contacts">
-          <form className="nodes-setup-form" onSubmit={saveDuty}>
-            <h3>Duty contacts</h3>
-            <p className="nodes-note" title="Staff notice only. Not the public warning list. Blank rows stay unchanged.">
-              Staff notice recipients (not public SMS).
-            </p>
-            <label>
-              Duty name
-              <input value={dutyName} onChange={(event) => setDutyName(event.target.value)} maxLength={150} />
-            </label>
-            <label>
-              Duty phone
-              <input value={dutyPhone} onChange={(event) => setDutyPhone(event.target.value)} autoComplete="off" inputMode="tel" />
-            </label>
-            <label>
-              Backup name
-              <input value={backupName} onChange={(event) => setBackupName(event.target.value)} maxLength={150} />
-            </label>
-            <label>
-              Backup phone
-              <input value={backupPhone} onChange={(event) => setBackupPhone(event.target.value)} autoComplete="off" inputMode="tel" />
-            </label>
-            <button type="submit" className="btn btn-secondary">Save duty contacts</button>
-            {dutySaved ? <p>Duty on file: {dutySaved}</p> : <p>No duty contact on file.</p>}
-            {backupSaved ? <p>Backup on file: {backupSaved}</p> : <p>No backup contact on file.</p>}
-            {dutyError ? <p role="alert">{dutyError}</p> : null}
-          </form>
-        </section>
       ) : null}
 
       <div className="node-counts" aria-label="Station counts">

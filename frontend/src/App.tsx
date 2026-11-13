@@ -343,7 +343,6 @@ export default function App() {
               onDeviceChange={setDeviceId}
               refreshToken={updatedAt ? updatedAt.toISOString() : ""}
               canEdit={canDecide}
-              isAdmin={isAdmin}
               onOpenOverview={(id) => {
                 setDeviceId(id);
                 navigate("hydrology");
@@ -408,7 +407,7 @@ export default function App() {
           ) : null}
 
           {screen === "channels" ? (
-            <ChannelsPage token={token} onRefreshAll={refresh} />
+            <ChannelsPage token={token} onRefreshAll={refresh} isAdmin={isAdmin} />
           ) : null}
         </main>
         <nav className="eoc-bottom-nav" aria-label="Primary">
