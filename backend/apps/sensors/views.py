@@ -47,12 +47,13 @@ class SensorReadingListCreateView(APIView):
         reading = serializer.save(is_simulated=node.is_simulated)
         from apps.forecasting.recording import record_reading_assessment
 
-        record_reading_assessment(reading)
+        assessment = record_reading_assessment(reading)
         broadcast_reading(reading)
-        return Response(
-            SensorReadingSerializer(reading).data,
-            status=status.HTTP_201_CREATED,
-        )
+        payload = SensorReadingSerializer(reading).data
+        level = (getattr(assessment, "risk_level", "") or "normal").lower() or "normal"
+        payload["risk_level"] = level
+        payload["alert_level"] = level
+        return Response(payload, status=status.HTTP_201_CREATED)
 
     def get_permissions(self):
         return [IsViewerOrAbove()] if self.request.method == "GET" else [AllowAny()]

@@ -50,6 +50,8 @@ class GroupedMenuTests(TestCase):
         self.english()
         self.assertIn('Send report?',ussd_turn('1*1*1*5',PHONE,session_id='a'))
         self.assertEqual(IksReport.objects.count(),0)
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter(PHONE)
         end=ussd_turn('1*1*1*5*1',PHONE,session_id='a')
         self.assertTrue(end.startswith('END Thank you'))
         ussd_turn('1*1*1*5*1',PHONE,session_id='a')
@@ -59,6 +61,8 @@ class GroupedMenuTests(TestCase):
         self.assertIsNotNone(r.reported_at)
 
     def test_new_ussd_session_can_report_same_sign_again(self):
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter(PHONE)
         ussd_turn('1*1*1*5*1',PHONE,session_id='a')
         ussd_turn('1*1*1*5*1',PHONE,session_id='b')
         self.assertEqual(IksReport.objects.count(),2)
@@ -96,6 +100,8 @@ class GroupedMenuTests(TestCase):
         self.assertIn('Report a sign',ussd_turn('',PHONE))
 
     def test_whatsapp_full_flow_saves_same_shape_and_ignores_retry(self):
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter(PHONE)
         for i,token in enumerate(['lang:sn','main:report','group:river','sign:R2','confidence:3']):
             result=whatsapp_turn(PHONE,token,str(i))
         self.assertEqual(result['reply']['type'],'button')

@@ -26,9 +26,21 @@ from apps.core.phone_lookup import phone_lookup_manager
 
 class Alert(models.Model):
     RISK_LOW = "low"
+    RISK_NORMAL = "normal"
+    RISK_WATCH = "watch"
+    RISK_WARNING = "warning"
+    RISK_EMERGENCY = "emergency"
     RISK_MODERATE = "moderate"
     RISK_HIGH = "high"
-    RISK_CHOICES = ((RISK_LOW, "Low"), (RISK_MODERATE, "Moderate"), (RISK_HIGH, "High"))
+    RISK_CHOICES = (
+        (RISK_NORMAL, "Normal"),
+        (RISK_WATCH, "Watch"),
+        (RISK_WARNING, "Warning"),
+        (RISK_EMERGENCY, "Emergency"),
+        (RISK_LOW, "Low"),
+        (RISK_MODERATE, "Moderate"),
+        (RISK_HIGH, "High"),
+    )
 
     FORECAST_ML = "ml_prediction"
     FORECAST_FALLBACK = "fallback"
@@ -520,3 +532,20 @@ class SmsChannelSettings(models.Model):
             },
         )
         return row
+
+
+class StationClearance(models.Model):
+    """Operator all-clear. Alerts stay quiet until the level returns to normal."""
+
+    device_id = models.CharField(max_length=100, db_index=True)
+    cleared_at = models.DateTimeField(auto_now_add=True)
+    cleared_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="station_clearances",
+    )
+
+    class Meta:
+        ordering = ["-cleared_at", "-pk"]

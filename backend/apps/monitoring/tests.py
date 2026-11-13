@@ -53,7 +53,8 @@ class MonitoringNodeTests(APITestCase):
     def test_summary_has_no_marker_without_a_fix_and_marks_last_known(self):
         MonitoringNode.objects.create(device_id="ESP32-STATION-01", name="River gauge")
         MonitoringNode.objects.create(device_id="NODE-OLD", name="Old gauge", ward="ward_1")
-        self._reading("ESP32-STATION-01", 33.0, 5)
+        self._reading("ESP32-STATION-01", 33.0, 6)
+        self._reading("ESP32-STATION-01", 34.0, 5)
         self._reading(
             "NODE-OLD",
             20.0,

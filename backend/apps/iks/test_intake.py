@@ -192,6 +192,8 @@ class IntakeApiTests(APITestCase):
         return urlopen
 
     def test_whatsapp_image_is_downloaded_and_served_only_to_dashboard_users(self):
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter("+263771110008")
         image = b"\xff\xd8\xff\xd9"
         payload = self._meta(
             [
@@ -237,6 +239,8 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(shown["Cache-Control"], "private, no-store")
 
     def test_whatsapp_voice_note_without_caption_is_unclassified_audio(self):
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter("+263771110009")
         audio = b"OggSvoice"
         payload = self._meta(
             [
@@ -283,6 +287,8 @@ class IntakeApiTests(APITestCase):
         self.assertIn("R1 4", response.data["replies"][0]["reply"])
 
     def test_same_image_wamid_is_not_stored_twice(self):
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter("+263771110011")
         image = b"\xff\xd8once"
         payload = self._meta(
             [
@@ -342,6 +348,8 @@ class IntakeApiTests(APITestCase):
         self.assertEqual(AlertRecipient.objects.get(phone_number="+263771110001").registration_status,AlertRecipient.STATUS_COMPLETE)
 
     def test_sms_free_text_uses_the_same_matcher(self):
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter("+263771110003")
         response = self.client.post(
             "/api/alerts/sms/incoming/",
             {"from": "0771110003", "text": "river above tree marks"},

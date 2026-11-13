@@ -290,6 +290,12 @@ def bilingual_warning(
     High-risk alerts sound urgent and clearly convey a life-safety emergency.
     """
     clean_risk = (risk_level or Alert.RISK_HIGH).lower()
+    if clean_risk == Alert.RISK_EMERGENCY:
+        clean_risk = Alert.RISK_HIGH
+    elif clean_risk == Alert.RISK_WARNING:
+        clean_risk = Alert.RISK_MODERATE
+    elif clean_risk == Alert.RISK_WATCH:
+        clean_risk = Alert.RISK_LOW
 
     if clean_risk == Alert.RISK_HIGH:
         english = (
@@ -388,53 +394,106 @@ def _event_already_open(
     return not cleared.exists()
 
 
-def queue_pending_alert_for_assessment(
-    assessment, *, require_recipients: bool = False
-) -> list[Alert]:
-    """Queue one pending warning for a moderate or high assessment.
+_LEVEL_RANK = {
+    "normal": 0,
+    "low": 0,
+    "": 0,
+    "watch": 1,
+    "moderate": 2,
+    "warning": 2,
+    "high": 3,
+    "emergency": 3,
+}
 
-    A second pending row is not created while a warning for this rise is still
-    open. The event closes once a later assessment is normal, so the next rise
-    can queue a new warning. Sending happens only after a coordinator approves.
-    """
 
-    risk_level = (getattr(assessment, "risk_level", "") or "").lower()
-    if risk_level not in (Alert.RISK_MODERATE, Alert.RISK_HIGH):
-        return []
+def _canonical_level(risk_level: str) -> str:
+    cleaned = (risk_level or "").lower()
+    if cleaned in (Alert.RISK_HIGH, Alert.RISK_EMERGENCY):
+        return Alert.RISK_EMERGENCY
+    if cleaned in (Alert.RISK_MODERATE, Alert.RISK_WARNING):
+        return Alert.RISK_WARNING
+    if cleaned == Alert.RISK_WATCH:
+        return Alert.RISK_WATCH
+    return Alert.RISK_NORMAL
 
-    device_id = assessment.device_id
-    existing_pending = (
-        Alert.objects.filter(device_id=device_id, status=Alert.STATUS_PENDING)
+
+def clear_station(device_id: str, user=None):
+    from .models import StationClearance
+
+    return StationClearance.objects.create(device_id=device_id, cleared_by=user)
+
+
+def _clearance_blocks(device_id: str, assessment) -> bool:
+    from .models import StationClearance
+    from apps.forecasting.models import RiskAssessment
+
+    reset = (
+        StationClearance.objects.filter(device_id=device_id).order_by("-cleared_at", "-pk").first()
+    )
+    if reset is None:
+        return False
+    released = RiskAssessment.objects.filter(
+        device_id=device_id,
+        created_at__gt=reset.cleared_at,
+        risk_level__in=(Alert.RISK_NORMAL, Alert.RISK_LOW, ""),
+    )
+    if getattr(assessment, "pk", None):
+        released = released.exclude(pk=assessment.pk)
+    return not released.exists()
+
+
+def _cooldown_allows(device_id: str, level: str) -> bool:
+    minutes = float(getattr(settings, "ALERT_COOLDOWN_MINUTES", 30))
+    latest = (
+        Alert.objects.filter(device_id=device_id)
+        .exclude(status=Alert.STATUS_REJECTED)
         .order_by("-created_at", "-pk")
         .first()
     )
-    if existing_pending:
-        return [existing_pending]
-    if _event_already_open(device_id, getattr(assessment, "pk", None)):
+    if latest is None:
+        return True
+    if _LEVEL_RANK.get(level, 0) > _LEVEL_RANK.get((latest.risk_level or "").lower(), 0):
+        return True
+    return timezone.now() - latest.created_at >= timedelta(minutes=minutes)
+
+
+def dispatch_automatic_alert(assessment, *, require_recipients: bool = False) -> list[Alert]:
+    """Send one SMS wave for Watch, Warning, or Emergency. Normal does not send.
+
+    A 30-minute cooldown applies per station unless the level is higher than
+    the last message. All Clear holds messages until a later normal reading.
+    """
+
+    level = _canonical_level(getattr(assessment, "risk_level", ""))
+    if level == Alert.RISK_NORMAL:
+        return []
+    device_id = assessment.device_id
+    if station_is_simulated(device_id):
+        return []
+    if _clearance_blocks(device_id, assessment):
+        logger.info("All clear is holding alerts for %s.", device_id)
+        return []
+    if not _cooldown_allows(device_id, level):
+        logger.info("Alert cooldown is holding %s at %s.", device_id, level)
         return []
 
     scoped_recipients, block = recipients_for_station(device_id)
-    recipients_count = 0 if block else scoped_recipients.count()
-    if require_recipients and recipients_count == 0:
+    recipients = [] if block else list(scoped_recipients.order_by("role", "name"))
+    if require_recipients and not recipients:
         raise NoActivePrimaryRecipients(
-            block
-            or "Flood threat detected, but no registered recipient in this station's ward is subscribed."
+            block or "No registered resident is subscribed for this station."
         )
+    if block or not recipients:
+        logger.info("No SMS for %s: %s", device_id, block or "no registered residents")
+        return []
 
-    reason = (assessment.explanation or "").strip() or (
-        f"River level rate of rise is {risk_level} at station {device_id}."
-    )
-    if block and block not in reason:
-        reason = f"{reason} {block}"
-    shona, english, default_msg = bilingual_warning(
-        device_id, risk_level=risk_level, explanation=reason
-    )
+    reason = (assessment.explanation or "").strip() or f"Station {device_id} is at {level}."
+    shona, english, default_msg = bilingual_warning(device_id, risk_level=level, explanation=reason)
     now = timezone.now()
     reading = getattr(assessment, "reading", None)
-    reading_received_at = getattr(assessment, "reading_received_at", None)
     alert = Alert.objects.create(
         device_id=device_id,
-        risk_level=risk_level,
+        risk_level=level,
         forecast_status=Alert.FORECAST_RATE,
         confidence=getattr(assessment, "confidence", None),
         explanation=reason,
@@ -443,57 +502,76 @@ def queue_pending_alert_for_assessment(
         message_english=english,
         channel=Alert.CHANNEL_SMS,
         recipient_phone="",
-        status=Alert.STATUS_PENDING,
+        status=Alert.STATUS_SENT,
         reading=reading if getattr(reading, "pk", None) else None,
         assessment=assessment if getattr(assessment, "pk", None) else None,
-        reading_received_at=reading_received_at,
+        reading_received_at=getattr(assessment, "reading_received_at", None),
         assessment_created_at=getattr(assessment, "created_at", None),
-        breach_detected_at=reading_received_at or now,
+        breach_detected_at=getattr(assessment, "reading_received_at", None) or now,
         queued_at=now,
-        total_recipients=recipients_count,
-        succeeded_count=0,
-        failed_count=0,
-        attention_status=Alert.ATTENTION_UNACKNOWLEDGED,
+        approved_at=now,
+        sent_at=now,
+        total_recipients=len(recipients),
+        attention_status="",
     )
-
-    primary_recipients = (
-        []
-        if block
-        else list(
-            recipients_for_station(device_id, role=AlertRecipient.ROLE_PRIMARY)[0]
+    succeeded = 0
+    failed = 0
+    for recipient in recipients:
+        body = (
+            shona
+            if recipient.preferred_language == AlertRecipient.LANG_SHONA and shona
+            else english
         )
-    )
-    for recipient in primary_recipients:
-        AlertDelivery.objects.create(
-            alert=alert,
-            recipient_phone=recipient.phone_number,
-            recipient_name=recipient.name,
-            channel=(
-                recipient.preferred_channel
-                if recipient.preferred_channel != "both"
-                else "sms"
-            ),
-            language=recipient.preferred_language,
-            message_text=(
-                shona
-                if recipient.preferred_language == AlertRecipient.LANG_SHONA
-                else english
-            ),
-            status=AlertDelivery.STATUS_PENDING,
-        )
-    from django.db import transaction
-    from apps.alerts.attention import arm_attention
+        for channel in channels_for_recipient(recipient):
+            if channel == "whatsapp":
+                try:
+                    result = get_whatsapp_client().send_message(recipient.phone_number, body)
+                    message_id = _message_id(result)
+                    error = "" if message_id else "WhatsApp did not accept the message."
+                except Exception as exc:
+                    from .sanitizer import sanitize_error
 
-    transaction.on_commit(lambda: arm_attention(alert.pk))
+                    message_id = None
+                    error = sanitize_error(str(exc))[:500]
+            else:
+                message_id, error = send_named_sms(channel, recipient.phone_number, body)
+            delivery_status = AlertDelivery.STATUS_SENT if message_id else AlertDelivery.STATUS_FAILED
+            if delivery_status == AlertDelivery.STATUS_SENT:
+                succeeded += 1
+            else:
+                failed += 1
+                if error:
+                    logger.warning("SMS to a resident was not accepted: %s", error)
+            AlertDelivery.objects.create(
+                alert=alert,
+                recipient_phone=recipient.phone_number,
+                recipient_name=recipient.name,
+                channel=channel if channel != "twilio" else Alert.CHANNEL_SMS,
+                language=recipient.preferred_language,
+                message_text=body,
+                status=delivery_status,
+                sandbox_message_id=message_id or "",
+                error_message=error or "",
+                sent_at=timezone.now() if message_id else None,
+                accepted_at=timezone.now() if message_id else None,
+            )
+    alert.succeeded_count = succeeded
+    alert.failed_count = failed
+    alert.status = Alert.STATUS_SENT if succeeded else Alert.STATUS_FAILED
+    alert.save(update_fields=["succeeded_count", "failed_count", "status"])
     return [alert]
 
 
-def trigger_alert_for_device(device_id: str) -> list[Alert]:
-    """Queue one pending warning when the current decision is moderate or high.
+def queue_pending_alert_for_assessment(
+    assessment, *, require_recipients: bool = False
+) -> list[Alert]:
+    """Send the automatic resident SMS for this assessment. Approval is not required."""
 
-    Used by the coordinator's manual queue action. A new sensor reading queues
-    the same way. Neither path sends SMS until the warning is approved.
-    """
+    return dispatch_automatic_alert(assessment, require_recipients=require_recipients)
+
+
+def trigger_alert_for_device(device_id: str) -> list[Alert]:
+    """Send the current automatic alert when the three-check level is above normal."""
 
     from apps.forecasting.recording import persist_assessment
     from apps.sensors.models import SensorReading
@@ -501,16 +579,7 @@ def trigger_alert_for_device(device_id: str) -> list[Alert]:
     if station_is_simulated(device_id):
         return []
     assessment = assess_flood_risk(device_id)
-    if assessment.risk_level not in (Alert.RISK_MODERATE, Alert.RISK_HIGH):
-        return []
-    existing_pending = (
-        Alert.objects.filter(device_id=device_id, status=Alert.STATUS_PENDING)
-        .order_by("-created_at", "-pk")
-        .first()
-    )
-    if existing_pending:
-        return [existing_pending]
-    if _event_already_open(device_id):
+    if _canonical_level(assessment.risk_level) == Alert.RISK_NORMAL:
         return []
     reading = (
         SensorReading.objects.filter(device_id=device_id)
