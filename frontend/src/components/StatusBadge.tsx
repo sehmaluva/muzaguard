@@ -13,11 +13,14 @@ export const StatusBadge: React.FC<StatusBadgeProps> = ({ type, value, size = "m
   const sz = size === "sm" ? "badge-sm" : "";
 
   if (type === "risk") {
-    if (normalized === "high") {
-      return <span className={`badge badge-risk-high ${sz}`}>High Risk</span>;
+    if (normalized === "emergency" || normalized === "high") {
+      return <span className={`badge badge-risk-high ${sz}`}>{normalized === "emergency" ? "Emergency" : "High Risk"}</span>;
     }
-    if (normalized === "moderate") {
-      return <span className={`badge badge-risk-moderate ${sz}`}>Moderate</span>;
+    if (normalized === "warning" || normalized === "moderate") {
+      return <span className={`badge badge-risk-moderate ${sz}`}>{normalized === "warning" ? "Warning" : "Moderate"}</span>;
+    }
+    if (normalized === "watch") {
+      return <span className={`badge badge-risk-moderate ${sz}`}>Watch</span>;
     }
     if (normalized === "emergency") {
       return <span className={`badge badge-risk-high ${sz}`}>Emergency</span>;

@@ -10,7 +10,9 @@ from rest_framework.views import APIView
 
 from apps.core.permissions import IsViewerOrAbove
 from apps.monitoring.identity import bind_node_for_submission
+from apps.sensors.history import parse_max_points, thin_readings
 from apps.sensors.models import SensorReading
+from apps.sensors.realtime import broadcast_reading
 from apps.sensors.serializers import SensorReadingSerializer
 
 
@@ -45,11 +47,13 @@ class SensorReadingListCreateView(APIView):
         reading = serializer.save(is_simulated=node.is_simulated)
         from apps.forecasting.recording import record_reading_assessment
 
-        record_reading_assessment(reading)
-        return Response(
-            SensorReadingSerializer(reading).data,
-            status=status.HTTP_201_CREATED,
-        )
+        assessment = record_reading_assessment(reading)
+        broadcast_reading(reading)
+        payload = SensorReadingSerializer(reading).data
+        level = (getattr(assessment, "risk_level", "") or "normal").lower() or "normal"
+        payload["risk_level"] = level
+        payload["alert_level"] = level
+        return Response(payload, status=status.HTTP_201_CREATED)
 
     def get_permissions(self):
         return [IsViewerOrAbove()] if self.request.method == "GET" else [AllowAny()]
@@ -68,6 +72,19 @@ class SensorReadingListCreateView(APIView):
                     status=status.HTTP_400_BAD_REQUEST,
                 )
             queryset = queryset.filter(recorded_at__gte=parsed_since)
+
+        max_points, max_points_error = parse_max_points(request.query_params.get("max_points"))
+        if max_points_error:
+            return Response(
+                {"max_points": [max_points_error]},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if max_points is not None:
+            thinned = thin_readings(queryset, max_points)
+            data = SensorReadingSerializer(thinned, many=True).data
+            return Response(
+                {"count": len(data), "next": None, "previous": None, "results": data}
+            )
 
         paginator = SensorReadingPagination()
         page = paginator.paginate_queryset(queryset, request, view=self)

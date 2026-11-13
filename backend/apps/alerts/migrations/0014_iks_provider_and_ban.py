@@ -4,7 +4,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("alerts", "0012_sms_channel_settings"),
+        ("alerts", "0013_station_clearance"),
     ]
 
     operations = [
@@ -22,15 +22,17 @@ class Migration(migrations.Migration):
             field=models.CharField(
                 blank=True,
                 choices=[
-                    ("community_member", "Community member"),
-                    ("village_head", "Village head"),
-                    ("ward_coordinator", "Ward coordinator"),
+                    ("community_member", "Resident"),
+                    ("ngo_partner", "NGO partner"),
+                    ("village_head", "Village headman"),
+                    ("ward_coordinator", "Chief"),
                     ("iks_provider", "IKS provider"),
                 ],
                 default="",
                 help_text=(
-                    "Trusted flood-sign reporting (village head, ward coordinator, IKS provider) "
-                    "is assigned in the directory. Self-registration stores a community member."
+                    "Village headman, chief, and IKS provider can file flood signs. "
+                    "Residents and NGO partners receive warnings only. "
+                    "Self-registration stores a resident."
                 ),
                 max_length=32,
             ),

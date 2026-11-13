@@ -37,9 +37,10 @@ function wardLabel(key?: string): string {
 }
 
 function communityRoleLabel(key?: string): string {
-  if (key === "community_member") return "Community member";
-  if (key === "village_head") return "Village head";
-  if (key === "ward_coordinator") return "Ward coordinator";
+  if (key === "community_member" || key === "resident") return "Resident";
+  if (key === "ngo_partner") return "NGO partner";
+  if (key === "village_head") return "Village headman";
+  if (key === "ward_coordinator") return "Chief";
   if (key === "iks_provider") return "IKS provider";
   return "—";
 }
@@ -1248,13 +1249,14 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   value={formCommunityRole}
                   onChange={(e) => setFormCommunityRole(e.target.value)}
                 >
-                  <option value="community_member">Community member</option>
-                  <option value="village_head">Village head</option>
-                  <option value="ward_coordinator">Ward coordinator</option>
+                  <option value="community_member">Resident (warnings only)</option>
+                  <option value="ngo_partner">NGO partner (warnings only)</option>
+                  <option value="village_head">Village headman</option>
+                  <option value="ward_coordinator">Chief</option>
                   <option value="iks_provider">IKS provider</option>
                 </select>
                 <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                  Trusted IKS roles are assigned here. Self-registration stays a community member.
+                  Village headman, chief, and IKS provider file flood signs. Residents and NGO partners receive warnings only.
                 </span>
               </div>
             </div>
@@ -1680,13 +1682,14 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                     onChange={(e) => setEditCommunityRole(e.target.value)}
                   >
                     <option value="">Not set</option>
-                    <option value="community_member">Community member</option>
-                    <option value="village_head">Village head</option>
-                    <option value="ward_coordinator">Ward coordinator</option>
+                    <option value="community_member">Resident (warnings only)</option>
+                    <option value="ngo_partner">NGO partner (warnings only)</option>
+                    <option value="village_head">Village headman</option>
+                    <option value="ward_coordinator">Chief</option>
                     <option value="iks_provider">IKS provider</option>
                   </select>
                   <span style={{ display: "block", marginTop: "4px", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                    IKS provider, village head, and ward coordinator may file flood signs.
+                    Village headman, chief, and IKS provider file flood signs. Residents and NGO partners receive warnings only.
                   </span>
                 </div>
                 <div>

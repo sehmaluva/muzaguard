@@ -27,6 +27,22 @@ const API_BASE =
   (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
   "http://localhost:8000/api";
 
+/** WebSocket for live readings, on the same host as the HTTP API. */
+export function readingsWebSocketUrl(token: string): string {
+  let httpOrigin: string;
+  if (/^https?:\/\//i.test(API_BASE)) {
+    httpOrigin = API_BASE.replace(/\/api\/?$/i, "");
+  } else if (typeof window !== "undefined") {
+    httpOrigin = window.location.origin;
+  } else {
+    httpOrigin = "http://localhost:8000";
+  }
+  const wsOrigin = httpOrigin.replace(/^http/i, "ws");
+  const url = new URL("/ws/readings/", wsOrigin.endsWith("/") ? wsOrigin : `${wsOrigin}/`);
+  if (token) url.searchParams.set("token", token);
+  return url.toString();
+}
+
 function authHeaders(token: string | null): HeadersInit {
   return token
     ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
@@ -267,16 +283,25 @@ export const api = {
     token: string,
     deviceId: string,
     pageSize = 300,
-    since?: string
+    since?: string,
+    maxPoints?: number
   ): Promise<{ results: Reading[]; count: number }> {
     let url = `/sensors/readings/?device_id=${encodeURIComponent(deviceId)}&page_size=${pageSize}`;
     if (since) url += `&since=${encodeURIComponent(since)}`;
+    if (maxPoints != null) url += `&max_points=${encodeURIComponent(String(maxPoints))}`;
     return request<{ results: Reading[]; count: number }>(url, token);
   },
 
   alerts(token: string, deviceId?: string): Promise<{ results: AlertRecord[]; count?: number }> {
     const query = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : "";
     return request<{ results: AlertRecord[]; count?: number }>(`/alerts/${query}`, token);
+  },
+
+  allClear(token: string, deviceId: string): Promise<{ device_id: string; status: string; cleared_at: string }> {
+    return request(`/alerts/all-clear/${encodeURIComponent(deviceId)}/`, token, {
+      method: "POST",
+      body: "{}",
+    });
   },
 
   queueAlert(

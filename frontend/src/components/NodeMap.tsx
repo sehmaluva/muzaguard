@@ -16,7 +16,8 @@ interface NodeMapProps {
   onOpen: (deviceId: string) => void;
   onTileError: () => void;
   onTileLoad: () => void;
-  layoutKey?: string;
+  /** Changes when the map container is resized, so Leaflet measures it again. */
+  layoutKey?: string | number | boolean;
 }
 
 function markerIcon(node: MonitoringNodeSummary, selected: boolean) {
@@ -66,11 +67,11 @@ function FrameMap({ points }: { points: string }) {
   return null;
 }
 
-function ResizeMap({ layoutKey }: { layoutKey: string }) {
+function InvalidateOnLayout({ layoutKey }: { layoutKey?: string | number | boolean }) {
   const map = useMap();
   useEffect(() => {
-    const timer = window.setTimeout(() => map.invalidateSize(), 0);
-    return () => window.clearTimeout(timer);
+    const frame = window.requestAnimationFrame(() => map.invalidateSize());
+    return () => window.cancelAnimationFrame(frame);
   }, [map, layoutKey]);
   return null;
 }
@@ -99,7 +100,7 @@ export function NodeMap({
   onOpen,
   onTileError,
   onTileLoad,
-  layoutKey = "compact",
+  layoutKey,
 }: NodeMapProps) {
   const plotted = nodes.filter((node) => node.map_point);
   const framePoints = JSON.stringify(plotted.map((node) => [node.map_point!.lat, node.map_point!.lng]));
@@ -119,7 +120,7 @@ export function NodeMap({
         eventHandlers={{ tileerror: onTileError, tileload: onTileLoad }}
       />
       <FrameMap points={framePoints} />
-      <ResizeMap layoutKey={layoutKey} />
+      <InvalidateOnLayout layoutKey={layoutKey} />
       <PanToSelected
         deviceId={selected?.device_id ?? ""}
         lat={selected?.map_point?.lat ?? null}

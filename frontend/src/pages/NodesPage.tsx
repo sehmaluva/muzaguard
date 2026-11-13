@@ -1,11 +1,6 @@
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import { MapPin, Radio, Search, TriangleAlert } from "lucide-react";
+import { MapPin, Search, TriangleAlert } from "lucide-react";
 import { NodeMap } from "../components/NodeMap";
-import { HydroChart } from "../components/charts/HydroChart";
-import { chartScaleFor } from "../components/charts/chartData";
-import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
-import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
-import { LIVE_CHART_MINUTES, recentChartReadings } from "../components/charts/chartData";
 import { api } from "../services/api";
 import { MonitoringNodeSummary, MonitoringOverview } from "../types";
 
@@ -17,16 +12,6 @@ interface NodesPageProps {
   canEdit: boolean;
   isAdmin?: boolean;
   onOpenOverview?: (deviceId: string) => void;
-}
-
-function formatWhen(iso: string | null | undefined) {
-  if (!iso) return "No timestamp";
-  return new Date(iso).toLocaleString("en-GB", {
-    day: "2-digit",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
 }
 
 function levelLabel(level: MonitoringNodeSummary["alert_level"]) {
@@ -51,15 +36,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
   const [tilesFailed, setTilesFailed] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedId, setSelectedId] = useState(deviceId);
-  const liveHistory = useLiveDeviceReadings(
-    token,
-    selectedId,
-    600,
-    LIVE_READING_POLL_MS,
-  );
-  const history = liveHistory.readings;
-  const historyError = liveHistory.error;
-  const historyLoading = Boolean(selectedId) && !liveHistory.updatedAt && !historyError;
   const [ward, setWard] = useState("");
   const [village, setVillage] = useState("");
   const [name, setName] = useState("");
@@ -337,6 +313,28 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
               );
             })}
           </ul>
+          {canEdit && selected && !selected.is_simulated ? (
+            <form className="nodes-ward-form" onSubmit={saveAssociation}>
+              <h3>Station name</h3>
+              <label>
+                Name
+                <input value={name} onChange={(event) => setName(event.target.value)} maxLength={150} autoComplete="off" />
+              </label>
+              <label>
+                Village
+                <input value={village} onChange={(event) => setVillage(event.target.value)} maxLength={100} autoComplete="off" />
+              </label>
+              {ward && ward !== "ward_1" ? (
+                <button type="button" className="btn btn-secondary" onClick={() => setWard("ward_1")}>
+                  Use Chadereka Ward 1
+                </button>
+              ) : null}
+              <button type="submit" className="btn btn-primary" disabled={saving}>
+                {saving ? "Saving…" : "Save"}
+              </button>
+              {saveError ? <p role="alert">{saveError}</p> : null}
+            </form>
+          ) : null}
         </section>
 
         <section className={`nodes-map-card ${mapLarge ? "is-enlarged" : ""}`} aria-label="Station map">
@@ -364,129 +362,6 @@ export function NodesPage({ token, deviceId, onDeviceChange, refreshToken, canEd
           {nodes.length > 0 && nodes.every((node) => !node.map_point) ? (
             <p className="nodes-empty">No GPS fix yet — no map markers.</p>
           ) : null}
-        </section>
-
-        <section className="nodes-detail-card" aria-live="polite">
-          {!selected ? (
-            <p className="nodes-empty">Select a station.</p>
-          ) : (
-            <>
-              <header className="nodes-detail-head">
-                <div>
-                  <h2>{selected.name}</h2>
-                  <p>{selected.device_id}</p>
-                </div>
-                {selected.is_simulated ? <strong className="sim-banner">Simulated</strong> : null}
-              </header>
-              <dl className="nodes-facts">
-                <div>
-                  <dt>Water level</dt>
-                  <dd>
-                    {(() => {
-                      const level = history.length ? history[history.length - 1].water_level_cm : selected.water_level_cm;
-                      if (level == null) return history.length ? "No echo" : "No water reading";
-                      return `${level.toFixed(1)} cm`;
-                    })()}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Rate of rise</dt>
-                  <dd>
-                    {selected.rate_cm_per_min == null
-                      ? "Not calculated"
-                      : `${selected.rate_cm_per_min.toFixed(3)} cm/min`}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Alert level</dt>
-                  <dd>
-                    <span className={`node-pill tone-${selected.alert_state === "alert" ? selected.alert_level : "unknown"}`}>
-                      <Radio size={13} aria-hidden="true" /> {levelLabel(selected.alert_level)}
-                    </span>
-                  </dd>
-                </div>
-                <div>
-                  <dt>Contact</dt>
-                  <dd>
-                    {contactLabel(selected.contact)}
-                    {selected.reading_age_minutes != null ? ` · ${selected.reading_age_minutes} min ago` : ""}
-                  </dd>
-                </div>
-                <div>
-                  <dt>GPS</dt>
-                  <dd>
-                    {selected.gps.label}
-                    {selected.gps.lat != null && selected.gps.lng != null
-                      ? ` · ${selected.gps.lat.toFixed(5)}, ${selected.gps.lng.toFixed(5)}`
-                      : ""}
-                    {selected.gps.is_last_known ? " · last known" : ""}
-                  </dd>
-                </div>
-                <div>
-                  <dt>Fix time</dt>
-                  <dd>{selected.gps.fix_at ? formatWhen(selected.gps.fix_at) : "No fix time"}</dd>
-                </div>
-                <div>
-                  <dt>Last reading</dt>
-                  <dd>{formatWhen(history.length ? history[history.length - 1].recorded_at : selected.last_reading_at)}</dd>
-                </div>
-                <div>
-                  <dt>Satellites</dt>
-                  <dd>{selected.gps.satellites == null ? "Not reported" : selected.gps.satellites}</dd>
-                </div>
-              </dl>
-              <p className="nodes-note">{selected.association_note}</p>
-              <p className="nodes-note">{selected.decision_explanation}</p>
-              {selected.corroboration_reason ? <p className="nodes-note">{selected.corroboration_reason}</p> : null}
-              <p className="nodes-note">{selected.hardware_note}</p>
-              <p className="nodes-thresholds" title="Reporters in 12 hours are support only and do not change the rate band.">
-                Rate: &lt;0.2 normal, 0.2–0.5 moderate, ≥0.5 high. Reporters do not change risk.
-              </p>
-              {canEdit && !selected.is_simulated ? (
-                <form className="nodes-ward-form" onSubmit={saveAssociation}>
-                  <h3>Ward link</h3>
-                  <label>
-                    Name
-                    <input value={name} onChange={(event) => setName(event.target.value)} maxLength={150} />
-                  </label>
-                  <p className="nodes-note">
-                    {ward === "other"
-                      ? "Outside Ward 1 — excluded from Ward 1 warnings."
-                      : ward && ward !== "ward_1"
-                        ? `Unrecognized ward “${ward}” left unchanged.`
-                        : "Default site: Chadereka Ward 1. Simulated stations are not SMS recipients."}
-                  </p>
-                  {ward && ward !== "ward_1" ? (
-                    <button type="button" className="btn btn-secondary" onClick={() => setWard("ward_1")}>
-                      Use Chadereka Ward 1
-                    </button>
-                  ) : null}
-                  <label>
-                    Village
-                    <input value={village} onChange={(event) => setVillage(event.target.value)} maxLength={100} />
-                  </label>
-                  <button type="submit" className="btn btn-primary" disabled={saving}>
-                    {saving ? "Saving…" : "Save ward"}
-                  </button>
-                  {saveError ? <p role="alert">{saveError}</p> : null}
-                </form>
-              ) : null}
-              {history[history.length - 1]?.buzzer_active === true ||
-              history[history.length - 1]?.data_quality_flags?.buzzer_active === true ? (
-                <div className="eoc-banner banner-warning" role="status">Buzzer ringing</div>
-              ) : null}
-              <h3 className="nodes-history-title">Water level</h3>
-              <LiveReadingsStatus paused={liveHistory.paused} updatedAt={liveHistory.updatedAt} pollMs={liveHistory.pollMs} />
-              {historyLoading ? <p className="nodes-empty">Loading history…</p> : null}
-              {historyError ? <p className="nodes-empty" role="alert">{historyError}</p> : null}
-              {!historyLoading && !historyError ? (
-                <HydroChart
-                  readings={recentChartReadings(history, LIVE_CHART_MINUTES)}
-                  scale={chartScaleFor()}
-                />
-              ) : null}
-            </>
-          )}
         </section>
       </div>
     </div>

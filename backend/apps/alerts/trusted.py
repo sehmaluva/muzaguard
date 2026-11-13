@@ -8,6 +8,7 @@ sets that role in the directory. A banned number cannot report.
 from __future__ import annotations
 
 TRUSTED_COMMUNITY_ROLES = frozenset({"village_head", "ward_coordinator", "iks_provider"})
+ALERT_ONLY_ROLES = frozenset({"community_member", "resident", "ngo_partner", ""})
 
 UNTRUSTED_MESSAGE = (
     "MuzaGuard: IKS reports need an admin-approved provider, village head, or ward coordinator."

@@ -644,6 +644,38 @@ def _extension_for(mime: str, kind: str) -> str:
     return "jpg"
 
 
+def transcribe_audio(data: bytes, mime: str) -> str:
+    """Turn a voice note into text when an STT key is configured. Otherwise return nothing."""
+
+    import os
+
+    key = (getattr(settings, "OPENAI_API_KEY", "") or os.environ.get("OPENAI_API_KEY", "")).strip()
+    if not key or not data:
+        return ""
+    model = getattr(settings, "IKS_STT_MODEL", "") or os.environ.get("IKS_STT_MODEL", "") or "whisper-1"
+    try:
+        import requests
+
+        response = requests.post(
+            "https://api.openai.com/v1/audio/transcriptions",
+            headers={"Authorization": f"Bearer {key}"},
+            files={"file": ("note.ogg", data, mime or "audio/ogg")},
+            data={"model": model},
+            timeout=20,
+        )
+    except Exception:
+        logger.warning("Voice transcription was not available.")
+        return ""
+    if not response.ok:
+        logger.warning("Voice transcription was refused (HTTP %s).", response.status_code)
+        return ""
+    try:
+        text = response.json().get("text") or ""
+    except Exception:
+        return ""
+    return str(text).strip()
+
+
 def _store_incoming_media(report, *, media_id: str, kind: str, fallback_mime: str) -> str:
     """Save bytes on the report. Return a short note when the file is not stored."""
 
@@ -697,11 +729,7 @@ def ingest_whatsapp_message(
     are refused by the webhook before they reach this function.
     """
 
-    from apps.alerts.trusted import channel_block_reason
-
-    blocked = channel_block_reason(phone)
-    if blocked:
-        raise ReportError(blocked)
+    from .trusted import REJECTION, trusted_recipient
 
     wamid = (message_id or "").strip()
     if wamid:
@@ -713,6 +741,8 @@ def ingest_whatsapp_message(
     kind_media = media_type if media_type in (IksReport.MEDIA_IMAGE, IksReport.MEDIA_AUDIO) else IksReport.MEDIA_NONE
     if not clean_text and kind_media == IksReport.MEDIA_NONE:
         raise ReportError(whatsapp_help_message())
+    if trusted_recipient(phone) is None:
+        raise ReportError(REJECTION)
 
     indicators = []
     confidence = DEFAULT_FREE_TEXT_CONFIDENCE
@@ -731,8 +761,7 @@ def ingest_whatsapp_message(
         when = parse_datetime(when)
 
     try:
-        if kind_media == IksReport.MEDIA_AUDIO:
-            indicators = []
+        if kind_media == IksReport.MEDIA_AUDIO and not indicators:
             mode = "unclassified"
         report = create_report(
             indicator=indicators[0] if indicators else None,
@@ -769,6 +798,27 @@ def ingest_whatsapp_message(
             kind=kind_media,
             fallback_mime=media_mime_type,
         )
+    if kind_media == IksReport.MEDIA_AUDIO and report.indicator_id is None:
+        stored = report.media_files.order_by("-pk").first()
+        transcript = ""
+        if stored is not None and stored.data:
+            transcript = transcribe_audio(bytes(stored.data), stored.content_type)
+        if not transcript:
+            transcript = (media_caption or clean_text or "").strip()
+        if transcript:
+            found, heard_confidence, _, heard_mode = interpret_observation(transcript)
+            if found and heard_mode != "unclassified":
+                report.indicator = found[0]
+                report.confidence = heard_confidence
+                report.audio_review = "transcribed"
+                report.raw_message = transcript[:2000]
+                report.group = found[0].category
+                report.save(
+                    update_fields=["indicator", "confidence", "audio_review", "raw_message", "group"]
+                )
+                report.matched_indicators.set(found)
+                indicators = found
+                mode = heard_mode
 
     if mode == "unclassified":
         return report, unclassified_reply(media_kind=kind_media, media_note=media_note)

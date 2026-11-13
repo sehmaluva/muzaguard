@@ -48,11 +48,13 @@ class Indicator(models.Model):
 
 class IksReport(models.Model):
     SOURCE_USSD = "ussd"
+    SOURCE_SMS = "sms"
     SOURCE_FOCAL_PERSON = "focal_person"
     SOURCE_WHATSAPP = "whatsapp"
     SOURCE_CHOICES = (
         (SOURCE_USSD, "USSD"),
-        (SOURCE_FOCAL_PERSON, "Focal person"),
+        (SOURCE_SMS, "SMS"),
+        (SOURCE_FOCAL_PERSON, "IKS provider"),
         (SOURCE_WHATSAPP, "WhatsApp"),
     )
 

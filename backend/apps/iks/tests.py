@@ -85,6 +85,8 @@ class IksReportingTests(APITestCase):
     def _menu_report(self, phone, code, confidence, message_id, language="en"):
         from .registry import MENU_INDICATORS
         row = next(r for r in MENU_INDICATORS if r["code"] == code)
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter(phone if str(phone).startswith("+") else f"+{phone}")
         steps = ["lang:"+language,"main:report","group:"+row["category"],"sign:"+code,"confidence:"+str(confidence),"confirm:send"]
         for index, token in enumerate(steps):
             mid = message_id if index == len(steps)-1 else message_id+".step"+str(index)
@@ -102,6 +104,8 @@ class IksReportingTests(APITestCase):
         welcome = self.client.post("/api/iks/ussd/", {"text":"", "phoneNumber":phone})
         self.assertIn(b"Taura chiratidzo", welcome.content)
         self.assertLessEqual(len(welcome.content),160)
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter(phone)
         confirm = self.client.post("/api/iks/ussd/", {"text":"1*5*1*4", "phoneNumber":phone})
         self.assertTrue(confirm.content.startswith(b"CON"))
         self.assertEqual(IksReport.objects.count(),0)
@@ -353,6 +357,8 @@ class IksReportingTests(APITestCase):
         the bytes are skipped, and the report is still kept.
         """
 
+        from apps.iks.trusted import grant_trusted_reporter
+        grant_trusted_reporter("+263770002222")
         payload = self._meta(
             [
                 {

@@ -129,19 +129,18 @@ class IncomingSmsWebhookView(APIView):
                     reply_message = exc.message
                     reply_parts = [reply_message]
                 else:
-                    from apps.alerts.trusted import channel_block_reason
+                    from apps.iks.trusted import REJECTION, trusted_recipient
 
-                    blocked = channel_block_reason(phone)
-                    if blocked:
-                        action = "report_refused"
-                        reply_message = blocked
-                        reply_parts = split_sms(reply_message)
+                    if trusted_recipient(phone) is None:
+                        action = "rejected"
+                        reply_message = REJECTION
+                        reply_parts = [reply_message]
                     else:
                         action = "report"
                         created = create_report(
                             indicator=indicators[0] if indicators else None,
                             matched_indicators=indicators,
-                            source=IksReport.SOURCE_USSD,
+                            source=IksReport.SOURCE_SMS,
                             confidence=confidence,
                             location=location,
                             phone=phone,
@@ -151,8 +150,7 @@ class IncomingSmsWebhookView(APIView):
                         if created is None:
                             action = "fallback"
                             reply_message = (
-                                "MuzaGuard could not save that report. Please send it again. "
-                                "Hatina kukwanisa kuchengeta chirevo. Tumirai zvakare."
+                                "MuzaGuard could not save that report. Please send it again."
                             )
                         elif mode == "unclassified":
                             reply_message = unclassified_reply()

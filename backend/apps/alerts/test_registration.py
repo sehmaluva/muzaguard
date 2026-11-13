@@ -131,7 +131,7 @@ class RegistrationFlowTests(APITestCase):
         self.assertEqual(good.data["action"], "register")
         self.assertIn("Tendai Moyo", good.data["reply"])
         self.assertIn("Mapurazi", good.data["reply"])
-        self.assertIn("Community member", good.data["reply"])
+        self.assertIn("Resident", good.data["reply"])
         self.assertNotIn("Village head", good.data["reply"])
         self.assertIn("+263 77 *** **30", good.data["reply"])
         self.assertNotIn("771200030", good.data["reply"])

@@ -42,9 +42,13 @@ WARD_1 = "ward_1"
 WARD_OTHER = "other"
 
 ROLE_MEMBER = "community_member"
+ROLE_RESIDENT = "resident"
+ROLE_NGO = "ngo_partner"
 ROLE_HEAD = "village_head"
 ROLE_COORDINATOR = "ward_coordinator"
 ROLE_IKS_PROVIDER = "iks_provider"
+# Alert recipients only. They receive warnings and cannot file trusted IKS reports.
+ALERT_ONLY_ROLES = frozenset({ROLE_MEMBER, ROLE_RESIDENT, ROLE_NGO, ""})
 
 # Numbered choices. ``aliases`` are extra spellings accepted on SMS.
 WARDS = (
@@ -76,23 +80,30 @@ COMMUNITY_ROLES = (
     {
         "key": ROLE_MEMBER,
         "number": "1",
-        "label_en": "Community member",
+        "label_en": "Resident",
         "label_sn": "Munhu wemunharaunda",
         "aliases": ("community", "community member", "member", "resident", "munhu", "munhu wemunharaunda"),
     },
     {
+        "key": ROLE_NGO,
+        "number": "5",
+        "label_en": "NGO partner",
+        "label_sn": "Mubatsiri weNGO",
+        "aliases": ("ngo", "ngo partner", "partner"),
+    },
+    {
         "key": ROLE_HEAD,
         "number": "2",
-        "label_en": "Village head",
+        "label_en": "Village headman",
         "label_sn": "Sabhuku",
-        "aliases": ("village head", "head", "sabhuku"),
+        "aliases": ("village head", "village headman", "headman", "head", "sabhuku"),
     },
     {
         "key": ROLE_COORDINATOR,
         "number": "3",
-        "label_en": "Ward coordinator",
-        "label_sn": "Murongi weward",
-        "aliases": ("ward coordinator", "coordinator", "murongi", "murongi weward"),
+        "label_en": "Chief",
+        "label_sn": "Ishe",
+        "aliases": ("chief", "ward coordinator", "coordinator", "murongi", "murongi weward"),
     },
     {
         "key": ROLE_IKS_PROVIDER,

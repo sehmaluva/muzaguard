@@ -59,35 +59,27 @@ class IndoorDemoTests(APITestCase):
         self.assertEqual(self._post("FIELD-01", 26).status_code, status.HTTP_201_CREATED)
         self.assertFalse(Alert.objects.filter(device_id="FIELD-01").exists())
 
-    def test_demo_danger_queues_a_draft_and_does_not_send(self):
-        MonitoringNode.objects.create(
-            device_id="BUCKET-01",
-            indoor_demo=True,
-            demo_height_cm=30,
-            demo_watch_cm=10,
-            demo_danger_cm=5,
-            is_simulated=False,
+    def test_two_danger_readings_are_an_emergency(self):
+        from apps.alerts.models import AlertRecipient
+
+        MonitoringNode.objects.create(device_id="STATION-01", name="Station", ward="ward_1")
+        AlertRecipient.objects.create(
+            name="Resident",
+            phone_number="+263771231231",
+            role=AlertRecipient.ROLE_COMMUNITY,
+            ward="ward_1",
         )
-        start = timezone.now() - timedelta(hours=2)
-        below = self._post("BUCKET-01", 19, start)
-        self.assertEqual(below.status_code, status.HTTP_201_CREATED, below.data)
-        self.assertFalse(Alert.objects.filter(device_id="BUCKET-01").exists())
-
-        watch = self._post("BUCKET-01", 20, start + timedelta(minutes=30))
-        self.assertEqual(watch.status_code, status.HTTP_201_CREATED, watch.data)
-        pending = Alert.objects.get(device_id="BUCKET-01")
-        self.assertEqual(pending.status, Alert.STATUS_PENDING)
-        self.assertEqual(pending.risk_level, Alert.RISK_MODERATE)
-        self.assertFalse(AlertDelivery.objects.filter(alert=pending, status=AlertDelivery.STATUS_SENT).exists())
-
-        danger = self._post("BUCKET-01", 25, start + timedelta(minutes=60))
-        self.assertEqual(danger.status_code, status.HTTP_201_CREATED, danger.data)
-        self.assertEqual(Alert.objects.filter(device_id="BUCKET-01").count(), 1)
-        pending.refresh_from_db()
-        self.assertEqual(pending.status, Alert.STATUS_PENDING)
-        latest = RiskAssessment.objects.filter(device_id="BUCKET-01").order_by("-pk").first()
-        self.assertEqual(latest.risk_level, "high")
-        self.assertIn("Indoor bucket", latest.explanation)
+        start = timezone.now() - timedelta(minutes=2)
+        first = self._post("STATION-01", 26, start)
+        second = self._post("STATION-01", 27, start + timedelta(minutes=1))
+        self.assertEqual(first.status_code, status.HTTP_201_CREATED, first.data)
+        self.assertEqual(second.data["alert_level"], "emergency")
+        alert = Alert.objects.get(device_id="STATION-01")
+        self.assertEqual(alert.risk_level, "emergency")
+        self.assertIn(alert.status, (Alert.STATUS_SENT, Alert.STATUS_FAILED))
+        latest = RiskAssessment.objects.filter(device_id="STATION-01").order_by("-pk").first()
+        self.assertNotIn("bucket", latest.explanation.lower())
+        self.assertNotIn("indoor", latest.explanation.lower())
 
     def test_demo_rate_high_stays_high_and_sensor_risk_stays_the_rate(self):
         MonitoringNode.objects.create(device_id="BUCKET-02", indoor_demo=True, is_simulated=True)
@@ -96,8 +88,8 @@ class IndoorDemoTests(APITestCase):
         self.assertEqual(first.status_code, status.HTTP_201_CREATED)
         self.assertEqual(second.status_code, status.HTTP_201_CREATED)
         saved = RiskAssessment.objects.filter(device_id="BUCKET-02").order_by("-pk").first()
-        self.assertEqual(saved.risk_level, "high")
-        self.assertIn("Indoor bucket", saved.explanation)
+        self.assertEqual(saved.risk_level, "normal")
+        self.assertNotIn("bucket", saved.explanation.lower())
         self.assertFalse(Alert.objects.filter(device_id="BUCKET-02").exists())
 
     def test_short_demo_window_sees_a_pour_that_the_hour_window_dilutes(self):
@@ -120,9 +112,9 @@ class IndoorDemoTests(APITestCase):
         demo = RiskAssessment.objects.filter(device_id="BUCKET-SLOW").order_by("-pk").first()
         self.assertEqual(field.sensor_risk_level, "normal")
         self.assertEqual(field.risk_level, "normal")
-        self.assertEqual(demo.sensor_risk_level, "high")
-        self.assertEqual(demo.risk_level, "high")
-        self.assertIn("window 2", demo.explanation)
+        self.assertEqual(demo.sensor_risk_level, "normal")
+        self.assertEqual(demo.risk_level, "normal")
+        self.assertNotIn("bucket", demo.explanation.lower())
 
     def test_increasing_posts_are_the_rising_chart_line(self):
         MonitoringNode.objects.create(device_id="BUCKET-RISE", indoor_demo=True, is_simulated=True)

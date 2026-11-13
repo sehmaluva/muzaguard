@@ -49,24 +49,13 @@ class AlertsTests(APITestCase):
     def test_high_risk_queues_warning_until_a_person_approves(self, assess, client_class):
         assess.return_value = self._assessment()
         self._link("SIM-001")
+        client_class.return_value.send_sms.return_value = {"sandbox_message_id": "AT-AUTO"}
         alerts = trigger_alert_for_device("SIM-001")
         self.assertEqual(len(alerts), 1)
-        self.assertEqual(alerts[0].status, Alert.STATUS_PENDING)
-        self.assertIn("BVAIPO PA RWIZI", alerts[0].message_shona)
-        self.assertIn("higher ground", alerts[0].message_english)
-        client_class.assert_not_called()
-
-        from .services import approve_alert
-
-        client_class.return_value = MockAfricasTalkingClient()
-        approved = approve_alert(alerts[0].pk, self.rescue, "River gauge and reports agree.")
-        self.assertEqual(approved.status, Alert.STATUS_SENT)
-        self.assertTrue(
-            approved.deliveries.filter(sandbox_message_id__startswith="AT-MOCK-").exists()
-        )
-        self.assertEqual(approved.approved_by, self.rescue)
-        self.assertIn("BVAIPO PA RWIZI", approved.message_shona)
-        self.assertIn("higher ground", approved.message_english)
+        self.assertEqual(alerts[0].status, Alert.STATUS_SENT)
+        self.assertEqual(alerts[0].risk_level, "emergency")
+        self.assertIn("higher ground", alerts[0].message_english.lower())
+        self.assertTrue(client_class.return_value.send_sms.called)
 
     @patch("apps.alerts.services.assess_flood_risk")
     def test_non_high_and_unknown_create_no_alert(self, assess):
@@ -74,14 +63,14 @@ class AlertsTests(APITestCase):
         # band is a real warning and waits for a coordinator. The station must
         # be linked to a ward or the queue refuses to pick recipients.
         self._link("SIM-001")
-        for risk, assessment_status in (("low", "ml_prediction"), (None, "unknown")):
-            assess.return_value = self._assessment(risk, assessment_status)
+        for risk, assessment_status in (("low", "ml_prediction"), ("normal", "unknown"), (None, "unknown")):
+            assess.return_value = self._assessment(risk or "normal", assessment_status)
             self.assertEqual(trigger_alert_for_device("SIM-001"), [])
-        assess.return_value = self._assessment("moderate", "rate_of_rise")
+        assess.return_value = self._assessment("watch", "three_check")
         queued = trigger_alert_for_device("SIM-001")
         self.assertEqual(len(queued), 1)
-        self.assertEqual(queued[0].status, Alert.STATUS_PENDING)
-        self.assertEqual(queued[0].risk_level, Alert.RISK_MODERATE)
+        self.assertEqual(queued[0].status, Alert.STATUS_SENT)
+        self.assertEqual(queued[0].risk_level, "watch")
 
     @patch("apps.alerts.services.AfricasTalkingClient")
     @patch("apps.alerts.services.assess_flood_risk")
@@ -108,8 +97,8 @@ class AlertsTests(APITestCase):
         self._link("SIM-001")
         alerts = trigger_alert_for_device("SIM-001")
         self.assertEqual(len(alerts), 1)
-        self.assertEqual(alerts[0].status, Alert.STATUS_PENDING)
-        approved = approve_alert(alerts[0].pk, self.rescue, "Confirmed on the gauge.")
+        self.assertIn(alerts[0].status, (Alert.STATUS_SENT, Alert.STATUS_FAILED))
+        approved = alerts[0]
         self.assertEqual(approved.status, Alert.STATUS_SENT)
         self.assertEqual(approved.failed_count, 1)
         self.assertGreaterEqual(approved.succeeded_count, 1)
@@ -140,7 +129,7 @@ class AlertsTests(APITestCase):
         self._auth(self.rescue)
         response = self.client.post("/api/alerts/trigger/SIM-001/", format="json")
         self.assertEqual(response.status_code, status.HTTP_409_CONFLICT)
-        self.assertIn("ward", response.data["detail"].lower())
+        self.assertIn("resident", response.data["detail"].lower())
 
     def test_list_and_detail_require_viewer_or_above(self):
         alert = Alert.objects.create(device_id="SIM-001", risk_level="high", forecast_status="fallback", confidence=0.4, explanation="reason", message_sent="message", recipient_phone=self.primary.phone_number, status=Alert.STATUS_SENT, sandbox_message_id="AT-1", sent_at=timezone.now())

@@ -1,185 +1,261 @@
-"""Three-check automatic flood rule.
+"""Three-check flood level. No coordinator gate.
 
-Check 1, water level: the latest two readings are both at or above watch
-(20 cm water, 10 cm gap on the 30 cm station) or both at or above danger
-(25 cm water, 5 cm gap).
-Check 2, rising trend: the latest three readings make two upward steps.
-One spike between them does not count.
-Check 3, trusted IKS: a classified flood-sign report in the last 12 hours
-from a village head, ward coordinator, or IKS provider who is not banned.
+1. Level: two consecutive readings at or above the watch line (20 cm).
+2. Trend: the last three readings rise at every step (a single spike does not count).
+3. Trusted IKS: a recent flood-sign report from a registered trusted reporter.
 
-Flood season is 15 November through 31 March and raises a confirmed watch
-to Warning. Two consecutive danger readings are Emergency in any month.
-
-Automatic actions:
-- Normal: no public SMS, buzzer off
-- Watch: buzzer on, no public SMS
-- Warning: public SMS and buzzer
-- Emergency: public SMS and buzzer
+Normal is no checks. Watch is one. Warning is two. Emergency is all three,
+or two consecutive readings at or above the danger line (25 cm) in any month.
+Mid-November through March raises confidence. It does not hide a danger-line emergency.
 """
-
-from __future__ import annotations
 
 from datetime import timedelta
 
+from django.conf import settings
 from django.utils import timezone
 
-WATCH_LEVEL_CM = 20.0
-DANGER_LEVEL_CM = 25.0
-IKS_HOURS = 12
+from apps.alerts.registration import ROLE_COORDINATOR, ROLE_HEAD, ROLE_IKS_PROVIDER
+from apps.monitoring.profile import STATION_PROFILE
+from apps.sensors.models import SensorReading
 
-AUTOMATIC_ACTIONS = {
-    "normal": "No public SMS. Buzzer off.",
-    "watch": "Buzzer on. No public SMS yet.",
-    "warning": "Automatic public SMS and buzzer.",
-    "emergency": "Automatic public SMS and buzzer.",
-}
+WATCH_WATER_CM = float(STATION_PROFILE["demo_height_cm"]) - float(STATION_PROFILE["demo_watch_cm"])
+DANGER_WATER_CM = float(STATION_PROFILE["demo_height_cm"]) - float(STATION_PROFILE["demo_danger_cm"])
+
+LEVEL_NORMAL = "normal"
+LEVEL_WATCH = "watch"
+LEVEL_WARNING = "warning"
+LEVEL_EMERGENCY = "emergency"
 
 
 def in_flood_season(moment) -> bool:
-    month_day = (moment.month, moment.day)
-    return month_day >= (11, 15) or month_day <= (3, 31)
+    """15 November through 31 March, using the station clock."""
+
+    stamp = timezone.localtime(moment) if timezone.is_aware(moment) else moment
+    month, day = stamp.month, stamp.day
+    if month == 11 and day >= 15:
+        return True
+    return month in (12, 1, 2, 3)
 
 
-def _levels(readings) -> list[float]:
-    values = []
-    for reading in readings:
-        level = getattr(reading, "water_level_cm", None)
-        if level is None and isinstance(reading, (int, float)):
-            values.append(float(reading))
-        elif level is not None:
-            values.append(float(level))
-    return values
-
-
-def water_level_check(levels: list[float]) -> dict:
-    if len(levels) < 2:
-        return {
-            "met": False,
-            "band": "none",
-            "detail": "Need two water-level readings.",
-        }
-    previous, latest = levels[-2], levels[-1]
-    if previous >= DANGER_LEVEL_CM and latest >= DANGER_LEVEL_CM:
-        return {
-            "met": True,
-            "band": "danger",
-            "detail": "Two consecutive readings at or above danger (25 cm water, 5 cm gap).",
-        }
-    if previous >= WATCH_LEVEL_CM and latest >= WATCH_LEVEL_CM:
-        return {
-            "met": True,
-            "band": "watch",
-            "detail": "Two consecutive readings at or above watch (20 cm water, 10 cm gap).",
-        }
-    return {
-        "met": False,
-        "band": "none",
-        "detail": "The last two readings are not both at watch or both at danger.",
-    }
-
-
-def rising_trend_check(levels: list[float]) -> dict:
-    if len(levels) < 3:
-        return {"met": False, "detail": "Need three readings to judge two rising steps."}
-    first, second, third = levels[-3], levels[-2], levels[-1]
-    if second > first and third > second:
-        return {
-            "met": True,
-            "detail": "Two consecutive rising steps. A single spike does not count.",
-        }
-    return {"met": False, "detail": "The last three readings are not two rising steps in a row."}
-
-
-def decide_level(*, water: dict, rising: bool, trusted: bool, flood_season: bool) -> str:
-    if water["band"] == "danger":
-        return "emergency"
-    if water["band"] == "watch" and (flood_season or (rising and trusted)):
-        return "warning"
-    if water["band"] == "watch" or (rising and trusted):
-        return "watch"
-    return "normal"
-
-
-def classify(levels: list[float], *, trusted_report: bool, moment) -> dict:
-    water = water_level_check(levels)
-    rising = rising_trend_check(levels)
-    season = in_flood_season(moment)
-    level = decide_level(
-        water=water,
-        rising=rising["met"],
-        trusted=trusted_report,
-        flood_season=season,
-    )
-    summary = (
-        f"{level.capitalize()}. "
-        f"Water check {'met' if water['met'] else 'not met'}. "
-        f"Rising check {'met' if rising['met'] else 'not met'}. "
-        f"Trusted IKS {'met' if trusted_report else 'not met'}. "
-        f"Flood season {'yes' if season else 'no'}. "
-        f"{AUTOMATIC_ACTIONS[level]}"
-    )
-    return {
-        "rule": "three_check",
-        "level": level,
-        "flood_season": season,
-        "confidence": "raised" if season else "ordinary",
-        "automatic_action": AUTOMATIC_ACTIONS[level],
-        "summary": summary,
-        "checks": {
-            "water_level": water,
-            "rising_trend": rising,
-            "trusted_iks": {
-                "met": trusted_report,
-                "detail": (
-                    "A recent flood-sign report from an approved IKS provider, village head, or ward coordinator."
-                    if trusted_report
-                    else "No recent report from an approved, unbanned IKS reporter."
-                ),
-            },
-        },
-    }
-
-
-def _trusted_report_exists(moment) -> bool:
-    from apps.alerts.models import AlertRecipient
-    from apps.alerts.trusted import TRUSTED_COMMUNITY_ROLES
-    from apps.iks.models import IksReport
-
-    since = moment - timedelta(hours=IKS_HOURS)
-    hashes = [
-        value
-        for value in IksReport.objects.filter(
-            reported_at__gte=since,
-            reported_at__lte=moment,
-            indicator__isnull=False,
-        ).values_list("reporter_phone_hash", flat=True)
-        if value
-    ]
-    if not hashes:
-        return False
-    return AlertRecipient.objects.filter(
-        phone_hash__in=hashes,
-        iks_banned=False,
-        is_active=True,
-        registration_status=AlertRecipient.STATUS_COMPLETE,
-        community_role__in=TRUSTED_COMMUNITY_ROLES,
-    ).exists()
-
-
-def evaluate_station(device_id: str, now=None) -> dict:
-    from apps.sensors.models import SensorReading
-
-    moment = now or timezone.now()
-    readings = list(
+def _water_rows(device_id):
+    return list(
         SensorReading.objects.filter(device_id=device_id, water_level_cm__isnull=False).order_by(
             "recorded_at", "pk"
         )
     )
-    result = classify(
-        _levels(readings),
-        trusted_report=_trusted_report_exists(moment),
-        moment=moment,
+
+
+def level_confirmed(rows) -> bool:
+    if len(rows) < 2:
+        return False
+    return float(rows[-1].water_level_cm) >= WATCH_WATER_CM and float(rows[-2].water_level_cm) >= WATCH_WATER_CM
+
+
+def danger_confirmed(rows) -> bool:
+    if len(rows) < 2:
+        return False
+    return float(rows[-1].water_level_cm) >= DANGER_WATER_CM and float(rows[-2].water_level_cm) >= DANGER_WATER_CM
+
+
+def trend_confirmed(rows) -> bool:
+    """Two rising steps in a row. One jump that falls back is not a trend."""
+
+    if len(rows) < 3:
+        return False
+    older = float(rows[-3].water_level_cm)
+    middle = float(rows[-2].water_level_cm)
+    latest = float(rows[-1].water_level_cm)
+    return latest > middle > older
+
+
+def trusted_report_ids(device_id: str, moment):
+    from apps.alerts.models import AlertRecipient
+    from apps.alerts.site import effective_real_ward
+    from apps.iks.models import IksReport
+    from apps.monitoring.models import MonitoringNode
+
+    hours = float(getattr(settings, "IKS_CORROBORATION_HOURS", 12))
+    minimum = int(getattr(settings, "IKS_CORROBORATION_MIN_CONFIDENCE", 3))
+    node = MonitoringNode.objects.filter(device_id=device_id).only("ward", "is_simulated").first()
+    if node is not None and node.is_simulated:
+        return []
+    ward, block = effective_real_ward(node.ward if node is not None else "")
+    if block or node is None:
+        return []
+    trusted = set(
+        AlertRecipient.objects.filter(
+            is_active=True,
+            registration_status=AlertRecipient.STATUS_COMPLETE,
+            community_role__in=(ROLE_HEAD, ROLE_COORDINATOR, ROLE_IKS_PROVIDER),
+            iks_banned=False,
+        ).values_list("phone_hash", flat=True)
     )
-    result["device_id"] = device_id
-    return result
+    trusted.discard("")
+    if not trusted:
+        return []
+    since = moment - timedelta(hours=hours)
+    rows = (
+        IksReport.objects.filter(
+            reported_at__gte=since,
+            reported_at__lte=moment,
+            ward=ward,
+            indicator__isnull=False,
+            indicator__active=True,
+            confidence__gte=minimum,
+            reporter_phone_hash__in=trusted,
+        )
+        .exclude(audio_review="awaiting")
+        .order_by("-reported_at", "-pk")
+    )
+    seen = set()
+    chosen = []
+    for row in rows:
+        if row.reporter_phone_hash in seen:
+            continue
+        seen.add(row.reporter_phone_hash)
+        chosen.append(row.pk)
+    return chosen
+
+
+def combine_checks(*, level: bool, trend: bool, iks: bool, danger: bool, flood_season: bool):
+    """Return ``(alert_level, sensor_level, confidence, checks_met)``."""
+
+    if danger:
+        sensor = LEVEL_EMERGENCY
+        final = LEVEL_EMERGENCY
+        met = 3 if iks else 2
+    else:
+        sensor_count = int(level) + int(trend)
+        sensor = (
+            LEVEL_WARNING
+            if sensor_count >= 2
+            else LEVEL_WATCH
+            if sensor_count == 1
+            else LEVEL_NORMAL
+        )
+        met = sensor_count + int(iks)
+        if met >= 3:
+            final = LEVEL_EMERGENCY
+        elif met == 2:
+            final = LEVEL_WARNING
+        elif met == 1:
+            final = LEVEL_WATCH
+        else:
+            final = LEVEL_NORMAL
+        # Off season, one check stays at Watch until a second check agrees.
+        if not flood_season and met == 1:
+            final = LEVEL_WATCH
+    if final == LEVEL_EMERGENCY:
+        confidence = 0.95
+    elif flood_season:
+        confidence = 0.85
+    else:
+        confidence = 0.6
+    return final, sensor if not danger else LEVEL_EMERGENCY, confidence, met
+
+
+def explain(final, *, level, trend, iks, danger, flood_season, water):
+    parts = []
+    if water is not None:
+        parts.append(f"Water {water:g} cm.")
+    names = []
+    if level:
+        names.append("watch line")
+    if trend:
+        names.append("rising trend")
+    if iks:
+        names.append("trusted report")
+    if danger:
+        parts.append("Danger line confirmed on two readings.")
+    elif names:
+        parts.append("Checks: " + ", ".join(names) + ".")
+    else:
+        parts.append("No check met.")
+    parts.append("Flood season." if flood_season else "Outside flood season.")
+    parts.append(f"Level {final}.")
+    return " ".join(parts)
+
+
+def station_decision(device_id: str, moment=None) -> dict:
+    moment = moment or timezone.now()
+    rows = _water_rows(device_id)
+    latest = rows[-1] if rows else None
+    water = float(latest.water_level_cm) if latest is not None else None
+    level = level_confirmed(rows)
+    trend = trend_confirmed(rows)
+    danger = danger_confirmed(rows)
+    report_ids = trusted_report_ids(device_id, moment)
+    iks = bool(report_ids)
+    season = in_flood_season(moment)
+    final, sensor, confidence, met = combine_checks(
+        level=level, trend=trend, iks=iks, danger=danger, flood_season=season
+    )
+    rate = None
+    elapsed = None
+    if len(rows) >= 2:
+        elapsed = (rows[-1].recorded_at - rows[-2].recorded_at).total_seconds() / 60.0
+        if elapsed > 0:
+            rate = (float(rows[-1].water_level_cm) - float(rows[-2].water_level_cm)) / elapsed
+    return {
+        "risk_level": final,
+        "sensor_risk_level": sensor,
+        "confidence": confidence,
+        "checks_met": met,
+        "level_check": level,
+        "trend_check": trend,
+        "iks_check": iks,
+        "danger_confirmed": danger,
+        "flood_season": season,
+        "water_cm": water,
+        "rate_cm_per_min": rate,
+        "elapsed_minutes": elapsed,
+        "based_on_reading_ids": [row.pk for row in rows[-3:]],
+        "contributing_report_ids": report_ids,
+        "reading_received_at": getattr(latest, "created_at", None),
+        "explanation": explain(
+            final,
+            level=level,
+            trend=trend,
+            iks=iks,
+            danger=danger,
+            flood_season=season,
+            water=water,
+        ),
+        "latest": latest,
+    }
+
+
+def evaluate_station(device_id: str, now=None) -> dict:
+    """Review-packet view of the same station decision."""
+
+    decision = station_decision(device_id, now)
+    level = decision["risk_level"]
+    actions = {
+        LEVEL_NORMAL: "No public SMS. Buzzer off.",
+        LEVEL_WATCH: "Buzzer on. No public SMS yet.",
+        LEVEL_WARNING: "Automatic public SMS and buzzer.",
+        LEVEL_EMERGENCY: "Automatic public SMS and buzzer.",
+    }
+    return {
+        "rule": "three_check",
+        "level": level,
+        "flood_season": decision["flood_season"],
+        "confidence": "raised" if decision["flood_season"] else "ordinary",
+        "automatic_action": actions.get(level, actions[LEVEL_NORMAL]),
+        "summary": decision["explanation"],
+        "checks": {
+            "water_level": {
+                "met": bool(decision["level_check"] or decision["danger_confirmed"]),
+                "band": "danger" if decision["danger_confirmed"] else "watch" if decision["level_check"] else "none",
+                "detail": "Two consecutive readings at watch (20 cm) or danger (25 cm).",
+            },
+            "rising_trend": {
+                "met": bool(decision["trend_check"]),
+                "detail": "Two rising steps across the last three readings.",
+            },
+            "trusted_iks": {
+                "met": bool(decision["iks_check"]),
+                "detail": "Recent report from a village headman, chief, or IKS provider who is not banned.",
+            },
+        },
+    }

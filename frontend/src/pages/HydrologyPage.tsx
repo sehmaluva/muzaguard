@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Download, RefreshCw, Waves } from "lucide-react";
 import { HydroChart } from "../components/charts/HydroChart";
 import { WeatherChart } from "../components/charts/WeatherChart";
-import { LIVE_CHART_MINUTES, chartScaleFor, rainPlateLabel } from "../components/charts/chartData";
+import { chartScaleFor, rainPlateLabel } from "../components/charts/chartData";
 import { Pagination } from "../components/Pagination";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
 import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
@@ -17,6 +17,25 @@ interface HydrologyPageProps {
 type TimeRangePreset = "15m" | "1h" | "6h" | "24h" | "7d" | "30d" | "all";
 
 const RANGES: TimeRangePreset[] = ["15m", "1h", "6h", "24h", "7d", "30d", "all"];
+
+const RANGE_MS: Record<Exclude<TimeRangePreset, "all">, number> = {
+  "15m": 15 * 60 * 1000,
+  "1h": 60 * 60 * 1000,
+  "6h": 6 * 60 * 60 * 1000,
+  "24h": 24 * 60 * 60 * 1000,
+  "7d": 7 * 24 * 60 * 60 * 1000,
+  "30d": 30 * 24 * 60 * 60 * 1000,
+};
+
+const RANGE_POINTS: Record<TimeRangePreset, number> = {
+  "15m": 600,
+  "1h": 600,
+  "6h": 800,
+  "24h": 800,
+  "7d": 1000,
+  "30d": 1000,
+  all: 1000,
+};
 
 function csvCell(value: string | number) {
   const text = String(value);
@@ -66,12 +85,13 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
 }) => {
   const [selectedRange, setSelectedRange] = useState<TimeRangePreset>("15m");
   const [hovered, setHovered] = useState<Reading | null>(null);
-  const live = useLiveDeviceReadings(
-    token,
-    deviceId,
-    600,
-    LIVE_READING_POLL_MS,
-  );
+  const maxPoints = RANGE_POINTS[selectedRange];
+  const live = useLiveDeviceReadings(token, deviceId, {
+    pageSize: maxPoints,
+    pollMs: LIVE_READING_POLL_MS,
+    rangeMs: selectedRange === "all" ? null : RANGE_MS[selectedRange],
+    maxPoints,
+  });
   const chartScale = chartScaleFor();
   const readings = live.readings;
 
@@ -84,15 +104,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   const visibleReadings = useMemo(() => {
     if (!readings.length || selectedRange === "all") return readings;
     const latestTime = new Date(readings[readings.length - 1].recorded_at).getTime();
-    const windows: Record<Exclude<TimeRangePreset, "all">, number> = {
-      "15m": LIVE_CHART_MINUTES * 60 * 1000,
-      "1h": 60 * 60 * 1000,
-      "6h": 6 * 60 * 60 * 1000,
-      "24h": 24 * 60 * 60 * 1000,
-      "7d": 7 * 24 * 60 * 60 * 1000,
-      "30d": 30 * 24 * 60 * 60 * 1000,
-    };
-    const minTime = latestTime - windows[selectedRange];
+    const minTime = latestTime - RANGE_MS[selectedRange];
     const filtered = readings.filter((reading) => new Date(reading.recorded_at).getTime() >= minTime);
     return filtered.length > 0 ? filtered : readings.slice(-50);
   }, [readings, selectedRange]);
@@ -178,7 +190,12 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               className="eoc-input station-input"
             />
           </div>
-          <LiveReadingsStatus paused={live.paused} updatedAt={live.updatedAt} pollMs={live.pollMs} />
+          <LiveReadingsStatus
+            paused={live.paused}
+            updatedAt={live.updatedAt}
+            pollMs={live.pollMs}
+            socketConnected={live.socketConnected}
+          />
           <button type="button" className="btn btn-secondary" onClick={() => { void live.refresh(); }}>
             <RefreshCw size={14} />
             <span>Sync</span>
