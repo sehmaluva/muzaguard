@@ -372,6 +372,11 @@ PHONE_ENCRYPTION_KEY = os.environ.get("PHONE_ENCRYPTION_KEY", "")
 PHONE_HASH_KEY = os.environ.get("PHONE_HASH_KEY", "")
 
 SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "africastalking").strip().lower()
+# Minutes before the same alert level is sent again. A higher level is not held.
+ALERT_COOLDOWN_MINUTES = float(os.environ.get("ALERT_COOLDOWN_MINUTES", "30"))
+# Optional voice-note transcription. Empty means keyword matching only.
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+IKS_STT_MODEL = os.environ.get("IKS_STT_MODEL", "whisper-1").strip() or "whisper-1"
 AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "").strip()
 AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "").strip()
 AFRICASTALKING_SENDER_ID = os.environ.get("AFRICASTALKING_SENDER_ID")

@@ -1,5 +1,6 @@
 from django.urls import path
 
+from apps.alerts.sms_views import IncomingSmsWebhookView
 from .views import (
     CorroborationView,
     IksMediaDownloadView,
@@ -26,6 +27,7 @@ urlpatterns = [
         name="report-media",
     ),
     path("corroboration/", CorroborationView.as_view(), name="corroboration"),
+    path("sms/", IncomingSmsWebhookView.as_view(), name="sms"),
     path("ussd/", UssdCallbackView.as_view(), name="ussd"),
     path("ussd/events/", UssdCallbackView.as_view(), name="ussd-events"),
     path("whatsapp/", WhatsAppWebhookView.as_view(), name="whatsapp"),

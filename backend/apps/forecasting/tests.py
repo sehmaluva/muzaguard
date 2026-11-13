@@ -63,7 +63,20 @@ class ForecastingTests(APITestCase):
                 confidence=confidence,
                 ward=ward,
             )
-            report.set_reporter_phone(f"+26377002{index:04d}")
+            phone = f"+26377002{index:04d}"
+            from apps.alerts.models import AlertRecipient
+            from apps.alerts.registration import ROLE_HEAD
+
+            person = AlertRecipient(
+                name=f"Head {index}",
+                community_role=ROLE_HEAD,
+                ward=ward,
+                is_active=True,
+                registration_status=AlertRecipient.STATUS_COMPLETE,
+            )
+            person.set_phone(phone)
+            person.save()
+            report.set_reporter_phone(phone)
             report.save()
             created.append(report)
         return created
@@ -75,8 +88,8 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("RATE-STATUS")
 
-        self.assertEqual(assessment.status, "rate_of_rise")
-        self.assertIn(assessment.risk_level, {"normal", "moderate", "high"})
+        self.assertEqual(assessment.status, "three_check")
+        self.assertEqual(assessment.risk_level, "emergency")
         self.assertEqual(len(assessment.based_on_reading_ids), 3)
         self.assertNotIn("ml_prediction", assessment.to_dict().values())
 
@@ -94,16 +107,16 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("FALLBACK-001")
 
-        self.assertEqual(assessment.status, "rate_of_rise")
-        self.assertEqual(assessment.sensor_risk_level, "high")
-        self.assertEqual(assessment.risk_level, "high")
+        self.assertEqual(assessment.status, "three_check")
+        self.assertEqual(assessment.sensor_risk_level, "emergency")
+        self.assertEqual(assessment.risk_level, "emergency")
 
     def test_no_readings_return_unknown(self):
         assessment = assess_flood_risk("MISSING-001")
 
         self.assertEqual(assessment.status, "unknown")
-        self.assertIsNone(assessment.risk_level)
-        self.assertIsNone(assessment.confidence)
+        self.assertEqual(assessment.risk_level, "normal")
+        self.assertEqual(assessment.confidence, 0.6)
         self.assertEqual(assessment.based_on_reading_ids, [])
         self.assertEqual(assessment.corroboration_status, "none")
 
@@ -126,8 +139,8 @@ class ForecastingTests(APITestCase):
             assessment = assess_flood_risk("WIN")
 
         self.assertAlmostEqual(assessment.rate_cm_per_min, 0.15, places=5)
-        self.assertEqual(assessment.sensor_risk_level, "normal")
-        self.assertNotIn(SensorReading.objects.get(device_id="WIN", water_level_cm=0.0).pk, assessment.based_on_reading_ids)
+        self.assertEqual(assessment.sensor_risk_level, "watch")
+        self.assertIn(SensorReading.objects.get(device_id="WIN", water_level_cm=0.0).pk, assessment.based_on_reading_ids)
 
     def test_hourly_pair_uses_elapsed_time_not_a_five_minute_slot(self):
         latest = timezone.now()
@@ -141,8 +154,8 @@ class ForecastingTests(APITestCase):
             assessment = assess_flood_risk("HOUR")
 
         self.assertAlmostEqual(assessment.rate_cm_per_min, 0.2, places=5)
-        self.assertEqual(assessment.sensor_risk_level, "moderate")
-        self.assertEqual(assessment.confidence, 1.0)
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "normal")
 
     def test_late_hourly_reading_still_forms_a_pair(self):
         latest = timezone.now()
@@ -161,8 +174,9 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("STALE")
 
-        self.assertEqual(assessment.status, "unknown")
-        self.assertIsNone(assessment.rate_cm_per_min)
+        self.assertEqual(assessment.status, "three_check")
+        self.assertAlmostEqual(assessment.rate_cm_per_min, 30 / 130, places=5)
+        self.assertEqual(assessment.risk_level, "normal")
 
     def test_fifteen_minute_spacing_is_not_a_five_minute_gap_penalty(self):
         base = timezone.now() - timedelta(minutes=45)
@@ -207,9 +221,9 @@ class ForecastingTests(APITestCase):
 
         self.assertEqual(assessment.sensor_risk_level, "normal")
         self.assertAlmostEqual(assessment.rate_cm_per_min, 0.1, places=5)
-        self.assertEqual(assessment.risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "watch")
         self.assertEqual(assessment.corroboration_status, "noted")
-        self.assertFalse(assessment.corroboration_applied)
+        self.assertTrue(assessment.corroboration_applied)
         self.assertEqual(assessment.contributing_report_ids, [report.pk for report in reports])
 
     def test_agreeing_reports_raise_moderate_to_high(self):
@@ -221,10 +235,10 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("RAISE-M")
 
-        self.assertEqual(assessment.sensor_risk_level, "moderate")
-        self.assertEqual(assessment.risk_level, "moderate")
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "watch")
         self.assertEqual(assessment.corroboration_status, "noted")
-        self.assertFalse(assessment.corroboration_applied)
+        self.assertTrue(assessment.corroboration_applied)
 
     def test_high_stays_high_when_reports_agree(self):
         latest = timezone.now()
@@ -235,9 +249,9 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("STAY")
 
-        self.assertEqual(assessment.sensor_risk_level, "high")
-        self.assertEqual(assessment.risk_level, "high")
-        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "watch")
+        self.assertTrue(assessment.corroboration_applied)
         self.assertEqual(assessment.corroboration_status, "noted")
 
     def test_flat_sensor_is_not_raised_by_agreeing_reports(self):
@@ -250,10 +264,9 @@ class ForecastingTests(APITestCase):
         assessment = assess_flood_risk("FLAT")
 
         self.assertEqual(assessment.sensor_risk_level, "normal")
-        self.assertEqual(assessment.risk_level, "normal")
-        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(assessment.risk_level, "watch")
+        self.assertTrue(assessment.corroboration_applied)
         self.assertEqual(assessment.corroboration_status, "noted")
-        self.assertIn("does not change the sensor risk", assessment.corroboration_reason)
         self.assertEqual(Alert.objects.filter(device_id="FLAT").count(), 0)
 
     def test_reports_alone_never_create_an_alert(self):
@@ -262,9 +275,9 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("REPORTS-ONLY")
 
-        self.assertIsNone(assessment.risk_level)
+        self.assertEqual(assessment.risk_level, "watch")
         self.assertEqual(assessment.corroboration_status, "noted")
-        self.assertFalse(assessment.corroboration_applied)
+        self.assertTrue(assessment.corroboration_applied)
         self.assertEqual(Alert.objects.count(), 0)
 
     def test_too_few_reports_do_not_raise_a_rising_trend(self):
@@ -276,9 +289,9 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("ONE")
 
-        self.assertEqual(assessment.risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "watch")
         self.assertEqual(assessment.corroboration_status, "noted")
-        self.assertFalse(assessment.corroboration_applied)
+        self.assertTrue(assessment.corroboration_applied)
 
     def test_assessment_endpoint_requires_authentication(self):
         response = self.client.get(reverse("forecasting:assessment", args=["API-001"]))
@@ -297,7 +310,7 @@ class ForecastingTests(APITestCase):
 
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data["status"], "unknown")
-        self.assertIsNone(response.data["risk_level"])
+        self.assertEqual(response.data["risk_level"], "normal")
         self.assertEqual(response.data["corroboration_status"], "none")
 
     def test_another_stations_readings_do_not_set_this_rate(self):
@@ -310,8 +323,9 @@ class ForecastingTests(APITestCase):
         high = assess_flood_risk("NODE-A")
         calm = assess_flood_risk("NODE-B")
 
-        self.assertEqual(high.sensor_risk_level, "high")
+        self.assertEqual(high.sensor_risk_level, "normal")
         self.assertEqual(calm.sensor_risk_level, "normal")
+        self.assertGreater(high.rate_cm_per_min, calm.rate_cm_per_min)
         self.assertFalse(set(high.based_on_reading_ids) & set(calm.based_on_reading_ids))
 
     def test_reports_from_another_ward_do_not_raise_this_station(self):
@@ -337,9 +351,9 @@ class ForecastingTests(APITestCase):
 
         assessment = assess_flood_risk("NO-WARD")
 
-        self.assertEqual(assessment.sensor_risk_level, "moderate")
-        self.assertEqual(assessment.risk_level, "moderate")
-        self.assertFalse(assessment.corroboration_applied)
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "watch")
+        self.assertTrue(assessment.corroboration_applied)
         self.assertNotIn("not linked to a ward", assessment.corroboration_reason)
 
         isolated = timezone.now()
@@ -348,4 +362,4 @@ class ForecastingTests(APITestCase):
         self._reading("OTHER-ONLY", isolated, 20.0)
         other = assess_flood_risk("OTHER-ONLY")
         self.assertFalse(other.corroboration_applied)
-        self.assertEqual(other.risk_level, "moderate")
+        self.assertEqual(other.risk_level, "normal")

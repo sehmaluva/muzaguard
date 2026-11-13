@@ -199,68 +199,39 @@ def _headroom_level(device_id: str, shown, rate_level, latest):
 
 
 def assess_flood_risk(device_id: str, now=None) -> FloodAssessment:
-    """Assess one station from the rate-of-rise rule and current IKS reports.
+    """Three-check level for one station. SMS is sent by the alert service, not here."""
 
-    The window is anchored on the latest water-level reading, not on a fixed
-    count of rows. Corroboration uses wall-clock time so reports filed after
-    the previous packet are visible on the next reading.
-    """
+    from .three_check import station_decision
 
     moment = now or timezone.now()
-    summary = corroboration_summary_for_device(device_id, moment)
-    window = _window_for(device_id)
-    latest = (
-        SensorReading.objects.filter(device_id=device_id, water_level_cm__isnull=False)
-        .order_by("-recorded_at", "-created_at", "-pk")
-        .first()
-    )
-    if latest is None:
-        level, status, applied, reason, report_ids = apply_corroboration(None, None, summary)
-        return FloodAssessment(
-            status="unknown",
-            risk_level=level,
-            confidence=None,
-            explanation=reason or "No sensor readings are available for this device.",
-            based_on_reading_ids=[],
-            sensor_risk_level=None,
-            window_minutes=window,
-            corroboration_status=status,
-            corroboration_applied=applied,
-            corroboration_reason=reason,
-            contributing_report_ids=report_ids,
-            rise_cause="",
+    decision = station_decision(device_id, moment)
+    latest = decision["latest"]
+    iks = decision["iks_check"]
+    status = "three_check" if latest is not None or iks else "unknown"
+    reason = "Trusted flood-sign report." if iks else ""
+    cause = ""
+    if latest is not None and decision["rate_cm_per_min"] is not None:
+        cause = rise_cause_for(
+            device_id,
+            decision["rate_cm_per_min"],
+            latest.recorded_at,
+            _window_for(device_id),
         )
-
-    # Fetch twice the window so the one-interval grace can see the previous packet.
-    earliest = latest.recorded_at - timedelta(minutes=window * 2)
-    readings = list(
-        SensorReading.objects.filter(
-            device_id=device_id,
-            water_level_cm__isnull=False,
-            recorded_at__gte=earliest,
-        ).order_by("recorded_at", "pk")
-    )
-    rate = rate_of_rise_assessment(readings, window)
-    level, corr_status, applied, reason, report_ids = apply_corroboration(
-        rate.risk_level, rate.rate_cm_per_min, summary
-    )
-    level, headroom_note = _headroom_level(device_id, level, rate.risk_level, latest)
-    decision_status = "rate_of_rise" if rate.risk_level or level else "unknown"
     return FloodAssessment(
-        status=decision_status,
-        risk_level=level,
-        confidence=rate.confidence,
-        explanation=_compose(rate.explanation, reason, headroom_note),
-        based_on_reading_ids=rate.reading_ids,
-        sensor_risk_level=rate.risk_level,
-        rate_cm_per_min=rate.rate_cm_per_min,
-        window_minutes=rate.window_minutes,
-        elapsed_minutes=rate.elapsed_minutes,
-        corroboration_status=corr_status,
-        corroboration_applied=applied,
+        status=status,
+        risk_level=decision["risk_level"],
+        confidence=decision["confidence"],
+        explanation=decision["explanation"],
+        based_on_reading_ids=decision["based_on_reading_ids"],
+        sensor_risk_level=decision["sensor_risk_level"],
+        rate_cm_per_min=decision["rate_cm_per_min"],
+        window_minutes=_window_for(device_id),
+        elapsed_minutes=decision["elapsed_minutes"],
+        corroboration_status="noted" if iks else "none",
+        corroboration_applied=iks and decision["risk_level"] != decision["sensor_risk_level"],
         corroboration_reason=reason,
-        contributing_report_ids=report_ids,
-        reading_received_at=latest.created_at,
-        max_gap_minutes=rate.max_gap_minutes,
-        rise_cause=rise_cause_for(device_id, rate.rate_cm_per_min, latest.recorded_at, rate.window_minutes),
+        contributing_report_ids=decision["contributing_report_ids"],
+        reading_received_at=decision["reading_received_at"],
+        max_gap_minutes=decision["elapsed_minutes"],
+        rise_cause=cause,
     )

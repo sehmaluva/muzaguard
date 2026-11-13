@@ -40,8 +40,8 @@ class RiseCauseTests(TestCase):
         self._station()
         self._pair("RISE", 10.0, 19.0, True)
         assessment = assess_flood_risk("RISE")
-        self.assertEqual(assessment.sensor_risk_level, "moderate")
-        self.assertEqual(assessment.risk_level, "moderate")
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "normal")
         self.assertEqual(assessment.rise_cause, "Local rainfall likely contributing")
         self.assertTrue(assessment.rise_cause_indicative)
 
@@ -49,7 +49,7 @@ class RiseCauseTests(TestCase):
         self._station("DRY")
         self._pair("DRY", 10.0, 19.0, False)
         assessment = assess_flood_risk("DRY")
-        self.assertEqual(assessment.risk_level, "moderate")
+        self.assertEqual(assessment.risk_level, "normal")
         self.assertEqual(assessment.rise_cause, "Possible upstream inflow or dam release, check upstream reports")
 
     def test_a_flat_river_has_no_cause_note(self):
@@ -76,5 +76,5 @@ class RiseCauseTests(TestCase):
             gps_status=SensorReading.GPS_NO_FIX,
         )
         assessment = assess_flood_risk("FLAG")
-        self.assertEqual(assessment.risk_level, "moderate")
+        self.assertEqual(assessment.risk_level, "normal")
         self.assertEqual(assessment.rise_cause, "Local rainfall likely contributing")

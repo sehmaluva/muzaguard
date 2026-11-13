@@ -297,6 +297,13 @@ export const api = {
     return request<{ results: AlertRecord[]; count?: number }>(`/alerts/${query}`, token);
   },
 
+  allClear(token: string, deviceId: string): Promise<{ device_id: string; status: string; cleared_at: string }> {
+    return request(`/alerts/all-clear/${encodeURIComponent(deviceId)}/`, token, {
+      method: "POST",
+      body: "{}",
+    });
+  },
+
   queueAlert(
     token: string,
     deviceId: string

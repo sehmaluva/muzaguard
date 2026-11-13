@@ -158,13 +158,17 @@ def arm_attention(alert_id: int) -> None:
             countdown=countdown,
         )
     except Exception:
-        logger.exception("Could not schedule coordinator attention for alert %s", alert_id)
-        Alert.objects.filter(pk=alert_id).update(
-            routing_note=(
-                "The attention timer could not be scheduled. "
-                "Restarting the worker repairs overdue warnings. Nobody else was messaged."
-            )
+        logger.warning(
+            "Celery worker is not accepting tasks for alert %s. Sending the duty notice in this process.",
+            alert_id,
         )
+        try:
+            deliver_duty_notice.apply(args=[alert.pk, alert.attention_version])
+        except Exception:
+            logger.exception("Duty notice could not be sent for alert %s", alert_id)
+            Alert.objects.filter(pk=alert_id).update(
+                routing_note="Celery worker is not running, and the duty notice could not be sent in this process."
+            )
 
 
 def rearm_due_attention() -> int:

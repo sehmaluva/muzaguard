@@ -311,11 +311,14 @@ export default function App() {
                 const body = await api.queueAlert(token, deviceId);
                 await refresh();
                 if (Array.isArray(body)) {
-                  return body.length
-                    ? `Queued ${body.length} warning SMS for coordinator authorization.`
-                    : "No high-risk condition detected; alert not needed.";
+                  return body.length ? `Sent ${body.length} automatic warning SMS.` : "No alert was sent.";
                 }
-                return body.detail || "Warning queued.";
+                return body.detail || "Warning sent.";
+              }}
+              onAllClear={async () => {
+                await api.allClear(token, deviceId);
+                await refresh();
+                return "All clear. Alerts stay quiet until the level returns to normal.";
               }}
               onNavigateToHydrology={() => navigate("hydrology")}
               onNavigateToForecast={() => navigate("forecast")}
@@ -360,8 +363,8 @@ export default function App() {
                 await refresh();
                 if (Array.isArray(body)) {
                   return body.length
-                    ? `Queued ${body.length} warning SMS for coordinator authorization.`
-                    : "No high-risk condition detected; alert not needed.";
+                    ? `Sent ${body.length} automatic warning SMS.`
+                    : "No alert was sent.";
                 }
                 return body.detail || "Warning queued.";
               }}

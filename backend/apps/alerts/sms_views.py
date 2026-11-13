@@ -129,28 +129,34 @@ class IncomingSmsWebhookView(APIView):
                     reply_message = exc.message
                     reply_parts = [reply_message]
                 else:
-                    action = "report"
-                    created = create_report(
-                        indicator=indicators[0] if indicators else None,
-                        matched_indicators=indicators,
-                        source=IksReport.SOURCE_USSD,
-                        confidence=confidence,
-                        location=location,
-                        phone=phone,
-                        raw_message=raw_text,
-                        notes="Reported via inbound SMS",
-                    )
-                    if created is None:
-                        action = "fallback"
-                        reply_message = (
-                            "MuzaGuard could not save that report. Please send it again. "
-                            "Hatina kukwanisa kuchengeta chirevo. Tumirai zvakare."
-                        )
-                    elif mode == "unclassified":
-                        reply_message = unclassified_reply()
+                    from apps.iks.trusted import REJECTION, trusted_recipient
+
+                    if trusted_recipient(phone) is None:
+                        action = "rejected"
+                        reply_message = REJECTION
+                        reply_parts = [reply_message]
                     else:
-                        reply_message = iks_confirmation(indicators, confidence)
-                    reply_parts = [reply_message]
+                        action = "report"
+                        created = create_report(
+                            indicator=indicators[0] if indicators else None,
+                            matched_indicators=indicators,
+                            source=IksReport.SOURCE_SMS,
+                            confidence=confidence,
+                            location=location,
+                            phone=phone,
+                            raw_message=raw_text,
+                            notes="Reported via inbound SMS",
+                        )
+                        if created is None:
+                            action = "fallback"
+                            reply_message = (
+                                "MuzaGuard could not save that report. Please send it again."
+                            )
+                        elif mode == "unclassified":
+                            reply_message = unclassified_reply()
+                        else:
+                            reply_message = iks_confirmation(indicators, confidence)
+                        reply_parts = [reply_message]
 
         # Send automated SMS response back to user. Registration is several
         # short parts so each one fits in a single SMS.

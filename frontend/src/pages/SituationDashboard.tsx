@@ -42,6 +42,7 @@ interface SituationDashboardProps {
   canDecide: boolean;
   onRefresh: () => Promise<void>;
   onQueueAlert: () => Promise<string>;
+  onAllClear?: () => Promise<string>;
   onNavigateToHydrology: () => void;
   onNavigateToForecast: () => void;
   onNavigateToIks: () => void;
@@ -78,7 +79,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   alerts,
   canDecide,
   onRefresh,
-  onQueueAlert,
+  onAllClear,
   onNavigateToHydrology,
   onNavigateToForecast,
   onNavigateToIks,
@@ -152,14 +153,14 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
   };
 
   const handleQueue = async () => {
-    if (!canDecide) return;
+    if (!canDecide || !onAllClear) return;
     setIsQueueing(true);
     setActionMessage(null);
     try {
-      const msg = await onQueueAlert();
+      const msg = await onAllClear();
       setActionMessage(msg);
     } catch (err) {
-      setActionMessage(err instanceof Error ? err.message : "Failed to queue alert.");
+      setActionMessage(err instanceof Error ? err.message : "All clear could not be saved.");
     } finally {
       setIsQueueing(false);
     }
@@ -203,10 +204,10 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <RefreshCw size={14} className={isRefreshing ? "spin" : ""} />
             <span>{isRefreshing ? "Syncing…" : "Refresh"}</span>
           </button>
-          {canDecide ? (
+          {canDecide && onAllClear ? (
             <button type="button" className="btn btn-primary" onClick={handleQueue} disabled={isQueueing}>
               <AlertTriangle size={15} />
-              <span>{isQueueing ? "Evaluating…" : "Queue warning"}</span>
+              <span>{isQueueing ? "Clearing…" : "All clear"}</span>
             </button>
           ) : null}
         </div>

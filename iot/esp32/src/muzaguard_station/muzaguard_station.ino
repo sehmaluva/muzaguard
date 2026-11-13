@@ -80,6 +80,8 @@ float hum = NAN;
 
 bool flashOn = false;
 unsigned long tRain = 0, tWater = 0, tDht = 0, tPrint = 0, tFlash = 0, tSend = 0, tWifi = 0;
+// 0 normal, 1 watch, 2 warning, 3 emergency. Local danger gap forces 3.
+int serverLevel = 0;
 bool firstSendDone = false;
 
 // ---------- Helpers ----------
@@ -180,38 +182,54 @@ void updateDht()
   tempC = dht.readTemperature();
 }
 
-void updateOutputs(unsigned long now)
+int effectiveLevel()
 {
-  bool buzz = false;
+  // Danger gap is a local emergency even when the network is down.
+  if (USE_ULTRASONIC && distanceCm >= 0 && distanceCm <= DANGER_GAP_CM)
+    return 3;
+  return serverLevel;
+}
 
-  digitalWrite(PIN_G1, waterAlarm ? LOW : HIGH);
-  digitalWrite(PIN_G2, waterAlarm ? LOW : HIGH);
-  digitalWrite(PIN_AMBER, raining ? HIGH : LOW);
-
-  if (waterAlarm)
+bool buzzerOnNow(unsigned long now)
+{
+  int level = effectiveLevel();
+  if (level <= 0)
   {
-    digitalWrite(PIN_RED, flashOn ? HIGH : LOW);
-    if (flashOn)
-      buzz = true;
-  }
-  else
-  {
-    digitalWrite(PIN_RED, LOW);
-  }
-
-  if (rainBeepActive)
-  {
+    if (!rainBeepActive)
+      return false;
     unsigned long t = now - rainStartMs;
     if (t >= 900)
     {
       rainBeepActive = false;
+      return false;
     }
-    else if ((t / 150) % 2 == 0)
-    {
-      buzz = true; // three short beeps
-    }
+    return (t / 150) % 2 == 0;
   }
+  if (level == 1)
+  {
+    // Watch: one short beep every 4 seconds.
+    return (now % 4000UL) < 120UL;
+  }
+  if (level == 2)
+  {
+    // Warning: two short beeps, then a pause.
+    unsigned long phase = now % 3000UL;
+    return phase < 120UL || (phase >= 240UL && phase < 360UL);
+  }
+  // Emergency: fast alarm.
+  return ((now / 150UL) % 2UL) == 0UL;
+}
 
+void updateOutputs(unsigned long now)
+{
+  int level = effectiveLevel();
+  bool buzz = buzzerOnNow(now);
+  bool alarm = level >= 3 || waterAlarm;
+
+  digitalWrite(PIN_G1, alarm ? LOW : HIGH);
+  digitalWrite(PIN_G2, alarm ? LOW : HIGH);
+  digitalWrite(PIN_AMBER, raining || level == 1 || level == 2 ? HIGH : LOW);
+  digitalWrite(PIN_RED, alarm && flashOn ? HIGH : LOW);
   digitalWrite(PIN_BUZZER, buzz ? HIGH : LOW);
 }
 
@@ -339,7 +357,7 @@ void sendToMuzaGuard(unsigned long now)
   bool dhtValid = USE_DHT && !isnan(tempC) && !isnan(hum);
   bool gpsFix = USE_GPS && gps.location.isValid() && gps.location.age() < 10000 &&
                 !(gps.location.lat() == 0.0 && gps.location.lng() == 0.0);
-  bool buzzerOn = waterAlarm || rainBeepActive;
+  bool buzzerOn = effectiveLevel() > 0 || waterAlarm || rainBeepActive;
 
   char body[768];
   size_t used = 0;
@@ -408,7 +426,18 @@ void sendToMuzaGuard(unsigned long now)
   Serial.printf("API   : sending %s\n", body);
   int code = http.POST((uint8_t *)body, used);
   if (code == 201)
-    Serial.println("API   : saved (201)");
+  {
+    String reply = http.getString();
+    if (reply.indexOf("\"alert_level\":\"emergency\"") >= 0 || reply.indexOf("\"alert_level\": \"emergency\"") >= 0)
+      serverLevel = 3;
+    else if (reply.indexOf("\"alert_level\":\"warning\"") >= 0 || reply.indexOf("\"alert_level\": \"warning\"") >= 0)
+      serverLevel = 2;
+    else if (reply.indexOf("\"alert_level\":\"watch\"") >= 0 || reply.indexOf("\"alert_level\": \"watch\"") >= 0)
+      serverLevel = 1;
+    else
+      serverLevel = 0;
+    Serial.printf("API   : saved (201) level %d\n", serverLevel);
+  }
   else if (code == 401)
     Serial.println("API   : 401 wrong or missing DEVICE_KEY");
   else if (code == 403)

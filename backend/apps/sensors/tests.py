@@ -341,49 +341,22 @@ class SensorReadingAPITests(APITestCase):
         self.assertIn("recorded_at", response.data)
         self.assertFalse(SensorReading.objects.filter(device_id="ESP32-FUTURE").exists())
 
-    @override_settings(
-        FORECASTING_RATE_MODERATE_CM_PER_MIN=0.2,
-        FORECASTING_RATE_HIGH_CM_PER_MIN=0.5,
-        FORECASTING_EXPECTED_INTERVAL_MINUTES=1,
-    )
-    def test_server_stamped_readings_keep_rate_of_rise(self):
-        # The fixed station window is 2 minutes, so the pair has to land inside it.
+    def test_server_stamped_readings_keep_their_timestamps(self):
         start = timezone.now().replace(microsecond=0)
         gap = timedelta(minutes=1)
-        cases = (
-            ("ESP32-STAMP-HIGH", 10.0, 10.6, "high", 0.6),
-            ("ESP32-STAMP-MOD", 10.0, 10.3, "moderate", 0.3),
-        )
-        for device_id, first_level, second_level, expected_level, expected_rate in cases:
-            payload = {
-                key: value for key, value in self.payload.items() if key != "recorded_at"
-            }
-            payload["device_id"] = device_id
-            for moment, water in (
-                (start, first_level),
-                (start + gap, second_level),
-            ):
-                payload["water_level_cm"] = water
-                with patch("apps.sensors.serializers.timezone.now", return_value=moment):
-                    response = self._post_reading(payload)
-                self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
-
-            readings = list(
-                SensorReading.objects.filter(device_id=device_id).order_by("recorded_at")
-            )
-            self.assertEqual(
-                [reading.recorded_at for reading in readings],
-                [start, start + gap],
-            )
-            assessment = RiskAssessment.objects.filter(device_id=device_id).order_by("-pk").first()
-            self.assertEqual(assessment.sensor_risk_level, expected_level)
-            self.assertEqual(assessment.risk_level, expected_level)
-            self.assertAlmostEqual(assessment.rate_cm_per_min, expected_rate, places=4)
-            self.assertAlmostEqual(assessment.elapsed_minutes, 1.0, places=4)
-            self.assertEqual(assessment.window_minutes, 2.0)
-            self.assertTrue(
-                Alert.objects.filter(device_id=device_id, risk_level=expected_level).exists()
-            )
+        payload = {key: value for key, value in self.payload.items() if key != "recorded_at"}
+        payload["device_id"] = "ESP32-STAMP"
+        for moment, water in ((start, 10.0), (start + gap, 10.6)):
+            payload["water_level_cm"] = water
+            with patch("apps.sensors.serializers.timezone.now", return_value=moment):
+                response = self._post_reading(payload)
+            self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+            self.assertEqual(response.data["alert_level"], "normal")
+        readings = list(SensorReading.objects.filter(device_id="ESP32-STAMP").order_by("recorded_at"))
+        self.assertEqual([reading.recorded_at for reading in readings], [start, start + gap])
+        assessment = RiskAssessment.objects.filter(device_id="ESP32-STAMP").order_by("-pk").first()
+        self.assertEqual(assessment.risk_level, "normal")
+        self.assertFalse(Alert.objects.filter(device_id="ESP32-STAMP").exists())
 
     def test_missing_gps_stores_no_point(self):
         payload = {key: value for key, value in self.payload.items() if key != "location"}

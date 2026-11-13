@@ -18,6 +18,7 @@ from .views import (
     AlertRejectView,
     AlertRetryFailedView,
     SmsChannelSettingsView,
+    AlertAllClearView,
     AlertTriggerView,
     WhatsAppTestSendView,
 )
@@ -27,6 +28,7 @@ app_name = "alerts"
 urlpatterns = [
     path("latency-trials.csv", AlertLatencyExportView.as_view(), name="latency-trials"),
     path("trigger/<str:device_id>/", AlertTriggerView.as_view(), name="trigger"),
+    path("all-clear/<str:device_id>/", AlertAllClearView.as_view(), name="all-clear"),
     path("escalate-check/", AlertEscalationCheckView.as_view(), name="escalate-check"),
     path("sms/incoming/", IncomingSmsWebhookView.as_view(), name="sms-incoming"),
     path("sms-channels/", SmsChannelSettingsView.as_view(), name="sms-channels"),
