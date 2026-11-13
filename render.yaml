@@ -17,6 +17,8 @@ services:
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
+    # HTTP and WebSocket on one ASGI process. Celery stays on the worker service.
+    dockerCommand: daphne -b 0.0.0.0 -p 8000 config.asgi:application
     plan: starter
     region: frankfurt
     # Database-free. /api/health/ stays for the dashboard and does query Neon.

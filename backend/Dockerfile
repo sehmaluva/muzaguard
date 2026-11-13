@@ -34,4 +34,6 @@ RUN mkdir -p /app/staticfiles /app/media
 EXPOSE 8000
 
 ENTRYPOINT ["/app/entrypoint.sh"]
-CMD ["gunicorn", "config.wsgi:application", "--bind", "0.0.0.0:8000", "--workers", "3", "--timeout", "120"]
+# Daphne serves HTTP and WebSocket on one port. The entrypoint binds $PORT.
+# A Celery worker overrides this command and does not start Daphne.
+CMD ["daphne", "-b", "0.0.0.0", "-p", "8000", "config.asgi:application"]

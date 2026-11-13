@@ -121,7 +121,9 @@ LOCAL_APPS = [
     "apps.analytics",
 ]
 
-INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+# Daphne must be listed before django.contrib.staticfiles so runserver and
+# the production process share one ASGI application (HTTP + WebSocket).
+INSTALLED_APPS = ["daphne", "channels"] + DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 
 # ---------------------------------------------------------------------------
@@ -445,3 +447,19 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 15 * 60  # 15 minutes
 CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_ALWAYS_EAGER", False)
 CELERY_TASK_EAGER_PROPAGATES = True
+
+# Live dashboard fan-out. REDIS_URL selects Redis in deployed environments.
+# Tests and machines without Redis use the in-process layer so HTTP ingest
+# still succeeds and WebSocket tests do not need a broker.
+_REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+if TESTING or not _REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+    }
+else:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [_REDIS_URL]},
+        }
+    }

@@ -342,16 +342,17 @@ class SensorReadingAPITests(APITestCase):
         self.assertFalse(SensorReading.objects.filter(device_id="ESP32-FUTURE").exists())
 
     @override_settings(
-        FORECASTING_RATE_WINDOW_MINUTES=60,
         FORECASTING_RATE_MODERATE_CM_PER_MIN=0.2,
         FORECASTING_RATE_HIGH_CM_PER_MIN=0.5,
-        FORECASTING_EXPECTED_INTERVAL_MINUTES=15,
+        FORECASTING_EXPECTED_INTERVAL_MINUTES=1,
     )
     def test_server_stamped_readings_keep_rate_of_rise(self):
+        # The fixed station window is 2 minutes, so the pair has to land inside it.
         start = timezone.now().replace(microsecond=0)
+        gap = timedelta(minutes=1)
         cases = (
-            ("ESP32-STAMP-HIGH", 10.0, 20.0, "high", 10.0 / 15.0),
-            ("ESP32-STAMP-MOD", 10.0, 14.0, "moderate", 4.0 / 15.0),
+            ("ESP32-STAMP-HIGH", 10.0, 10.6, "high", 0.6),
+            ("ESP32-STAMP-MOD", 10.0, 10.3, "moderate", 0.3),
         )
         for device_id, first_level, second_level, expected_level, expected_rate in cases:
             payload = {
@@ -360,7 +361,7 @@ class SensorReadingAPITests(APITestCase):
             payload["device_id"] = device_id
             for moment, water in (
                 (start, first_level),
-                (start + timedelta(minutes=15), second_level),
+                (start + gap, second_level),
             ):
                 payload["water_level_cm"] = water
                 with patch("apps.sensors.serializers.timezone.now", return_value=moment):
@@ -372,14 +373,14 @@ class SensorReadingAPITests(APITestCase):
             )
             self.assertEqual(
                 [reading.recorded_at for reading in readings],
-                [start, start + timedelta(minutes=15)],
+                [start, start + gap],
             )
             assessment = RiskAssessment.objects.filter(device_id=device_id).order_by("-pk").first()
             self.assertEqual(assessment.sensor_risk_level, expected_level)
             self.assertEqual(assessment.risk_level, expected_level)
             self.assertAlmostEqual(assessment.rate_cm_per_min, expected_rate, places=4)
-            self.assertAlmostEqual(assessment.elapsed_minutes, 15.0, places=4)
-            self.assertEqual(assessment.window_minutes, 60.0)
+            self.assertAlmostEqual(assessment.elapsed_minutes, 1.0, places=4)
+            self.assertEqual(assessment.window_minutes, 2.0)
             self.assertTrue(
                 Alert.objects.filter(device_id=device_id, risk_level=expected_level).exists()
             )
@@ -503,3 +504,59 @@ class SensorReadingAPITests(APITestCase):
         reading = SensorReading.objects.get(device_id="ESP32-REAL")
         self.assertFalse(reading.is_simulated)
         self.assertFalse(response.data["is_simulated"])
+
+    def _seed_levels(self, device_id, count):
+        start = timezone.now().replace(microsecond=0) - timedelta(minutes=count)
+        for index in range(count):
+            SensorReading.objects.create(
+                device_id=device_id,
+                water_level_cm=float(index),
+                recorded_at=start + timedelta(minutes=index),
+            )
+        return start
+
+    def test_max_points_thins_history_and_keeps_both_ends(self):
+        self._seed_levels("ESP32-HISTORY", 21)
+        self._authenticate_viewer()
+        response = self.client.get(
+            self.post_url,
+            {"device_id": "ESP32-HISTORY", "max_points": 10},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        levels = [item["water_level_cm"] for item in response.data["results"]]
+        self.assertEqual(response.data["count"], 10)
+        self.assertEqual(len(levels), 10)
+        self.assertEqual(levels[0], 20.0)
+        self.assertIn(0.0, levels)
+        self.assertLess(len(levels), 21)
+        self.assertEqual(levels, sorted(levels, reverse=True))
+
+    def test_max_points_respects_since_before_thinning(self):
+        start = self._seed_levels("ESP32-SINCE", 21)
+        self._authenticate_viewer()
+        since = (start + timedelta(minutes=16)).isoformat()
+        response = self.client.get(
+            self.post_url,
+            {"device_id": "ESP32-SINCE", "since": since, "max_points": 10},
+        )
+        self.assertEqual(response.status_code, status.HTTP_200_OK, response.data)
+        levels = [item["water_level_cm"] for item in response.data["results"]]
+        self.assertEqual(levels, [20.0, 19.0, 18.0, 17.0, 16.0])
+
+    def test_invalid_max_points_is_rejected(self):
+        self._authenticate_viewer()
+        for raw in ("9", "1001", "0", "-3", "abc", "10.5"):
+            response = self.client.get(self.post_url, {"max_points": raw})
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST, raw)
+            self.assertIn("max_points", response.data)
+
+    def test_max_points_bounds_are_accepted(self):
+        self._seed_levels("ESP32-BOUNDS", 5)
+        self._authenticate_viewer()
+        for raw in ("10", "1000"):
+            response = self.client.get(
+                self.post_url,
+                {"device_id": "ESP32-BOUNDS", "max_points": raw},
+            )
+            self.assertEqual(response.status_code, status.HTTP_200_OK, raw)
+            self.assertEqual(response.data["count"], 5)
