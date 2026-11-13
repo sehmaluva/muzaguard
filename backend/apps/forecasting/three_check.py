@@ -87,7 +87,6 @@ def trusted_report_ids(device_id: str, moment):
             is_active=True,
             registration_status=AlertRecipient.STATUS_COMPLETE,
             community_role__in=(ROLE_HEAD, ROLE_COORDINATOR, ROLE_IKS_PROVIDER),
-            iks_banned=False,
         ).values_list("phone_hash", flat=True)
     )
     trusted.discard("")
@@ -255,7 +254,7 @@ def evaluate_station(device_id: str, now=None) -> dict:
             },
             "trusted_iks": {
                 "met": bool(decision["iks_check"]),
-                "detail": "Recent report from a village headman, chief, or IKS provider who is not banned.",
+                "detail": "Recent report from a village headman, chief, or IKS provider.",
             },
         },
     }
