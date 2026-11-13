@@ -52,8 +52,10 @@ for i in range(max_retries):
 print("==> Could not connect to Database within timeout. Continuing anyway...")
 EOF
 
-# Only run migrations and collectstatic on the web backend, not on celery workers
-if [ "$1" = "gunicorn" ] || [ "$1" = "python" ]; then
+# Only run migrations and collectstatic on the web backend, not on celery workers.
+# Daphne is the web server (HTTP + WebSocket). Gunicorn remains available for
+# an HTTP-only override and does not serve WebSockets.
+if [ "$1" = "gunicorn" ] || [ "$1" = "daphne" ] || [ "$1" = "python" ]; then
     echo "==> Running Django database migrations..."
     python manage.py migrate --noinput
 
@@ -63,10 +65,14 @@ if [ "$1" = "gunicorn" ] || [ "$1" = "python" ]; then
     echo "==> Ensuring default users (admin, rescue, viewer) exist..."
     python manage.py create_demo_users
 
+    PORT="${PORT:-8000}"
     if [ "$1" = "gunicorn" ]; then
-        PORT="${PORT:-8000}"
         echo "==> Starting Gunicorn on 0.0.0.0:${PORT}..."
         exec gunicorn config.wsgi:application --bind "0.0.0.0:${PORT}" --workers 3 --timeout 120
+    fi
+    if [ "$1" = "daphne" ]; then
+        echo "==> Starting Daphne on 0.0.0.0:${PORT}..."
+        exec daphne -b 0.0.0.0 -p "${PORT}" config.asgi:application
     fi
 fi
 
