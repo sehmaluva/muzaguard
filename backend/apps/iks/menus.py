@@ -56,6 +56,12 @@ def save_language(recipient, conversation, language):
 
 
 def save_report(recipient, state, channel, language, message_id=''):
+    from apps.alerts.trusted import channel_block_reason
+    from apps.iks.services import ReportError
+
+    blocked = channel_block_reason(recipient.phone_number)
+    if blocked:
+        raise ReportError(blocked)
     from .services import create_report
     indicator = Indicator.objects.get(code=state['code'], active=True)
     result = create_report(indicator=indicator, source=channel, confidence=state['confidence'],
@@ -136,7 +142,11 @@ def ussd_turn(text, phone, session_id=''):
     if state['step'] == 'send':
         key = 'ussd:'+hashlib.sha256(conv.ussd_token.encode()).hexdigest()
         _, created = MenuReceipt.objects.get_or_create(key=key)
-        if created: save_report(recipient, state, 'ussd', language)
+        if created:
+            try:
+                save_report(recipient, state, 'ussd', language)
+            except Exception as exc:
+                return 'END ' + str(getattr(exc, 'message', exc))
         return 'END '+strings(language)['thanks']
     body = ussd_screen(state,language)
     # Never truncate or silently hide options; tests check every reachable screen.
@@ -207,8 +217,13 @@ def whatsapp_turn(phone, text, message_id=''):
     elif state.get('step')=='confidence' and token in [f'confidence:{i}' for i in range(1,6)]:
         state.update(step='confirm',confidence=int(token[-1]))
     elif state.get('step')=='confirm' and token=='confirm:send':
-        save_report(recipient,state,'whatsapp',language,message_id)
-        saved=True;reply=strings(language)['thanks'];state={'step':'main'}
+        try:
+            save_report(recipient,state,'whatsapp',language,message_id)
+        except Exception as exc:
+            reply = str(getattr(exc, 'message', exc))
+            state={'step':'main'}
+        else:
+            saved=True;reply=strings(language)['thanks'];state={'step':'main'}
     elif state.get('step')=='confirm' and token=='confirm:change':state={'step':'group'}
     elif token=='confirm:cancel':
         state={'step':'main'};reply=strings(language)['cancelled']

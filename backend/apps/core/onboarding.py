@@ -3,8 +3,8 @@
 Edit the text here. Every channel says the same things, in the language the
 person chose:
 
-- This is MuzaGuard flood early warning for Chadereka Ward 1.
-- They will receive flood warnings that a coordinator has approved, by SMS
+- This is MuzaGuard flood early warning for Muzarabani District.
+- They will receive automatic flood warnings by SMS
   or WhatsApp, in that language.
 - They can report an indigenous-knowledge observation by typing what they
   see, or by sending an indicator code and a confidence from 1 to 5.
@@ -36,27 +36,27 @@ def _language(language: str) -> str:
 # prefix that Africa's Talking expects, and each one is at most 182 characters.
 _USSD_SCREENS = {
     LANG_ENGLISH: (
-        "CON MuzaGuard flood early warning, Chadereka Ward 1. Coordinator-approved warnings by SMS, in English. Type what you see, or a code and 1-5. WhatsApp: photo or voice note.\n1 Next",
+        "CON MuzaGuard flood early warning, Muzarabani District. Automatic warnings by SMS, in English. Type what you see, or a code and 1-5. WhatsApp: photo or voice note.\n1 Next",
         "CON Your number is stored encrypted and shown masked. Used only for flood warnings, not shared. Only admins can change it.\n1 Accept",
-        "END Registered for Chadereka Ward 1. STOP or KANZURA stops warnings.",
+        "END Registered in Muzarabani. STOP or KANZURA stops warnings.",
     ),
     LANG_SHONA: (
-        "CON MuzaGuard yambiro yemafashamo, Chadereka Ward 1. Yambiro dzakatenderwa nemurongi neSMS muChiShona. Tumirai zvamunoona, kana kodhi ne 1-5. WhatsApp: mufananidzo kana izwi.\n1 Enda",
+        "CON MuzaGuard yambiro yemafashamo, Muzarabani. Yambiro dzega neSMS muChiShona. Tumirai zvamunoona, kana kodhi ne 1-5. WhatsApp: mufananidzo kana izwi.\n1 Enda",
         "CON Nhamba yenyu inochengetwa yakavanzika, inoratidzwa yakafukidzwa. Inoshandiswa yambiro chete, haishambadzwi. Admin chete anogona kuichinja.\n1 Bvumai",
-        "END Makanyoreswa muChadereka Ward 1. STOP kana KANZURA kunomisa yambiro.",
+        "END Makanyoreswa muMuzarabani. STOP kana KANZURA kunomisa yambiro.",
     ),
 }
 
 # SMS parts. Each part is one SMS of at most 160 characters.
 _SMS_PARTS = {
     LANG_ENGLISH: (
-        "MuzaGuard flood early warning for Chadereka Ward 1. You are registered for coordinator-approved flood warnings by SMS, in English.",
+        "MuzaGuard flood early warning for Muzarabani District. You are registered for automatic flood warnings by SMS, in English.",
         "On WhatsApp, type menu and choose a group, sign and confidence. Photos and voice notes remain available for review.",
         "Your number is stored encrypted, shown only masked, used only for flood warnings, and not shared. Only admins can change it.",
         "Reply STOP or KANZURA to stop these warnings.",
     ),
     LANG_SHONA: (
-        "MuzaGuard yambiro yemafashamo yeChadereka Ward 1. Makanyoreswa kugamuchira yambiro dzakatenderwa nemurongi, neSMS, muChiShona.",
+        "MuzaGuard yambiro yemafashamo yeMuzarabani. Makanyoreswa kugamuchira yambiro dzega, neSMS, muChiShona.",
         "PaWhatsApp nyorai menyu, mosarudza boka, chiratidzo nechivimbo. Munogona kutumira mufananidzo kana izwi.",
         "Nhamba yenyu inochengetwa yakavanzika, inoratidzwa yakafukidzwa, yambiro chete, uye haishambadzwi. Admin chete anogona kuichinja.",
         "Tumirai STOP kana KANZURA kuti mumise yambiro idzi.",

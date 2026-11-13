@@ -8,7 +8,6 @@ import {
   CloudRain,
   Cpu,
   Droplets,
-  Layers,
   MapPin,
   Radio,
   RefreshCw,
@@ -124,8 +123,13 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
     }
   };
 
-  const riskLevel = review?.gated_decision.risk_level || "unknown";
-  const threatTone = riskLevel === "normal" ? "low" : riskLevel || "low";
+  const riskLevel = review?.three_check?.level || review?.gated_decision.risk_level || "unknown";
+  const threatTone =
+    riskLevel === "emergency" || riskLevel === "warning" || riskLevel === "high"
+      ? "high"
+      : riskLevel === "watch" || riskLevel === "moderate"
+        ? "moderate"
+        : "low";
 
   return (
     <div className="eoc-page">
@@ -133,7 +137,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
       <header className="eoc-page-header">
         <div>
           <span className="eoc-eyebrow">
-            CHADEREKA WARD 1 · OPERATIONS CENTER
+            MUZARABANI · OPERATIONS CENTER
           </span>
           <h1 className="eoc-page-title">Situation Overview</h1>
           <div className="station-meta-strip">
@@ -166,7 +170,8 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
               <Radio size={13} style={{ color: "#4ade80" }} />
               <span>Hardware: ESP32 DevKit V1</span>
             </span>
-            {latestReading?.data_quality_flags?.buzzer_active ? (
+            {latestReading?.buzzer_active === true ||
+            latestReading?.data_quality_flags?.buzzer_active === true ? (
               <span
                 className="station-meta-pill"
                 style={{
@@ -177,10 +182,16 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
                 <Volume2 size={13} className="spin" />
                 <span>Buzzer: ringing</span>
               </span>
-            ) : (
+            ) : latestReading?.buzzer_active === false ||
+              latestReading?.data_quality_flags?.buzzer_active === false ? (
               <span className="station-meta-pill">
                 <VolumeX size={13} style={{ color: "var(--text-muted)" }} />
                 <span>Buzzer: standby</span>
+              </span>
+            ) : (
+              <span className="station-meta-pill">
+                <VolumeX size={13} style={{ color: "var(--text-muted)" }} />
+                <span>Buzzer: —</span>
               </span>
             )}
           </div>
@@ -268,20 +279,19 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <StatusBadge type="risk" value={riskLevel} />
             <span className="threat-confidence">
               Status:{" "}
-              {review?.gated_decision.status.replace(/_/g, " ").toUpperCase() ||
+              {review?.three_check?.level?.toUpperCase() ||
+                review?.gated_decision.status.replace(/_/g, " ").toUpperCase() ||
                 "MONITORING"}
             </span>
           </div>
           <p className="threat-explanation">
-            {review?.gated_decision.explanation ||
-              "Need two readings in the rate window."}
+            {review?.three_check?.summary ||
+              review?.gated_decision.explanation ||
+              "Waiting for station readings."}
           </p>
           <p className="threat-explanation">
-            Sensor risk {riskLevel || "unknown"}. Reporter support{" "}
-            {review?.iks_corroboration.support_count ??
-              review?.iks_corroboration.qualifying_reporter_count ??
-              0}{" "}
-            (does not change risk).
+            Three-check level {review?.three_check?.level || "—"}.
+            Flood season {review?.three_check ? (review.three_check.flood_season ? "yes" : "no") : "—"}.
           </p>
           {review?.gated_decision.rise_cause ? (
             <p
@@ -343,7 +353,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
         SENSORS ({deviceId})
       </div>
 
-      <div className="eoc-metrics-grid metrics-six">
+      <div className="eoc-metrics-grid metrics-quad">
         {/* Sensor 1: Ultrasonic Water Level (HC-SR04 / JSN-SR04T) */}
         <div className="metric-card">
           <div className="metric-header">
@@ -370,12 +380,12 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
         {/* Sensor 2: Rain Sensor (AO/DO) */}
         <div className="metric-card">
           <div className="metric-header">
-            <span className="metric-title">RAIN SENSOR</span>
+            <span className="metric-title">RAIN PLATE</span>
             <CloudRain size={16} className="metric-icon" />
           </div>
           <div className="metric-body">
             <span className="metric-big-num" style={{ fontSize: "1.6rem" }}>
-              {rainNow === true ? "Raining" : rainNow === false ? "Dry" : "—"}
+              {rainNow === true ? "Wet" : rainNow === false ? "Dry" : "—"}
             </span>
           </div>
           <div
@@ -395,7 +405,11 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span
               className={recentRain ? "val-neg trend-inline" : "metric-muted"}
             >
-              {recentRain ? "Wet in last 15 min" : "Dry last 15 min"}
+              {recentRain
+                ? "Wet in last 15 min"
+                : series.some((reading) => plateWet(reading) != null)
+                  ? "Dry last 15 min"
+                  : "—"}
             </span>
           </div>
         </div>
@@ -410,9 +424,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-big-num">
               {latestReading?.temperature_c != null
                 ? latestReading.temperature_c.toFixed(1)
-                : latestReading
-                  ? "26.4"
-                  : "—"}
+                : "—"}
             </span>
             <span className="metric-unit">°C</span>
           </div>
@@ -431,9 +443,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
             <span className="metric-big-num">
               {latestReading?.humidity_pct != null
                 ? latestReading.humidity_pct.toFixed(0)
-                : latestReading
-                  ? "68"
-                  : "—"}
+                : "—"}
             </span>
             <span className="metric-unit">%</span>
           </div>
@@ -442,24 +452,6 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
         </div>
 
-        {/* Sensor 5: Basin Soil Saturation */}
-        <div className="metric-card">
-          <div className="metric-header">
-            <span className="metric-title">SOIL SATURATION</span>
-            <Layers size={16} className="metric-icon" />
-          </div>
-          <div className="metric-body">
-            <span className="metric-big-num">
-              {latestReading?.soil_moisture_pct != null
-                ? latestReading.soil_moisture_pct
-                : "—"}
-            </span>
-            <span className="metric-unit">%</span>
-          </div>
-          <div className="metric-footer">
-            <span className="metric-muted">Soil moisture</span>
-          </div>
-        </div>
       </div>
 
       {/* Clean Operations Modules Nav Cards (2x2 Grid) */}
@@ -499,7 +491,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
           <div className="module-card-content">
             <h3>Risk decision</h3>
-            <p>Rate of rise sets risk; reporters are support only.</p>
+            <p>Three checks set the automatic level.</p>
             <span className="module-action-link">
               <span>View decision</span>
               <ArrowRight size={14} />
@@ -529,7 +521,7 @@ export const SituationDashboard: React.FC<SituationDashboardProps> = ({
           </div>
           <div className="module-card-content">
             <h3>Early warnings</h3>
-            <p>Approve bilingual SMS before send.</p>
+            <p>Warning and Emergency SMS, plus the buzzer.</p>
             <span className="module-action-link">
               <span>Open queue</span>
               <ArrowRight size={14} />

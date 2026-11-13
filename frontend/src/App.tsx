@@ -269,7 +269,7 @@ export default function App() {
           </button>
           <div className="eoc-mobile-brand">
             <strong>MuzaGuard</strong>
-            <span>Chadereka Ward 1</span>
+            <span>Muzarabani</span>
           </div>
         </header>
         <RiverFlowBackground />
@@ -343,7 +343,7 @@ export default function App() {
               isAdmin={isAdmin}
               onOpenOverview={(id) => {
                 setDeviceId(id);
-                navigate("situation");
+                navigate("hydrology");
               }}
             />
           ) : null}

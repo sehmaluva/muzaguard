@@ -59,6 +59,7 @@ class AlertRecipientSerializer(serializers.ModelSerializer):
             "ward",
             "village",
             "community_role",
+            "iks_banned",
             "registration_status",
             "registration_step",
             "consent_at",

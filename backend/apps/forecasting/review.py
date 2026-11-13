@@ -8,6 +8,7 @@ from apps.sensors.serializers import SensorReadingSerializer
 from .baselines import persistence_baseline, threshold_baseline
 from .decision import assess_flood_risk, corroboration_summary_for_device
 from .fallback import rate_window_minutes
+from .three_check import evaluate_station
 
 
 def build_review(device_id: str):
@@ -35,4 +36,5 @@ def build_review(device_id: str):
         "threshold_baseline": threshold_baseline(readings),
         "persistence_baseline": persistence_baseline(readings),
         "iks_corroboration": corroboration_summary_for_device(device_id),
+        "three_check": evaluate_station(device_id),
     }

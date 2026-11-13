@@ -40,6 +40,7 @@ function communityRoleLabel(key?: string): string {
   if (key === "community_member") return "Community member";
   if (key === "village_head") return "Village head";
   if (key === "ward_coordinator") return "Ward coordinator";
+  if (key === "iks_provider") return "IKS provider";
   return "—";
 }
 
@@ -216,6 +217,16 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       });
     } finally {
       setFormSubmitting(false);
+    }
+  };
+
+  const setIksAccess = async (item: AlertRecipientRecord, patch: Partial<AlertRecipientRecord>) => {
+    if (!token) return;
+    try {
+      const saved = await api.updateRecipient(token, item.id, patch);
+      setRecipients((current) => current.map((row) => (row.id === saved.id ? { ...row, ...saved } : row)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The IKS setting could not be saved.");
     }
   };
 
@@ -585,7 +596,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
             <Users size={22} className="text-muted" />
           </div>
           <div className="metric-hint">
-            Chadereka Ward 1
+            Muzarabani District
           </div>
         </div>
 
@@ -868,7 +879,12 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
 
                         <td style={{ fontSize: "0.82rem" }}>{wardLabel(item.ward)}</td>
                         <td style={{ fontSize: "0.82rem" }}>{item.village || "—"}</td>
-                        <td style={{ fontSize: "0.82rem" }}>{communityRoleLabel(item.community_role)}</td>
+                        <td style={{ fontSize: "0.82rem" }}>
+                          {communityRoleLabel(item.community_role)}
+                          {item.iks_banned ? (
+                            <span className="badge badge-risk-high badge-sm" style={{ marginLeft: 6 }}>IKS banned</span>
+                          ) : null}
+                        </td>
                         <td>
                           <span
                             className="badge"
@@ -1010,6 +1026,33 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                         {canManage && (
                           <td style={{ textAlign: "right" }}>
                             <div style={{ display: "inline-flex", gap: "6px" }}>
+                              {item.community_role === "iks_provider" ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                                  onClick={() => void setIksAccess(item, { community_role: "community_member" })}
+                                >
+                                  Revoke IKS provider
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                                  onClick={() => void setIksAccess(item, { community_role: "iks_provider", iks_banned: false })}
+                                >
+                                  Grant IKS provider
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                className="btn btn-secondary btn-sm"
+                                style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                                onClick={() => void setIksAccess(item, { iks_banned: !item.iks_banned })}
+                              >
+                                {item.iks_banned ? "Unban" : "Ban IKS"}
+                              </button>
                               <button
                                 type="button"
                                 className="btn btn-dark btn-sm"
@@ -1208,9 +1251,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   <option value="community_member">Community member</option>
                   <option value="village_head">Village head</option>
                   <option value="ward_coordinator">Ward coordinator</option>
+                  <option value="iks_provider">IKS provider</option>
                 </select>
                 <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                  Self-declared role. Does not grant login.
+                  Trusted IKS roles are assigned here. Self-registration stays a community member.
                 </span>
               </div>
             </div>
@@ -1639,9 +1683,10 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                     <option value="community_member">Community member</option>
                     <option value="village_head">Village head</option>
                     <option value="ward_coordinator">Ward coordinator</option>
+                    <option value="iks_provider">IKS provider</option>
                   </select>
                   <span style={{ display: "block", marginTop: "4px", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                    Self-declared. No dashboard access.
+                    IKS provider, village head, and ward coordinator may file flood signs.
                   </span>
                 </div>
                 <div>

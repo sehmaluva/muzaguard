@@ -697,6 +697,12 @@ def ingest_whatsapp_message(
     are refused by the webhook before they reach this function.
     """
 
+    from apps.alerts.trusted import channel_block_reason
+
+    blocked = channel_block_reason(phone)
+    if blocked:
+        raise ReportError(blocked)
+
     wamid = (message_id or "").strip()
     if wamid:
         existing = IksReport.objects.filter(whatsapp_message_id=wamid).first()

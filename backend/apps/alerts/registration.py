@@ -44,6 +44,7 @@ WARD_OTHER = "other"
 ROLE_MEMBER = "community_member"
 ROLE_HEAD = "village_head"
 ROLE_COORDINATOR = "ward_coordinator"
+ROLE_IKS_PROVIDER = "iks_provider"
 
 # Numbered choices. ``aliases`` are extra spellings accepted on SMS.
 WARDS = (
@@ -93,7 +94,17 @@ COMMUNITY_ROLES = (
         "label_sn": "Murongi weward",
         "aliases": ("ward coordinator", "coordinator", "murongi", "murongi weward"),
     },
+    {
+        "key": ROLE_IKS_PROVIDER,
+        "number": "4",
+        "label_en": "IKS provider",
+        "label_sn": "Mupi weIKS",
+        "aliases": ("iks provider", "iks", "focal person", "focal"),
+    },
 )
+
+# Shown on SMS, USSD, and WhatsApp. Privileged numbers are not accepted there.
+SELF_SERVICE_ROLES = tuple(item for item in COMMUNITY_ROLES if item["key"] == ROLE_MEMBER)
 
 WARD_CHOICES = tuple((item["key"], item["label_en"]) for item in WARDS)
 COMMUNITY_ROLE_CHOICES = tuple((item["key"], item["label_en"]) for item in COMMUNITY_ROLES)
@@ -162,6 +173,14 @@ def match_community_role(raw: str) -> str | None:
     return _match_listed(raw, COMMUNITY_ROLES)
 
 
+def match_self_service_role(raw: str) -> str | None:
+    """Self-registration can only store a community member."""
+
+    if match_community_role(raw) == ROLE_MEMBER:
+        return ROLE_MEMBER
+    return None
+
+
 def clean_person_name(raw: str) -> str:
     text = " ".join((raw or "").replace("*", " ").split())
     if not NAME_MIN <= len(text) <= NAME_MAX:
@@ -226,15 +245,15 @@ def question(step: str, language: str, *, invalid: bool = False) -> str:
         return "Nyorai musha wenyu (2-60):" if shona else "Enter your village (2-60 characters):"
     if step == STEP_ROLE:
         head = (
-            "Pindurai 1, 2, kana 3."
+            "Pindurai 1. Mukana weIKS unopiwa neadmin."
             if shona and invalid
-            else "Basa renyu (haripi mukana wedashboard)."
+            else "Munonyoreswa semunhu wemunharaunda. Admin anopa IKS."
             if shona
-            else "Reply 1, 2, or 3."
+            else "Reply 1. An admin assigns IKS access."
             if invalid
-            else "Your role (self-declared, no dashboard access)."
+            else "You register as a community member. An admin assigns IKS access."
         )
-        return f"{head}\n{_numbered(COMMUNITY_ROLES, language)}"
+        return f"{head}\n{_numbered(SELF_SERVICE_ROLES, language)}"
     return language_prompt()
 
 
@@ -355,7 +374,7 @@ def ussd_registration_screen(extra_parts, phone: str, language: str) -> str:
         name=collected[STEP_NAME],
         ward=collected[STEP_WARD],
         village=collected[STEP_VILLAGE],
-        community_role=collected[STEP_ROLE],
+        community_role=ROLE_MEMBER,
         language=language,
         source=AlertRecipient.REG_USSD,
         channel=AlertRecipient.CHANNEL_SMS,
@@ -381,7 +400,7 @@ def _parse_ussd_step(step: str, value: str) -> str:
     if step == STEP_VILLAGE:
         return clean_village(value)
     if step == STEP_ROLE:
-        return match_community_role(value) or ""
+        return match_self_service_role(value) or ""
     if step == STEP_CONSENT:
         return "1" if _accepted(value) else ""
     return ""
@@ -398,11 +417,11 @@ def save_completed_registration(
     source: str,
     channel: str,
 ):
-    """Store a finished registration.
+    """Store a finished self-registration.
 
     The routing ``role`` is set only when the row is new, and only to
-    community. A self-declared ward coordinator does not become a dashboard
-    user and does not become a primary alert contact.
+    community. The community role is always a community member. Village head,
+    ward coordinator, and IKS provider are assigned later in the directory.
     """
 
     from apps.alerts.models import AlertRecipient
@@ -424,7 +443,7 @@ def save_completed_registration(
     recipient.name = name
     recipient.ward = ward
     recipient.village = village
-    recipient.community_role = community_role
+    recipient.community_role = ROLE_MEMBER
     recipient.preferred_language = language if language in dict(AlertRecipient.LANG_CHOICES) else LANG_ENGLISH
     recipient.registration_status = AlertRecipient.STATUS_COMPLETE
     recipient.registration_step = AlertRecipient.STEP_DONE
@@ -453,7 +472,7 @@ def completion_text(recipient) -> str:
             f"{how} STOP kana KANZURA kunomisa yambiro."
         )
     return (
-        f"You are registered. {details} Role: {role} (self-declared, no dashboard access). "
+        f"You are registered. {details} Role: {role}. IKS reporting needs an admin. "
         f"{how} STOP or KANZURA stops warnings."
     )
 
@@ -583,7 +602,7 @@ def _apply_whatsapp_answer(recipient, text: str, message_id: str) -> str:
         return question(STEP_ROLE, language)
 
     if step == STEP_ROLE:
-        community_role = match_community_role(raw)
+        community_role = match_self_service_role(raw)
         if not community_role:
             recipient.save()
             return question(STEP_ROLE, language, invalid=True)
@@ -756,13 +775,10 @@ def parse_sms_registration(text: str):
     name = clean_person_name(kept[0])
     ward = match_ward(kept[1])
     village_parts = kept[2:]
-    community_role = ROLE_MEMBER
-    if len(village_parts) >= 2:
-        role = match_community_role(village_parts[-1])
-        if role is None:
-            return {"ok": False, "language": language, "keyword": keyword}
-        community_role = role
+    if len(village_parts) >= 2 and match_community_role(village_parts[-1]):
+        # A typed role is not trusted access. It is dropped.
         village_parts = village_parts[:-1]
+    community_role = ROLE_MEMBER
     village = clean_village(" ".join(village_parts))
     if not name or not ward or not village:
         return {"ok": False, "language": language, "keyword": keyword}
@@ -784,13 +800,13 @@ def sms_format_example(language: str, keyword: str = "REG") -> str:
         return (
             f"MuzaGuard: Tumirai {word} Zita, Ward, Musha. "
             f"Muenzaniso: NYORESA Tendai Moyo, Ward 1, Mapurazi village. "
-            "Munogona kuwedzera basa: munhu wemunharaunda, sabhuku, kana murongi weward. "
+            "Munonyoreswa semunhu wemunharaunda. Admin anopa IKS. "
             f"Kutumira {word} kunoreva kuti munobvuma chiziviso ichi: {notice}"
         )
     return (
         f"MuzaGuard: Send {word} Name, Ward, Village. "
         "Example: REG Tendai Moyo, Ward 1, Mapurazi village. "
-        "You can add a role: community member, village head, or ward coordinator. "
+        "You are registered as a community member. An admin assigns IKS access. "
         f"Sending {word} means you accept this notice: {notice}"
     )
 
@@ -808,7 +824,7 @@ def sms_success_reply(recipient, keyword: str) -> str:
         )
     consent = f"Sending {word} means you accept this notice: {notice}"
     return (
-        f"You are registered. {details} Role: {role} (self-declared, no dashboard access). "
+        f"You are registered. {details} Role: {role}. IKS reporting needs an admin. "
         f"{consent} STOP or KANZURA stops warnings."
     )
 

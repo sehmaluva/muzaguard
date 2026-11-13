@@ -1,8 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Download, RefreshCw, Waves } from "lucide-react";
-import { ClimateChart } from "../components/charts/ClimateChart";
 import { HydroChart } from "../components/charts/HydroChart";
-import { LIVE_CHART_MINUTES, chartScaleFor } from "../components/charts/chartData";
+import { WeatherChart } from "../components/charts/WeatherChart";
+import { LIVE_CHART_MINUTES, chartScaleFor, rainPlateLabel } from "../components/charts/chartData";
 import { Pagination } from "../components/Pagination";
 import { LiveReadingsStatus } from "../components/LiveReadingsStatus";
 import { LIVE_READING_POLL_MS, useLiveDeviceReadings } from "../hooks/useLiveReadings";
@@ -17,6 +17,47 @@ interface HydrologyPageProps {
 type TimeRangePreset = "15m" | "1h" | "6h" | "24h" | "7d" | "30d" | "all";
 
 const RANGES: TimeRangePreset[] = ["15m", "1h", "6h", "24h", "7d", "30d", "all"];
+
+function csvCell(value: string | number) {
+  const text = String(value);
+  if (/[",\n\r]/.test(text)) return `"${text.replace(/"/g, '""')}"`;
+  return text;
+}
+
+function levelStatus(level: number | null | undefined, watch: number, danger: number) {
+  if (level == null) return "UNKNOWN";
+  if (level >= danger) return "DANGER";
+  if (level >= watch) return "WATCH";
+  return "NORMAL";
+}
+
+function StatusPill({ status }: { status: ReturnType<typeof levelStatus> }) {
+  return (
+    <span
+      className={`badge badge-sm ${
+        status === "DANGER"
+          ? "badge-risk-high"
+          : status === "WATCH"
+            ? "badge-risk-moderate"
+            : status === "UNKNOWN"
+              ? "badge-muted"
+              : "badge-risk-low"
+      }`}
+    >
+      {status}
+    </span>
+  );
+}
+
+function formatReadingTime(isoString?: string) {
+  if (!isoString) return "—";
+  return new Date(isoString).toLocaleString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
 
 export const HydrologyPage: React.FC<HydrologyPageProps> = ({
   token,
@@ -84,47 +125,22 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
 
   const handleExportCsv = () => {
     if (!visibleReadings.length) return;
-    const headers = [
-      "ID",
-      "Device ID",
-      "Timestamp",
-      "Water Level (cm)",
-      "Rain sensor",
-      "Temp (°C)",
-      "Humidity (%)",
-      "Soil Moisture (%)",
-      "Latitude",
-      "Longitude",
-    ];
+    const headers = ["Time", "Level (cm)", "Rain", "Temp (°C)", "Humidity (%)", "Status"];
     const rows = visibleReadings.map((reading) => [
-      reading.id,
-      reading.device_id,
-      reading.recorded_at,
-      reading.water_level_cm ?? "",
-      reading.rain_detected === true || reading.data_quality_flags?.rain_detected ? "Raining" : reading.rain_detected === false ? "Dry" : "",
-      reading.temperature_c ?? "",
-      reading.humidity_pct ?? "",
-      reading.soil_moisture_pct ?? "",
-      reading.location?.lat ?? "",
-      reading.location?.lng ?? "",
+      formatReadingTime(reading.recorded_at),
+      reading.water_level_cm == null ? "—" : reading.water_level_cm.toFixed(1),
+      rainPlateLabel(reading),
+      reading.temperature_c == null ? "—" : reading.temperature_c.toFixed(1),
+      reading.humidity_pct == null ? "—" : reading.humidity_pct.toFixed(0),
+      levelStatus(reading.water_level_cm, chartScale.watch, chartScale.danger),
     ]);
-    const csvContent = [headers.join(","), ...rows.map((row) => row.join(","))].join("\n");
+    const csvContent = [headers, ...rows].map((row) => row.map(csvCell).join(",")).join("\n");
     const link = document.createElement("a");
     link.setAttribute("href", `data:text/csv;charset=utf-8,${encodeURI(csvContent)}`);
     link.setAttribute("download", `water_level_${deviceId}_${Date.now()}.csv`);
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-  };
-
-  const formatDate = (isoString?: string) => {
-    if (!isoString) return "";
-    return new Date(isoString).toLocaleString("en-GB", {
-      day: "2-digit",
-      month: "short",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
   };
 
   // Pagination for readings table
@@ -207,7 +223,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
             ) : (
               <span className="metric-muted">Stable</span>
             )}
-            {stats.lastAt ? <span className="metric-muted">Last reading {formatDate(stats.lastAt)}</span> : null}
+            {stats.lastAt ? <span className="metric-muted">Last reading {formatReadingTime(stats.lastAt)}</span> : null}
           </div>
         </div>
         <div className="metric-card">
@@ -283,7 +299,7 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
           <div className="graph-inspector-card">
             <div className="inspector-item">
               <span className="inspector-label">Time</span>
-              <span className="inspector-value">{formatDate(activeReading.recorded_at)}</span>
+              <span className="inspector-value">{formatReadingTime(activeReading.recorded_at)}</span>
             </div>
             <div className="inspector-item">
               <span className="inspector-label">Level</span>
@@ -292,20 +308,24 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
               </span>
             </div>
             <div className="inspector-item">
-              <span className="inspector-label">Rain sensor</span>
+              <span className="inspector-label">Rain</span>
+              <span className="inspector-value">{rainPlateLabel(activeReading)}</span>
+            </div>
+            <div className="inspector-item">
+              <span className="inspector-label">Temp</span>
               <span className="inspector-value">
-                {activeReading.rain_detected === true || activeReading.data_quality_flags?.rain_detected
-                  ? "Raining"
-                  : activeReading.rain_detected === false || activeReading.data_quality_flags?.rain_detected === false
-                    ? "Dry"
-                    : "—"}
+                {activeReading.temperature_c != null ? `${activeReading.temperature_c.toFixed(1)} °C` : "—"}
               </span>
             </div>
             <div className="inspector-item">
-              <span className="inspector-label">Soil</span>
+              <span className="inspector-label">Humidity</span>
               <span className="inspector-value">
-                {activeReading.soil_moisture_pct != null ? `${activeReading.soil_moisture_pct}%` : "—"}
+                {activeReading.humidity_pct != null ? `${activeReading.humidity_pct.toFixed(0)}%` : "—"}
               </span>
+            </div>
+            <div className="inspector-item">
+              <span className="inspector-label">Status</span>
+              <StatusPill status={levelStatus(activeReading.water_level_cm, chartScale.watch, chartScale.danger)} />
             </div>
           </div>
         ) : null}
@@ -315,16 +335,17 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
         <div className="eoc-panel chart-panel">
           <div className="eoc-panel-header">
             <div>
-              <span className="panel-kicker">CATCHMENT</span>
-              <h3>Rainfall and soil moisture</h3>
+              <span className="panel-kicker">STATION WEATHER</span>
+              <h3>Temperature, humidity, and rain plate</h3>
             </div>
             <div className="chart-legend chart-legend-inline">
-              <span><i className="swatch swatch-rain" /> Rain mm</span>
-              <span><i className="swatch swatch-soil" /> Soil %</span>
+              <span><i className="swatch swatch-temp" /> Temp °C</span>
+              <span><i className="swatch swatch-humidity" /> Humidity %</span>
+              <span><i className="swatch swatch-plate" /> Rain plate wet</span>
             </div>
           </div>
           <div className="chart-shell">
-            <ClimateChart readings={visibleReadings} />
+            <WeatherChart readings={visibleReadings} />
           </div>
         </div>
 
@@ -341,39 +362,25 @@ export const HydrologyPage: React.FC<HydrologyPageProps> = ({
                 <tr>
                   <th>Time</th>
                   <th>Level (cm)</th>
-                  <th>Rain (mm)</th>
+                  <th>Rain</th>
                   <th>Temp (°C)</th>
                   <th>Humidity</th>
-                  <th>Soil</th>
                   <th>Status</th>
                 </tr>
               </thead>
               <tbody>
                 {paginatedReadings.map((reading) => {
                   const value = reading.water_level_cm;
-                  const status = value == null ? "UNKNOWN" : value >= chartScale.danger ? "DANGER" : value >= chartScale.watch ? "WATCH" : "NORMAL";
+                  const status = levelStatus(value, chartScale.watch, chartScale.danger);
                   return (
                     <tr key={reading.id}>
-                      <td>{formatDate(reading.recorded_at)}</td>
+                      <td>{formatReadingTime(reading.recorded_at)}</td>
                       <td><strong>{value == null ? "—" : value.toFixed(1)}</strong></td>
-                      <td>{reading.rain_detected === true || reading.data_quality_flags?.rain_detected ? "Raining" : reading.rain_detected === false || reading.data_quality_flags?.rain_detected === false ? "Dry" : "—"}</td>
+                      <td>{rainPlateLabel(reading)}</td>
                       <td>{reading.temperature_c != null ? `${reading.temperature_c.toFixed(1)}°C` : "—"}</td>
                       <td>{reading.humidity_pct != null ? `${reading.humidity_pct.toFixed(0)}%` : "—"}</td>
-                      <td>{reading.soil_moisture_pct ?? 0}%</td>
                       <td>
-                        <span
-                          className={`badge badge-sm ${
-                            status === "DANGER"
-                              ? "badge-risk-high"
-                              : status === "WATCH"
-                                ? "badge-risk-moderate"
-                                : status === "UNKNOWN"
-                                  ? "badge-muted"
-                                  : "badge-risk-low"
-                          }`}
-                        >
-                          {status}
-                        </span>
+                        <StatusPill status={status} />
                       </td>
                     </tr>
                   );
