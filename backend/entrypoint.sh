@@ -1,6 +1,13 @@
 #!/bin/bash
 set -e
 
+# Render's Docker Command replaces the image ENTRYPOINT. render.yaml invokes
+# this script explicitly so migrate still runs. If a host instead keeps the
+# ENTRYPOINT and passes this path as the first argument, drop that repeat.
+case "${1:-}" in
+  /app/entrypoint.sh|entrypoint.sh) shift ;;
+esac
+
 echo "==> Muzaguard Backend Entrypoint starting..."
 
 # Wait for PostGIS database to be ready and auto-enable extension

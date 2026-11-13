@@ -181,6 +181,17 @@ class RolePermissionTests(TestCase):
         )
 
 
+class ApiErrorShapeTests(SimpleTestCase):
+    def test_unknown_api_route_is_json_not_html(self):
+        response = self.client.get("/api/not-a-real-route/")
+        self.assertEqual(response.status_code, 404)
+        self.assertIn("application/json", response["Content-Type"])
+        body = response.content.lstrip().lower()
+        self.assertFalse(body.startswith(b"<!doctype"))
+        self.assertFalse(body.startswith(b"<html"))
+        self.assertEqual(response.json()["detail"], "Request failed (404).")
+
+
 class LivenessTests(SimpleTestCase):
     def test_healthz_responds_without_using_the_database(self):
         response = self.client.get("/healthz/")

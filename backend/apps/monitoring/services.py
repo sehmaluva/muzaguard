@@ -1,5 +1,6 @@
 """Per-station map summary. One station's readings never enter another's rate."""
 
+import logging
 from datetime import timedelta
 
 from django.conf import settings
@@ -10,6 +11,8 @@ from apps.forecasting.decision import assess_flood_risk
 from apps.monitoring.models import MonitoringNode
 from apps.monitoring.profile import STATION_PROFILE
 from apps.sensors.models import SensorReading
+
+logger = logging.getLogger(__name__)
 
 WARD_LABELS = dict(WARD_CHOICES)
 _ALERT_LEVELS = {"moderate", "high"}
@@ -170,9 +173,63 @@ def summarize_node(node: MonitoringNode, now=None) -> dict:
     }
 
 
+def _unavailable_summary(node: MonitoringNode) -> dict:
+    """A station row the map can still list when that station's summary fails.
+
+    A bad geometry or a missing column (alerts 0013/0014 before migrate) must
+    not turn the whole ``/api/monitoring/nodes/`` response into an HTML 500.
+    """
+
+    return {
+        "device_id": node.device_id,
+        "name": node.name or node.device_id,
+        "ward": node.ward or "",
+        "ward_label": ward_label(node.ward or ""),
+        "village": node.village or "",
+        "is_simulated": node.is_simulated,
+        "indoor_demo": STATION_PROFILE["indoor_demo"],
+        "demo_height_cm": STATION_PROFILE["demo_height_cm"],
+        "demo_watch_cm": STATION_PROFILE["demo_watch_cm"],
+        "demo_danger_cm": STATION_PROFILE["demo_danger_cm"],
+        "demo_rate_window_minutes": STATION_PROFILE["demo_rate_window_minutes"],
+        "has_node_key": bool(node.node_key_hash),
+        "hardware_note": node.hardware_note or "",
+        "association": "simulated" if node.is_simulated else "unassigned",
+        "association_note": "This station could not be summarized.",
+        "contact": "silent",
+        "alert_level": None,
+        "alert_state": "none",
+        "decision_status": "unknown",
+        "rate_cm_per_min": None,
+        "decision_explanation": "This station could not be summarized.",
+        "corroboration_status": "none",
+        "corroboration_reason": "",
+        "water_level_cm": None,
+        "last_reading_at": None,
+        "reading_age_minutes": None,
+        "gps": {
+            "status": "none",
+            "lat": None,
+            "lng": None,
+            "fix_at": None,
+            "satellites": None,
+            "from_reading_at": None,
+            "is_last_known": False,
+            "label": "No reading yet",
+        },
+        "map_point": None,
+    }
+
+
 def summarize_nodes(now=None) -> dict:
     moment = now or timezone.now()
-    nodes = [summarize_node(node, now=moment) for node in MonitoringNode.objects.all()]
+    nodes = []
+    for node in MonitoringNode.objects.all():
+        try:
+            nodes.append(summarize_node(node, now=moment))
+        except Exception:
+            logger.exception("Station summary failed for %s", node.device_id)
+            nodes.append(_unavailable_summary(node))
     counts = {"reporting": 0, "stale": 0, "alert": 0, "silent": 0, "simulated": 0}
     for node in nodes:
         if node["is_simulated"]:

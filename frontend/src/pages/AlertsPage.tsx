@@ -66,18 +66,18 @@ function SmsChannelPanel({ token }: { token: string }) {
   };
 
   return (
-    <form className="eoc-panel nodes-setup-form" onSubmit={save} aria-label="SMS providers" style={{ marginBottom: 16 }}>
+    <form className="eoc-panel sms-channel-panel" onSubmit={save} aria-label="SMS providers">
       <h3>Public SMS providers</h3>
-      <label>
+      <label className="sms-channel-field">
         Primary provider
         <select value={primary} onChange={(event) => setPrimary(event.target.value)}>
           <option value="twilio">Twilio (primary)</option>
           <option value="africastalking">Africa's Talking</option>
         </select>
       </label>
-      <label className="nodes-check">
+      <label className="sms-channel-check">
         <input type="checkbox" checked={secondary} onChange={(event) => setSecondary(event.target.checked)} />
-        Also send on the other provider
+        <span>Also send on the other provider</span>
       </label>
       <p className="nodes-note">
         {configured ? "Twilio credentials are set." : "Twilio credentials not set — Twilio sends will fail."}
