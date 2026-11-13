@@ -5,7 +5,13 @@ from django.utils import timezone
 from rest_framework.test import APITestCase
 
 from apps.alerts.models import AlertRecipient
-from apps.alerts.registration import ROLE_HEAD, ROLE_IKS_PROVIDER, ROLE_MEMBER, ROLE_NGO
+from apps.alerts.registration import (
+    ROLE_COORDINATOR,
+    ROLE_HEAD,
+    ROLE_IKS_PROVIDER,
+    ROLE_MEMBER,
+    ROLE_NGO,
+)
 from apps.alerts.services import recipients_for_broadcast
 from apps.forecasting.three_check import station_decision
 from apps.iks.models import IksReport, Indicator
@@ -19,13 +25,12 @@ class ReporterAccessTests(APITestCase):
         seed_indicators()
         MonitoringNode.objects.create(device_id="NODE-ROLE", name="Station", ward="ward_1", is_simulated=False)
 
-    def _person(self, phone, role, *, banned=False):
+    def _person(self, phone, role):
         person = AlertRecipient(
             name="Person",
             community_role=role,
             ward="ward_1",
             is_active=True,
-            iks_banned=banned,
             registration_status=AlertRecipient.STATUS_COMPLETE,
         )
         person.set_phone(phone)
@@ -64,22 +69,27 @@ class ReporterAccessTests(APITestCase):
         self.assertEqual(report.data["action"], "rejected")
         self.assertEqual(IksReport.objects.count(), 0)
 
-    def test_village_headman_and_iks_provider_can_file(self):
+    def test_village_head_chief_and_iks_provider_can_file(self):
         self._person("+263771110204", ROLE_HEAD)
+        self._person("+263771110206", ROLE_COORDINATOR)
         self._person("+263771110205", ROLE_IKS_PROVIDER)
         self.assertIsNotNone(trusted_recipient("+263771110204"))
+        self.assertIsNotNone(trusted_recipient("+263771110206"))
         self.assertIsNotNone(trusted_recipient("+263771110205"))
         self.assertEqual(self._sms("0771110204").data["action"], "report")
+        self.assertEqual(self._sms("0771110206").data["action"], "report")
         self.assertEqual(self._sms("0771110205").data["action"], "report")
-        self.assertEqual(IksReport.objects.count(), 2)
+        self.assertEqual(IksReport.objects.count(), 3)
         head = station_decision("NODE-ROLE", timezone.now())
         self.assertTrue(head["iks_check"])
         self.assertGreaterEqual(len(head["contributing_report_ids"]), 1)
 
-    def test_banned_village_headman_cannot_file_or_count(self):
-        self._person("+263771110206", ROLE_HEAD, banned=True)
-        self.assertIsNone(trusted_recipient("+263771110206"))
-        self.assertEqual(self._sms("0771110206").data["action"], "rejected")
+    def test_demoted_iks_provider_cannot_file_or_count(self):
+        person = self._person("+263771110207", ROLE_IKS_PROVIDER)
+        person.community_role = ROLE_MEMBER
+        person.save(update_fields=["community_role"])
+        self.assertIsNone(trusted_recipient("+263771110207"))
+        self.assertEqual(self._sms("0771110207").data["action"], "rejected")
         indicator = Indicator.objects.get(code="R1")
         stored = IksReport(
             indicator=indicator,
@@ -89,7 +99,7 @@ class ReporterAccessTests(APITestCase):
             confidence=4,
             ward="ward_1",
         )
-        stored.set_reporter_phone("+263771110206")
+        stored.set_reporter_phone("+263771110207")
         stored.save()
         decision = station_decision("NODE-ROLE", timezone.now())
         self.assertFalse(decision["iks_check"])

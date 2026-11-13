@@ -19,12 +19,10 @@ services:
     dockerContext: ./backend
     # HTTP and WebSocket on one ASGI process. Celery stays on the worker service.
     # Render's Docker Command replaces the image ENTRYPOINT, so a bare
-    # `daphne -p 8000` never runs entrypoint.sh: migrations (including alerts
-    # 0013/0014) are skipped, and the process ignores $PORT. The proxy then
-    # answers with an HTML error page. The dashboard reports that as
+    # `daphne -p 8000` never runs entrypoint.sh: migrations are skipped, and the
+    # process ignores $PORT. The proxy then answers with an HTML error page. The
+    # dashboard reports that as
     # "API endpoint /monitoring/nodes/ returned HTML instead of JSON."
-    # A real station also queries iks_banned inside the node summary, so a
-    # missed 0014 migrate turns that one route into an HTML 500.
     dockerCommand: /app/entrypoint.sh daphne
     plan: starter
     region: frankfurt

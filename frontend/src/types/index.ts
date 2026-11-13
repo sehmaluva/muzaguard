@@ -292,7 +292,6 @@ export interface AlertRecipientRecord {
   ward?: string;
   village: string;
   community_role?: string;
-  iks_banned?: boolean;
   registration_status?: "in_progress" | "complete" | string;
   registration_step?: string;
   consent_at?: string | null;

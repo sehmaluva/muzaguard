@@ -882,9 +882,6 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                         <td style={{ fontSize: "0.82rem" }}>{item.village || "—"}</td>
                         <td style={{ fontSize: "0.82rem" }}>
                           {communityRoleLabel(item.community_role)}
-                          {item.iks_banned ? (
-                            <span className="badge badge-risk-high badge-sm" style={{ marginLeft: 6 }}>IKS banned</span>
-                          ) : null}
                         </td>
                         <td>
                           <span
@@ -1041,19 +1038,11 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                                   type="button"
                                   className="btn btn-secondary btn-sm"
                                   style={{ padding: "4px 8px", fontSize: "0.75rem" }}
-                                  onClick={() => void setIksAccess(item, { community_role: "iks_provider", iks_banned: false })}
+                                  onClick={() => void setIksAccess(item, { community_role: "iks_provider" })}
                                 >
                                   Grant IKS provider
                                 </button>
                               )}
-                              <button
-                                type="button"
-                                className="btn btn-secondary btn-sm"
-                                style={{ padding: "4px 8px", fontSize: "0.75rem" }}
-                                onClick={() => void setIksAccess(item, { iks_banned: !item.iks_banned })}
-                              >
-                                {item.iks_banned ? "Unban" : "Ban IKS"}
-                              </button>
                               <button
                                 type="button"
                                 className="btn btn-dark btn-sm"

@@ -1,7 +1,8 @@
 """Trusted IKS reporters are village headmen, chiefs, and IKS providers.
 
 Residents, community members, and NGO partners receive warnings only.
-A banned number cannot file a report even if the role was approved before.
+Chief is the ward coordinator role. An administrator revokes an IKS provider
+by changing that role back to a community member.
 """
 
 from apps.alerts.models import AlertRecipient
@@ -43,8 +44,6 @@ def trusted_recipient(phone: str):
     if recipient is None or not recipient.is_active:
         return None
     if recipient.registration_status != AlertRecipient.STATUS_COMPLETE:
-        return None
-    if getattr(recipient, "iks_banned", False):
         return None
     if recipient.community_role not in TRUSTED_ROLES:
         return None

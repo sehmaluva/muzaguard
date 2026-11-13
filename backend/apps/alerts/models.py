@@ -335,10 +335,6 @@ class AlertRecipient(models.Model):
             "Self-registration stores a resident."
         ),
     )
-    iks_banned = models.BooleanField(
-        default=False,
-        help_text="When set, this number cannot file indigenous flood-sign reports.",
-    )
     registration_status = models.CharField(
         max_length=16,
         choices=STATUS_CHOICES,
