@@ -18,19 +18,23 @@
 #include <WiFi.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <string.h>
 
 // ---------- WiFi + MuzaGuard ----------
-// const char* WIFI_SSID   = "boardroom";
-// const char* WIFI_PASS   = "Boardroom@2025#";
-const char *WIFI_SSID = "hokoyonehondo";
-const char *WIFI_PASS = "68d56b4226d0";
+// Fill the Wi-Fi name and password on the device before flashing.
+// Do not commit them.
+const char *WIFI_SSID = "";
+const char *WIFI_PASS = "";
 const char *API_URL = "https://muzaguard-backend.onrender.com/api/sensors/readings/";
 const char *DEVICE_KEY = "change-me";       // must match MUZAGUARD_DEVICE_API_KEY on the server
 const char *NODE_KEY = "";                  // station key from the dashboard, or leave "" if none
 const char *DEVICE_ID = "ESP32-STATION-01"; // exactly as registered on the Monitoring Nodes page
 const bool USE_WIFI = true;
-const unsigned long SEND_EVERY_MS = 5UL * 1000UL; // send every 5 seconds //5UL * 60UL * 1000UL;  // every 5 minutes (use 15 later)
-const float SENSOR_HEIGHT_CM = 30.0;              // distance from HC-SR04 down to the riverbed / bottom when empty
+const unsigned long SEND_EVERY_MS = 3UL * 1000UL; // live post every 3 seconds (keep between 2 and 5)
+const unsigned long FIRST_SEND_MS = 2UL * 1000UL;
+const float SENSOR_HEIGHT_CM = 30.0f; // sensor face to bed when empty
+const float WATCH_GAP_CM = 10.0f;     // 20 cm water level
+const float DANGER_GAP_CM = 5.0f;     // 25 cm water level
 
 // ---------- Switch parts on and off while you build ----------
 const bool USE_ULTRASONIC = true;
@@ -53,8 +57,8 @@ const int PIN_AMBER = 27;
 const int PIN_RED = 14; // your one working red LED. Change to 13 if it is on D13
 
 // ---------- Settings ----------
-const float FLOOD_ON_CM = 5.0;   // alarm when water surface is this close
-const float FLOOD_OFF_CM = 7.0;  // alarm clears only above this (stops flicker)
+const float FLOOD_ON_CM = DANGER_GAP_CM; // buzzer when the gap is 5 cm
+const float FLOOD_OFF_CM = 7.0f;         // alarm clears only above this (stops flicker)
 const int RAIN_THRESHOLD = 2500; // rain when AO drops below this. Set it between your dry and wet readings
 const int RAIN_HYST = 150;       // rain clears when reading rises this far above threshold
 
@@ -75,7 +79,7 @@ float tempC = NAN;
 float hum = NAN;
 
 bool flashOn = false;
-unsigned long tRain = 0, tWater = 0, tDht = 0, tPrint = 0, tFlash = 0, tSend = 0;
+unsigned long tRain = 0, tWater = 0, tDht = 0, tPrint = 0, tFlash = 0, tSend = 0, tWifi = 0;
 bool firstSendDone = false;
 
 // ---------- Helpers ----------
@@ -105,14 +109,15 @@ float readDistanceOnce()
 
 float readDistanceMedian()
 {
-  float v[3];
+  // Five quick samples. The median drops a single ultrasonic spike.
+  float v[5];
   int n = 0;
-  for (int i = 0; i < 3; i++)
+  for (int i = 0; i < 5; i++)
   {
     float d = readDistanceOnce();
-    if (d >= 2.0 && d <= 400.0)
+    if (d >= 2.0f && d <= 400.0f)
       v[n++] = d;
-    delay(20);
+    delay(5);
   }
   if (n == 0)
     return -1;
@@ -223,7 +228,8 @@ void printReport()
     }
     else
     {
-      Serial.printf("Water : %.1f cm  %s\n", distanceCm, waterAlarm ? "** FLOOD ALARM **" : "OK");
+      const char *band = distanceCm <= DANGER_GAP_CM ? "DANGER" : distanceCm <= WATCH_GAP_CM ? "WATCH" : "OK";
+      Serial.printf("Water : %.1f cm gap  %s  %s\n", distanceCm, band, waterAlarm ? "BUZZER" : "quiet");
     }
   }
 
@@ -266,14 +272,30 @@ void printReport()
 }
 
 // ---------- WiFi + MuzaGuard upload ----------
-void connectWifi()
+bool wifiConfigured()
 {
-  if (!USE_WIFI)
+  return USE_WIFI && WIFI_SSID[0] != '\0';
+}
+
+void ensureWifi(unsigned long now, bool waitBriefly)
+{
+  if (!wifiConfigured())
     return;
+  if (WiFi.status() == WL_CONNECTED)
+    return;
+  // Do not block the sensor loop on a long join. A short wait runs once at boot.
+  if (!waitBriefly && tWifi != 0 && now - tWifi < 4000UL)
+    return;
+  tWifi = now;
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASS);
+  if (!waitBriefly)
+  {
+    Serial.println("WiFi  : rejoining");
+    return;
+  }
   Serial.print("WiFi  : connecting");
-  for (int i = 0; i < 20 && WiFi.status() != WL_CONNECTED; i++)
+  for (int i = 0; i < 8 && WiFi.status() != WL_CONNECTED; i++)
   {
     delay(500);
     Serial.print(".");
@@ -285,20 +307,33 @@ void connectWifi()
   }
   else
   {
-    Serial.println(" failed, will retry later");
+    Serial.println(" failed, will retry without blocking");
   }
 }
 
-void sendToMuzaGuard()
+bool appendJson(char *buf, size_t cap, size_t *used, const char *piece)
 {
-  if (!USE_WIFI)
+  size_t len = strlen(piece);
+  if (*used + len >= cap)
+    return false;
+  memcpy(buf + *used, piece, len);
+  *used += len;
+  buf[*used] = '\0';
+  return true;
+}
+
+void sendToMuzaGuard(unsigned long now)
+{
+  if (!wifiConfigured())
     return;
   if (WiFi.status() != WL_CONNECTED)
   {
-    Serial.println("API   : WiFi not connected, retrying");
-    WiFi.reconnect();
+    Serial.println("API   : WiFi down, skip this post");
+    ensureWifi(now, false);
     return;
   }
+
+  updateWater();
 
   bool waterValid = USE_ULTRASONIC && distanceCm >= 0;
   bool dhtValid = USE_DHT && !isnan(tempC) && !isnan(hum);
@@ -306,58 +341,72 @@ void sendToMuzaGuard()
                 !(gps.location.lat() == 0.0 && gps.location.lng() == 0.0);
   bool buzzerOn = waterAlarm || rainBeepActive;
 
-  String j = "{";
-  j += "\"device_id\":\"" + String(DEVICE_ID) + "\"";
+  char body[768];
+  size_t used = 0;
+  body[0] = '\0';
+  char piece[160];
+  snprintf(piece, sizeof(piece), "{\"device_id\":\"%s\"", DEVICE_ID);
+  if (!appendJson(body, sizeof(body), &used, piece))
+    return;
   if (waterValid)
   {
     float level = SENSOR_HEIGHT_CM - distanceCm;
     if (level < 0)
       level = 0;
-    j += ",\"water_level_cm\":" + String(level, 1);
+    snprintf(piece, sizeof(piece), ",\"water_level_cm\":%.1f", level);
+    if (!appendJson(body, sizeof(body), &used, piece))
+      return;
   }
   if (dhtValid)
   {
-    j += ",\"temperature_c\":" + String(tempC, 1);
-    j += ",\"humidity_pct\":" + String(hum, 1);
+    snprintf(piece, sizeof(piece), ",\"temperature_c\":%.1f,\"humidity_pct\":%.1f", tempC, hum);
+    if (!appendJson(body, sizeof(body), &used, piece))
+      return;
   }
   if (gpsFix)
   {
-    j += ",\"location\":{\"lat\":" + String(gps.location.lat(), 6) +
-         ",\"lng\":" + String(gps.location.lng(), 6) + "}";
+    snprintf(piece, sizeof(piece), ",\"location\":{\"lat\":%.6f,\"lng\":%.6f}", gps.location.lat(), gps.location.lng());
+    if (!appendJson(body, sizeof(body), &used, piece))
+      return;
   }
-  j += ",\"data_quality_flags\":{";
-  j += "\"water_level_valid\":" + String(waterValid ? "true" : "false");
-  j += ",\"rainfall_valid\":false"; // this rain sensor detects wet/dry, it cannot measure mm
-  j += ",\"dht_valid\":" + String(dhtValid ? "true" : "false");
-  j += ",\"gps_fix\":" + String(gpsFix ? "true" : "false");
-  j += ",\"gps_fix_stale\":false";
+  snprintf(piece, sizeof(piece),
+           ",\"data_quality_flags\":{\"water_level_valid\":%s,\"rainfall_valid\":false,\"dht_valid\":%s,\"gps_fix\":%s,\"gps_fix_stale\":false",
+           waterValid ? "true" : "false", dhtValid ? "true" : "false", gpsFix ? "true" : "false");
+  if (!appendJson(body, sizeof(body), &used, piece))
+    return;
   if (gps.satellites.isValid())
-    j += ",\"satellites\":" + String((int)gps.satellites.value());
-  j += ",\"rain_detected\":" + String(raining ? "true" : "false");
-  j += ",\"buzzer_active\":" + String(buzzerOn ? "true" : "false");
-  j += "}}";
+  {
+    snprintf(piece, sizeof(piece), ",\"satellites\":%d", (int)gps.satellites.value());
+    if (!appendJson(body, sizeof(body), &used, piece))
+      return;
+  }
+  snprintf(piece, sizeof(piece), ",\"rain_detected\":%s,\"buzzer_active\":%s}}",
+           raining ? "true" : "false", buzzerOn ? "true" : "false");
+  if (!appendJson(body, sizeof(body), &used, piece))
+    return;
 
   HTTPClient http;
   WiFiClientSecure secure;
   WiFiClient plain;
-  bool https = String(API_URL).startsWith("https");
+  bool https = strncmp(API_URL, "https", 5) == 0;
   if (https)
   {
-    secure.setInsecure(); // skips certificate check (same as the MuzaGuard firmware)
+    secure.setInsecure();
     http.begin(secure, API_URL);
   }
   else
   {
     http.begin(plain, API_URL);
   }
-  http.setTimeout(10000);
+  // A hung request must not stall the next sample for 10 seconds.
+  http.setTimeout(3500);
   http.addHeader("Content-Type", "application/json");
   http.addHeader("X-Device-API-Key", DEVICE_KEY);
   if (strlen(NODE_KEY) > 0)
     http.addHeader("X-Node-Key", NODE_KEY);
 
-  Serial.println("API   : sending " + j);
-  int code = http.POST(j);
+  Serial.printf("API   : sending %s\n", body);
+  int code = http.POST((uint8_t *)body, used);
   if (code == 201)
     Serial.println("API   : saved (201)");
   else if (code == 401)
@@ -365,11 +414,11 @@ void sendToMuzaGuard()
   else if (code == 403)
     Serial.println("API   : 403 this station needs its NODE_KEY");
   else if (code == 400)
-    Serial.println("API   : 400 bad data: " + http.getString());
+    Serial.printf("API   : 400 bad data: %s\n", http.getString().c_str());
   else if (code < 0)
-    Serial.printf("API   : could not reach server (%s)\n", http.errorToString(code).c_str());
+    Serial.printf("API   : timeout or drop (%s)\n", http.errorToString(code).c_str());
   else
-    Serial.printf("API   : reply %d %s\n", code, http.getString().c_str());
+    Serial.printf("API   : reply %d\n", code);
   http.end();
 }
 
@@ -413,7 +462,10 @@ void setup()
   Serial.println();
   Serial.println("Flood station starting...");
   selfTest();
-  connectWifi();
+  if (!wifiConfigured())
+    Serial.println("WiFi  : name not set; fill WIFI_SSID on the device");
+  else
+    ensureWifi(millis(), true);
 }
 
 void loop()
@@ -451,11 +503,13 @@ void loop()
     tPrint = now;
     printReport();
   }
-  if ((!firstSendDone && now > 15000) || (firstSendDone && now - tSend >= SEND_EVERY_MS))
+  if (wifiConfigured() && WiFi.status() != WL_CONNECTED)
+    ensureWifi(now, false);
+  if ((!firstSendDone && now >= FIRST_SEND_MS) || (firstSendDone && now - tSend >= SEND_EVERY_MS))
   {
     tSend = now;
     firstSendDone = true;
-    sendToMuzaGuard();
+    sendToMuzaGuard(now);
   }
 
   updateOutputs(now);
