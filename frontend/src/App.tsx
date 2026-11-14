@@ -269,7 +269,7 @@ export default function App() {
           </button>
           <div className="eoc-mobile-brand">
             <strong>MuzaGuard</strong>
-            <span>Chadereka Ward 1</span>
+            <span>Muzarabani</span>
           </div>
         </header>
         <RiverFlowBackground />
@@ -311,11 +311,14 @@ export default function App() {
                 const body = await api.queueAlert(token, deviceId);
                 await refresh();
                 if (Array.isArray(body)) {
-                  return body.length
-                    ? `Queued ${body.length} warning SMS for coordinator authorization.`
-                    : "No high-risk condition detected; alert not needed.";
+                  return body.length ? `Sent ${body.length} automatic warning SMS.` : "No alert was sent.";
                 }
-                return body.detail || "Warning queued.";
+                return body.detail || "Warning sent.";
+              }}
+              onAllClear={async () => {
+                await api.allClear(token, deviceId);
+                await refresh();
+                return "All clear. Alerts stay quiet until the level returns to normal.";
               }}
               onNavigateToHydrology={() => navigate("hydrology")}
               onNavigateToForecast={() => navigate("forecast")}
@@ -340,10 +343,9 @@ export default function App() {
               onDeviceChange={setDeviceId}
               refreshToken={updatedAt ? updatedAt.toISOString() : ""}
               canEdit={canDecide}
-              isAdmin={isAdmin}
               onOpenOverview={(id) => {
                 setDeviceId(id);
-                navigate("situation");
+                navigate("hydrology");
               }}
             />
           ) : null}
@@ -360,8 +362,8 @@ export default function App() {
                 await refresh();
                 if (Array.isArray(body)) {
                   return body.length
-                    ? `Queued ${body.length} warning SMS for coordinator authorization.`
-                    : "No high-risk condition detected; alert not needed.";
+                    ? `Sent ${body.length} automatic warning SMS.`
+                    : "No alert was sent.";
                 }
                 return body.detail || "Warning queued.";
               }}
@@ -405,7 +407,7 @@ export default function App() {
           ) : null}
 
           {screen === "channels" ? (
-            <ChannelsPage token={token} onRefreshAll={refresh} />
+            <ChannelsPage token={token} onRefreshAll={refresh} isAdmin={isAdmin} />
           ) : null}
         </main>
         <nav className="eoc-bottom-nav" aria-label="Primary">

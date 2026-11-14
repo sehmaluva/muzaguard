@@ -22,6 +22,7 @@ from .services import (
     NoActivePrimaryRecipients,
     approve_alert,
     check_and_escalate_unacknowledged_alerts,
+    clear_station,
     get_whatsapp_client,
     recipients_for_station,
     station_is_simulated,
@@ -58,16 +59,25 @@ class AlertTriggerView(APIView):
                     }
                 )
             assessment = assess_flood_risk(device_id)
-            if assessment.risk_level in ("moderate", "high"):
-                detail = (
-                    "A warning for this rise is already open, so no duplicate was queued."
-                )
+            if assessment.risk_level in ("watch", "warning", "emergency"):
+                detail = "This level was not sent again. The cooldown or all-clear is holding it."
             else:
-                detail = (
-                    "The rate-of-rise rule is not moderate or high, so no warning was queued."
-                )
+                detail = "The station is normal, so no SMS was sent."
             return Response({"detail": detail, "alerts": []})
         return Response(_dump(AlertSerializer, alerts, request, many=True).data, status=status.HTTP_201_CREATED)
+
+
+class AlertAllClearView(APIView):
+    """Reset automatic alerts for one station until the level returns to normal."""
+
+    permission_classes = [IsRescueCoordinator]
+
+    def post(self, request, device_id):
+        row = clear_station(device_id, request.user)
+        return Response(
+            {"device_id": device_id, "cleared_at": row.cleared_at.isoformat(), "status": "cleared"},
+            status=status.HTTP_200_OK,
+        )
 
 
 class AlertLatencyExportView(APIView):

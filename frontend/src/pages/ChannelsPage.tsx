@@ -12,9 +12,96 @@ import { SystemHealthResponse } from "../types";
 interface ChannelsPageProps {
   onRefreshAll: () => Promise<void>;
   token?: string | null;
+  isAdmin?: boolean;
 }
 
-export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token }) => {
+function DutyContactsPanel({ token }: { token: string }) {
+  const [dutyName, setDutyName] = useState("");
+  const [dutyPhone, setDutyPhone] = useState("");
+  const [backupName, setBackupName] = useState("");
+  const [backupPhone, setBackupPhone] = useState("");
+  const [dutySaved, setDutySaved] = useState("");
+  const [backupSaved, setBackupSaved] = useState("");
+  const [dutyError, setDutyError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+    api.dutyContacts(token).then((rows) => {
+      if (cancelled) return;
+      const duty = rows.find((row) => row.slot === "duty" && row.is_active && row.ward === "ward_1");
+      const backup = rows.find((row) => row.slot === "backup" && row.is_active && row.ward === "ward_1");
+      setDutySaved(duty ? `${duty.name} · ${duty.phone_masked}` : "");
+      setBackupSaved(backup ? `${backup.name} · ${backup.phone_masked}` : "");
+    }).catch(() => {
+      if (!cancelled) setDutyError("Duty contacts could not be loaded.");
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [token]);
+
+  const saveDuty = async (event: FormEvent) => {
+    event.preventDefault();
+    setDutyError("");
+    try {
+      if (dutyName.trim() && dutyPhone.trim()) {
+        const saved = await api.saveDutyContact(token, {
+          ward: "ward_1",
+          slot: "duty",
+          name: dutyName.trim(),
+          phone_number: dutyPhone.trim(),
+        });
+        setDutySaved(`${saved.name} · ${saved.phone_masked}`);
+        setDutyPhone("");
+      }
+      if (backupName.trim() && backupPhone.trim()) {
+        const saved = await api.saveDutyContact(token, {
+          ward: "ward_1",
+          slot: "backup",
+          name: backupName.trim(),
+          phone_number: backupPhone.trim(),
+        });
+        setBackupSaved(`${saved.name} · ${saved.phone_masked}`);
+        setBackupPhone("");
+      }
+    } catch (err) {
+      setDutyError(err instanceof Error ? err.message : "The duty contact could not be saved.");
+    }
+  };
+
+  return (
+    <section className="eoc-panel duty-contacts-panel" aria-label="Duty contacts">
+      <form className="nodes-setup-form" onSubmit={saveDuty}>
+        <h3>Duty contacts</h3>
+        <p className="nodes-note" title="Staff notice only. Not the public warning list. Blank rows stay unchanged.">
+          Staff notice recipients (not public SMS).
+        </p>
+        <label>
+          Duty name
+          <input value={dutyName} onChange={(event) => setDutyName(event.target.value)} maxLength={150} />
+        </label>
+        <label>
+          Duty phone
+          <input value={dutyPhone} onChange={(event) => setDutyPhone(event.target.value)} autoComplete="off" inputMode="tel" />
+        </label>
+        <label>
+          Backup name
+          <input value={backupName} onChange={(event) => setBackupName(event.target.value)} maxLength={150} />
+        </label>
+        <label>
+          Backup phone
+          <input value={backupPhone} onChange={(event) => setBackupPhone(event.target.value)} autoComplete="off" inputMode="tel" />
+        </label>
+        <button type="submit" className="btn btn-secondary">Save duty contacts</button>
+        {dutySaved ? <p>Duty on file: {dutySaved}</p> : <p>No duty contact on file.</p>}
+        {backupSaved ? <p>Backup on file: {backupSaved}</p> : <p>No backup contact on file.</p>}
+        {dutyError ? <p role="alert">{dutyError}</p> : null}
+      </form>
+    </section>
+  );
+}
+
+export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token, isAdmin = false }) => {
   // Live Gateway Health State
   const [health, setHealth] = useState<SystemHealthResponse | null>(null);
   const [healthLoading, setHealthLoading] = useState(false);
@@ -604,6 +691,8 @@ export const ChannelsPage: React.FC<ChannelsPageProps> = ({ onRefreshAll, token 
           </div>
         </div>
       </div>
+
+      {isAdmin && token ? <DutyContactsPanel token={token} /> : null}
     </div>
   );
 };

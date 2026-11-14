@@ -30,6 +30,32 @@ class MockTwilioClient:
         }
 
 
+_TWILIO_REASONS = {
+    20003: "Twilio rejected the account credentials (20003).",
+    21211: "The destination is not a valid phone number (21211).",
+    21212: "Twilio From number is invalid (21212). Set TWILIO_FROM_NUMBER or a Messaging Service.",
+    21606: "That Twilio From number cannot send SMS (21606).",
+    21608: "Twilio trial accounts can only text verified numbers (21608).",
+    21614: "The destination is not a mobile number (21614).",
+    63038: "Twilio daily message cap was reached (63038).",
+}
+
+
+def explain_twilio_failure(exc) -> str:
+    """A short reason with the Twilio code. No phone number and no credential."""
+
+    code = getattr(exc, "code", None)
+    try:
+        code = int(code)
+    except (TypeError, ValueError):
+        code = None
+    if code in _TWILIO_REASONS:
+        return _TWILIO_REASONS[code]
+    if code:
+        return f"Twilio refused the message (error {code})."
+    return "Twilio refused the message."
+
+
 class _SdkTwilioClient:
     def __init__(self, account_sid: str, auth_token: str, from_number: str, messaging_service_sid: str = ""):
         from twilio.rest import Client
@@ -39,17 +65,29 @@ class _SdkTwilioClient:
         self.messaging_service_sid = messaging_service_sid
 
     def send_sms(self, phone_number: str, message: str) -> dict:
-        payload = {"to": phone_number, "body": message}
+        from apps.core.phone_crypto import normalize_phone
+
+        destination = normalize_phone(phone_number)
+        if not destination:
+            raise RuntimeError("The resident number is not a valid E.164 phone.")
+        payload = {"to": destination, "body": message}
         if self.messaging_service_sid:
             payload["messaging_service_sid"] = self.messaging_service_sid
-        else:
+        elif self.from_number:
             payload["from_"] = self.from_number
-        result = self.client.messages.create(**payload)
+        else:
+            raise RuntimeError(
+                "Twilio has no sender. Set TWILIO_FROM_NUMBER or TWILIO_MESSAGING_SERVICE_SID."
+            )
+        try:
+            result = self.client.messages.create(**payload)
+        except Exception as exc:
+            reason = explain_twilio_failure(exc)
+            logger.warning("Twilio send failed: %s", reason)
+            raise RuntimeError(reason) from exc
         return {
             "sid": result.sid,
             "status": result.status,
-            "to": result.to,
-            "body": result.body,
             "sandbox_message_id": result.sid,
         }
 

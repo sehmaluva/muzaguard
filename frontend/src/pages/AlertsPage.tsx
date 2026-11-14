@@ -59,25 +59,25 @@ function SmsChannelPanel({ token }: { token: string }) {
       setSecondary(row.secondary_enabled);
       setConfigured(row.twilio_configured);
       setNote(row.trial_note);
-      setMessage("Saved. Public SMS needs coordinator approval.");
+      setMessage("Saved. Warning and Emergency SMS use this provider automatically.");
     } catch (err) {
       setMessage(err instanceof Error ? err.message : "The SMS setting could not be saved.");
     }
   };
 
   return (
-    <form className="eoc-panel nodes-setup-form" onSubmit={save} aria-label="SMS providers" style={{ marginBottom: 16 }}>
+    <form className="eoc-panel sms-channel-panel" onSubmit={save} aria-label="SMS providers">
       <h3>Public SMS providers</h3>
-      <label>
+      <label className="sms-channel-field">
         Primary provider
         <select value={primary} onChange={(event) => setPrimary(event.target.value)}>
           <option value="twilio">Twilio (primary)</option>
           <option value="africastalking">Africa's Talking</option>
         </select>
       </label>
-      <label className="nodes-check">
+      <label className="sms-channel-check">
         <input type="checkbox" checked={secondary} onChange={(event) => setSecondary(event.target.checked)} />
-        Also send on the other provider
+        <span>Also send on the other provider</span>
       </label>
       <p className="nodes-note">
         {configured ? "Twilio credentials are set." : "Twilio credentials not set — Twilio sends will fail."}
@@ -441,8 +441,6 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
           </button>
         </div>
       </header>
-      {canDecide && token ? <SmsChannelPanel token={token} /> : null}
-
       {/* Operational Feedback Banner */}
       {feedback && (
         <div className={`eoc-banner banner-${feedback.type}`} role="alert" style={{ marginBottom: "20px" }}>
@@ -459,8 +457,8 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
             <h3>
               Pending ({incidentList.length})
             </h3>
-            <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "0.82rem" }} title="Public SMS needs coordinator approval.">
-              Awaiting coordinator approval before send.
+            <p className="text-muted" style={{ margin: "4px 0 0", fontSize: "0.82rem" }}>
+              Warning and Emergency SMS send automatically. This list is the record.
             </p>
           </div>
         </div>
@@ -697,7 +695,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                                 }}
                               >
                                 <span>
-                                  💡 Add local guidance: safe assembly points (e.g. Chadereka Clinic), impassable bridges, or evacuation directions.
+                                  Add local guidance: a clinic, an impassable bridge, or an evacuation direction.
                                 </span>
                                 <span style={{ fontWeight: 600 }}>
                                   {currentEn.length} chars
@@ -873,7 +871,7 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
                             type="text"
                             className="form-input"
                             style={{ width: "100%", padding: "8px 12px", fontSize: "0.85rem" }}
-                            placeholder="e.g., Sensor cross-check; gauge at Chadereka bridge."
+                            placeholder="e.g., Sensor cross-check at the river gauge."
                             value={approvalReasons[group.deviceId] || ""}
                             onChange={(e) =>
                               setApprovalReasons((prev) => ({
@@ -1100,6 +1098,8 @@ export const AlertsPage: React.FC<AlertsPageProps> = ({
           />
         )}
       </div>
+
+      {canDecide && token ? <SmsChannelPanel token={token} /> : null}
 
       {/* MODAL: INSPECT INDIVIDUAL RECIPIENT TRANSMISSIONS FOR ONE ALERT */}
       {selectedAlert && (

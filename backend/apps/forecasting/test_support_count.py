@@ -39,7 +39,11 @@ class SupportCountTests(TestCase):
                 confidence=confidence,
                 ward=ward,
             )
-            report.set_reporter_phone(f"+263{phone_base + index}")
+            phone = f"+263{phone_base + index}"
+            from apps.iks.trusted import grant_trusted_reporter
+
+            grant_trusted_reporter(phone, ward=ward)
+            report.set_reporter_phone(phone)
             report.save()
             created.append(report)
         return created
@@ -62,23 +66,13 @@ class SupportCountTests(TestCase):
             self._reading(device_id, latest - timedelta(minutes=10), 10.0)
             self._reading(device_id, latest, 25.0)
 
-    def test_support_counts_raise_one_step_only_when_sensor_is_rising(self):
-        for band in ("normal", "moderate", "high", "unknown"):
-            for count in (0, 1, 2, 3, 5):
-                IksReport.objects.all().delete()
-                device_id = f"{band[:3].upper()}-{count}"
-                self._band(device_id, band)
-                if count:
-                    self._people(count, phone_base=771100000)
-                assessment = assess_flood_risk(device_id)
-                expected = None if band == "unknown" else band
-                self.assertEqual(assessment.sensor_risk_level, expected, device_id)
-                expected_risk = {"normal":"moderate","moderate":"high"}.get(expected, expected) if count >= 2 and expected else expected
-                self.assertEqual(assessment.risk_level, expected_risk, device_id)
-                self.assertEqual(assessment.corroboration_applied, count >= 2 and expected in ("normal","moderate"), device_id)
-                self.assertEqual(len(assessment.contributing_report_ids), count, device_id)
-                if count:
-                    self.assertIn("not a measured probability", assessment.corroboration_reason)
+    def test_one_trusted_report_is_watch_until_the_sensor_agrees(self):
+        self._band("QUIET", "unknown")
+        self._people(1)
+        assessment = assess_flood_risk("QUIET")
+        self.assertEqual(assessment.sensor_risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "watch")
+        self.assertEqual(len(assessment.contributing_report_ids), 1)
 
     def test_same_number_and_other_ward_and_audio_do_not_add_support(self):
         self._band("EDGE", "normal")
@@ -115,7 +109,7 @@ class SupportCountTests(TestCase):
             ward="ward_1",
         )
         assessment = assess_flood_risk("EDGE")
-        self.assertEqual(assessment.risk_level, "normal")
+        self.assertEqual(assessment.risk_level, "watch")
         self.assertEqual(assessment.contributing_report_ids, [repeat.pk])
         self.assertNotIn(first.pk, assessment.contributing_report_ids)
         self.assertNotIn(missing.pk, assessment.contributing_report_ids)
@@ -136,15 +130,17 @@ class SupportCountTests(TestCase):
                 first = trigger_alert_for_device("QUEUE")
                 self._people(5, phone_base=776000001)
                 second = trigger_alert_for_device("QUEUE")
-        self.assertEqual(len(first), 1)
-        self.assertEqual(first[0].pk, second[0].pk)
-        self.assertEqual(Alert.objects.filter(device_id="QUEUE").count(), 1)
-        self.assertEqual(first[0].status, Alert.STATUS_PENDING)
-        self.assertEqual(first[0].risk_level, "moderate")
-        self.assertEqual(duty.call_count, 1)
-        again = assess_flood_risk("QUEUE")
-        self.assertEqual(again.risk_level, "high")
-        self.assertEqual(len(again.contributing_report_ids), 5)
+        self.assertEqual(len(first), 0)
+        self.assertEqual(len(second), 1)
+        self.assertEqual(second[0].risk_level, "watch")
+        self._reading("QUEUE", timezone.now() + timedelta(minutes=1), 26)
+        self._reading("QUEUE", timezone.now() + timedelta(minutes=2), 27)
+        again_send = trigger_alert_for_device("QUEUE")
+        self.assertEqual(len(again_send), 1)
+        self.assertEqual(again_send[0].risk_level, "emergency")
+        self.assertNotEqual(again_send[0].pk, second[0].pk)
+        self.assertEqual(Alert.objects.filter(device_id="QUEUE").count(), 2)
+        self.assertEqual(duty.call_count, 0)
 
     def test_simulated_station_is_still_blocked(self):
         MonitoringNode.objects.create(device_id="SIM-SUP", ward="ward_1", is_simulated=True)

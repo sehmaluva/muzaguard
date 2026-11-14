@@ -17,6 +17,13 @@ services:
     runtime: docker
     dockerfilePath: ./backend/Dockerfile
     dockerContext: ./backend
+    # HTTP and WebSocket on one ASGI process. Celery stays on the worker service.
+    # Render's Docker Command replaces the image ENTRYPOINT, so a bare
+    # `daphne -p 8000` never runs entrypoint.sh: migrations are skipped, and the
+    # process ignores $PORT. The proxy then answers with an HTML error page. The
+    # dashboard reports that as
+    # "API endpoint /monitoring/nodes/ returned HTML instead of JSON."
+    dockerCommand: /app/entrypoint.sh daphne
     plan: starter
     region: frankfurt
     # Database-free. /api/health/ stays for the dashboard and does query Neon.
@@ -223,6 +230,10 @@ services:
     runtime: static
     buildCommand: cd frontend && npm install --legacy-peer-deps && npm run build
     staticPublishPath: ./frontend/dist
+    # SPA fallback on this static host only. It does not proxy /api.
+    # VITE_API_BASE_URL below must stay an absolute backend origin. A relative
+    # /api would be rewritten to index.html, and the dashboard would report
+    # HTML instead of JSON for /monitoring/nodes/.
     routes:
       - type: rewrite
         source: /*

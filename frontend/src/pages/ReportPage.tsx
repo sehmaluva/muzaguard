@@ -81,7 +81,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
           <header className="panel-head">
             <div>
               <p className="eyebrow">In person</p>
-              <h2>Focal person</h2>
+              <h2>IKS provider</h2>
             </div>
           </header>
           {canReport ? (
@@ -125,7 +125,7 @@ export default function ReportPage({ token, canReport, indicators, onSaved }: Re
               </div>
             </form>
           ) : (
-            <p className="quiet">Coordinators can log focal reports.</p>
+            <p className="quiet">Coordinators can log IKS provider reports.</p>
           )}
         </section>
 

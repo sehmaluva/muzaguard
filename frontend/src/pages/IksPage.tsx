@@ -338,7 +338,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                 <option value="all">All Channels</option>
                 <option value="whatsapp">WhatsApp (Meta Cloud API)</option>
                 <option value="ussd">USSD (*384#)</option>
-                <option value="focal_person">Focal Person</option>
+                <option value="focal_person">IKS provider</option>
               </select>
             </div>
 
@@ -623,7 +623,7 @@ export const IksPage: React.FC<IksPageProps> = ({
                         ) : report.reporter_phone_protected ? (
                           <span className="hash-code">Reporter phone protected</span>
                         ) : (
-                          <span className="hash-code">Focal Verified</span>
+                          <span className="hash-code">IKS provider</span>
                         )}
                       </td>
                     </tr>
@@ -656,7 +656,7 @@ export const IksPage: React.FC<IksPageProps> = ({
               <span className="panel-kicker">FIELD INTAKE</span>
               <h3>Log observation</h3>
               <p className="text-muted">
-                Focal persons log verified signs in Chadereka Ward 1.
+                Coordinators log verified signs for Muzarabani. IKS provider status is assigned in the directory.
               </p>
             </div>
           </div>
@@ -802,7 +802,7 @@ export const IksPage: React.FC<IksPageProps> = ({
               <span className="panel-kicker">INDICATORS</span>
               <h3>Flood sign indicators</h3>
               <p className="text-muted">
-                Signs residents and focal persons use.
+                Signs residents and IKS providers use.
               </p>
             </div>
           </div>

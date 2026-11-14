@@ -16,6 +16,8 @@ interface NodeMapProps {
   onOpen: (deviceId: string) => void;
   onTileError: () => void;
   onTileLoad: () => void;
+  /** Changes when the map container is resized, so Leaflet measures it again. */
+  layoutKey?: string | number | boolean;
 }
 
 function markerIcon(node: MonitoringNodeSummary, selected: boolean) {
@@ -65,6 +67,15 @@ function FrameMap({ points }: { points: string }) {
   return null;
 }
 
+function InvalidateOnLayout({ layoutKey }: { layoutKey?: string | number | boolean }) {
+  const map = useMap();
+  useEffect(() => {
+    const frame = window.requestAnimationFrame(() => map.invalidateSize());
+    return () => window.cancelAnimationFrame(frame);
+  }, [map, layoutKey]);
+  return null;
+}
+
 function PanToSelected({
   deviceId,
   lat,
@@ -82,19 +93,34 @@ function PanToSelected({
   return null;
 }
 
-export function NodeMap({ nodes, selectedId, onSelect, onOpen, onTileError, onTileLoad }: NodeMapProps) {
+export function NodeMap({
+  nodes,
+  selectedId,
+  onSelect,
+  onOpen,
+  onTileError,
+  onTileLoad,
+  layoutKey,
+}: NodeMapProps) {
   const plotted = nodes.filter((node) => node.map_point);
   const framePoints = JSON.stringify(plotted.map((node) => [node.map_point!.lat, node.map_point!.lng]));
   const selected = nodes.find((node) => node.device_id === selectedId) ?? null;
 
   return (
-    <MapContainer center={[-17.8, 31.05]} zoom={6} className="node-map" scrollWheelZoom keyboard>
+    <MapContainer
+      center={[-17.8, 31.05]}
+      zoom={6}
+      className={`node-map ${layoutKey === "large" ? "is-enlarged" : ""}`}
+      scrollWheelZoom
+      keyboard
+    >
       <TileLayer
         attribution={TILE_ATTRIBUTION}
         url={TILE_URL}
         eventHandlers={{ tileerror: onTileError, tileload: onTileLoad }}
       />
       <FrameMap points={framePoints} />
+      <InvalidateOnLayout layoutKey={layoutKey} />
       <PanToSelected
         deviceId={selected?.device_id ?? ""}
         lat={selected?.map_point?.lat ?? null}
@@ -127,7 +153,7 @@ export function NodeMap({ nodes, selectedId, onSelect, onOpen, onTileError, onTi
             {node.is_simulated ? <div>Simulated station</div> : null}
             <div>{node.map_point!.label}</div>
             <button type="button" onClick={() => onOpen(node.device_id)}>
-              Open this station
+              Water level history
             </button>
           </Popup>
         </Marker>

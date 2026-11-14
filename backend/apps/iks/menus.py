@@ -134,6 +134,10 @@ def ussd_turn(text, phone, session_id=''):
     if language != recipient.preferred_language:
         save_language(recipient, conv, language)
     if state['step'] == 'send':
+        from .trusted import REJECTION, trusted_recipient
+
+        if trusted_recipient(recipient.phone_number) is None:
+            return "END " + REJECTION
         key = 'ussd:'+hashlib.sha256(conv.ussd_token.encode()).hexdigest()
         _, created = MenuReceipt.objects.get_or_create(key=key)
         if created: save_report(recipient, state, 'ussd', language)
@@ -207,8 +211,14 @@ def whatsapp_turn(phone, text, message_id=''):
     elif state.get('step')=='confidence' and token in [f'confidence:{i}' for i in range(1,6)]:
         state.update(step='confirm',confidence=int(token[-1]))
     elif state.get('step')=='confirm' and token=='confirm:send':
-        save_report(recipient,state,'whatsapp',language,message_id)
-        saved=True;reply=strings(language)['thanks'];state={'step':'main'}
+        from .trusted import REJECTION, trusted_recipient
+
+        if trusted_recipient(recipient.phone_number) is None:
+            reply = REJECTION
+            state = {'step': 'main'}
+        else:
+            save_report(recipient,state,'whatsapp',language,message_id)
+            saved=True;reply=strings(language)['thanks'];state={'step':'main'}
     elif state.get('step')=='confirm' and token=='confirm:change':state={'step':'group'}
     elif token=='confirm:cancel':
         state={'step':'main'};reply=strings(language)['cancelled']

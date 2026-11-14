@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.contrib.gis.geos import Point
@@ -53,7 +54,8 @@ class MonitoringNodeTests(APITestCase):
     def test_summary_has_no_marker_without_a_fix_and_marks_last_known(self):
         MonitoringNode.objects.create(device_id="ESP32-STATION-01", name="River gauge")
         MonitoringNode.objects.create(device_id="NODE-OLD", name="Old gauge", ward="ward_1")
-        self._reading("ESP32-STATION-01", 33.0, 5)
+        self._reading("ESP32-STATION-01", 33.0, 6)
+        self._reading("ESP32-STATION-01", 34.0, 5)
         self._reading(
             "NODE-OLD",
             20.0,
@@ -331,3 +333,24 @@ class MonitoringNodeTests(APITestCase):
             self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
             self.assertTrue(response.data["is_simulated"])
         self.assertEqual(Alert.objects.filter(device_id="SIMULATED-DEMO-01").count(), 0)
+
+    def test_one_station_failure_does_not_drop_the_list(self):
+        from apps.forecasting.decision import assess_flood_risk
+
+        MonitoringNode.objects.create(device_id="GOOD-GAUGE", name="Good gauge", is_simulated=True)
+        MonitoringNode.objects.create(device_id="BAD-GAUGE", name="Bad gauge", is_simulated=False)
+
+        def flaky(device_id, now=None):
+            if device_id == "BAD-GAUGE":
+                raise RuntimeError("edge-case station summary")
+            return assess_flood_risk(device_id, now=now)
+
+        self._auth(self.user)
+        with patch("apps.monitoring.services.assess_flood_risk", side_effect=flaky):
+            response = self.client.get("/api/monitoring/nodes/")
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIn("application/json", response["Content-Type"])
+        by_id = {item["device_id"]: item for item in response.data["nodes"]}
+        self.assertIn("GOOD-GAUGE", by_id)
+        self.assertIn("could not be summarized", by_id["BAD-GAUGE"]["decision_explanation"])
+        self.assertIsNone(by_id["BAD-GAUGE"]["map_point"])

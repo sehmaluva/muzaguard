@@ -121,7 +121,9 @@ LOCAL_APPS = [
     "apps.analytics",
 ]
 
-INSTALLED_APPS = DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
+# Daphne must be listed before django.contrib.staticfiles so runserver and
+# the production process share one ASGI application (HTTP + WebSocket).
+INSTALLED_APPS = ["daphne", "channels"] + DJANGO_APPS + THIRD_PARTY_APPS + LOCAL_APPS
 
 
 # ---------------------------------------------------------------------------
@@ -147,6 +149,7 @@ MIDDLEWARE.extend(
         "django.contrib.auth.middleware.AuthenticationMiddleware",
         "django.contrib.messages.middleware.MessageMiddleware",
         "django.middleware.clickjacking.XFrameOptionsMiddleware",
+        "apps.core.api_errors.ApiJsonErrorMiddleware",
     ]
 )
 
@@ -370,6 +373,11 @@ PHONE_ENCRYPTION_KEY = os.environ.get("PHONE_ENCRYPTION_KEY", "")
 PHONE_HASH_KEY = os.environ.get("PHONE_HASH_KEY", "")
 
 SMS_PROVIDER = os.environ.get("SMS_PROVIDER", "africastalking").strip().lower()
+# Minutes before the same alert level is sent again. A higher level is not held.
+ALERT_COOLDOWN_MINUTES = float(os.environ.get("ALERT_COOLDOWN_MINUTES", "30"))
+# Optional voice-note transcription. Empty means keyword matching only.
+OPENAI_API_KEY = os.environ.get("OPENAI_API_KEY", "").strip()
+IKS_STT_MODEL = os.environ.get("IKS_STT_MODEL", "whisper-1").strip() or "whisper-1"
 AFRICASTALKING_USERNAME = os.environ.get("AFRICASTALKING_USERNAME", "").strip()
 AFRICASTALKING_API_KEY = os.environ.get("AFRICASTALKING_API_KEY", "").strip()
 AFRICASTALKING_SENDER_ID = os.environ.get("AFRICASTALKING_SENDER_ID")
@@ -445,3 +453,19 @@ CELERY_TASK_TRACK_STARTED = True
 CELERY_TASK_TIME_LIMIT = 15 * 60  # 15 minutes
 CELERY_TASK_ALWAYS_EAGER = env_bool("CELERY_ALWAYS_EAGER", False)
 CELERY_TASK_EAGER_PROPAGATES = True
+
+# Live dashboard fan-out. REDIS_URL selects Redis in deployed environments.
+# Tests and machines without Redis use the in-process layer so HTTP ingest
+# still succeeds and WebSocket tests do not need a broker.
+_REDIS_URL = os.environ.get("REDIS_URL", "").strip()
+if TESTING or not _REDIS_URL:
+    CHANNEL_LAYERS = {
+        "default": {"BACKEND": "channels.layers.InMemoryChannelLayer"},
+    }
+else:
+    CHANNEL_LAYERS = {
+        "default": {
+            "BACKEND": "channels_redis.core.RedisChannelLayer",
+            "CONFIG": {"hosts": [_REDIS_URL]},
+        }
+    }

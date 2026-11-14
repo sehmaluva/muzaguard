@@ -37,9 +37,11 @@ function wardLabel(key?: string): string {
 }
 
 function communityRoleLabel(key?: string): string {
-  if (key === "community_member") return "Community member";
-  if (key === "village_head") return "Village head";
-  if (key === "ward_coordinator") return "Ward coordinator";
+  if (key === "community_member" || key === "resident") return "Resident";
+  if (key === "ngo_partner") return "NGO partner";
+  if (key === "village_head") return "Village headman";
+  if (key === "ward_coordinator") return "Chief";
+  if (key === "iks_provider") return "IKS provider";
   return "—";
 }
 
@@ -216,6 +218,16 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
       });
     } finally {
       setFormSubmitting(false);
+    }
+  };
+
+  const setIksAccess = async (item: AlertRecipientRecord, patch: Partial<AlertRecipientRecord>) => {
+    if (!token) return;
+    try {
+      const saved = await api.updateRecipient(token, item.id, patch);
+      setRecipients((current) => current.map((row) => (row.id === saved.id ? { ...row, ...saved } : row)));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "The IKS setting could not be saved.");
     }
   };
 
@@ -585,7 +597,7 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
             <Users size={22} className="text-muted" />
           </div>
           <div className="metric-hint">
-            Chadereka Ward 1
+            Muzarabani District
           </div>
         </div>
 
@@ -868,7 +880,9 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
 
                         <td style={{ fontSize: "0.82rem" }}>{wardLabel(item.ward)}</td>
                         <td style={{ fontSize: "0.82rem" }}>{item.village || "—"}</td>
-                        <td style={{ fontSize: "0.82rem" }}>{communityRoleLabel(item.community_role)}</td>
+                        <td style={{ fontSize: "0.82rem" }}>
+                          {communityRoleLabel(item.community_role)}
+                        </td>
                         <td>
                           <span
                             className="badge"
@@ -1010,6 +1024,25 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                         {canManage && (
                           <td style={{ textAlign: "right" }}>
                             <div style={{ display: "inline-flex", gap: "6px" }}>
+                              {item.community_role === "iks_provider" ? (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                                  onClick={() => void setIksAccess(item, { community_role: "community_member" })}
+                                >
+                                  Revoke IKS provider
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="btn btn-secondary btn-sm"
+                                  style={{ padding: "4px 8px", fontSize: "0.75rem" }}
+                                  onClick={() => void setIksAccess(item, { community_role: "iks_provider" })}
+                                >
+                                  Grant IKS provider
+                                </button>
+                              )}
                               <button
                                 type="button"
                                 className="btn btn-dark btn-sm"
@@ -1205,12 +1238,14 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                   value={formCommunityRole}
                   onChange={(e) => setFormCommunityRole(e.target.value)}
                 >
-                  <option value="community_member">Community member</option>
-                  <option value="village_head">Village head</option>
-                  <option value="ward_coordinator">Ward coordinator</option>
+                  <option value="community_member">Resident (warnings only)</option>
+                  <option value="ngo_partner">NGO partner (warnings only)</option>
+                  <option value="village_head">Village headman</option>
+                  <option value="ward_coordinator">Chief</option>
+                  <option value="iks_provider">IKS provider</option>
                 </select>
                 <span style={{ fontSize: "0.72rem", color: "var(--text-muted)", marginTop: "4px", display: "block" }}>
-                  Self-declared role. Does not grant login.
+                  Village headman, chief, and IKS provider file flood signs. Residents and NGO partners receive warnings only.
                 </span>
               </div>
             </div>
@@ -1636,12 +1671,14 @@ export const CommunityPage: React.FC<CommunityPageProps> = ({
                     onChange={(e) => setEditCommunityRole(e.target.value)}
                   >
                     <option value="">Not set</option>
-                    <option value="community_member">Community member</option>
-                    <option value="village_head">Village head</option>
-                    <option value="ward_coordinator">Ward coordinator</option>
+                    <option value="community_member">Resident (warnings only)</option>
+                    <option value="ngo_partner">NGO partner (warnings only)</option>
+                    <option value="village_head">Village headman</option>
+                    <option value="ward_coordinator">Chief</option>
+                    <option value="iks_provider">IKS provider</option>
                   </select>
                   <span style={{ display: "block", marginTop: "4px", fontSize: "0.75rem", color: "var(--text-muted)" }}>
-                    Self-declared. No dashboard access.
+                    Village headman, chief, and IKS provider file flood signs. Residents and NGO partners receive warnings only.
                   </span>
                 </div>
                 <div>

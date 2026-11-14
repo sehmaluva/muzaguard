@@ -169,10 +169,32 @@ export interface GatedDecision {
   reading_received_at?: string | null;
 }
 
+export interface ThreeCheckItem {
+  met: boolean;
+  detail: string;
+  band?: string;
+}
+
+export interface ThreeCheckDecision {
+  rule: string;
+  device_id?: string;
+  level: "normal" | "watch" | "warning" | "emergency" | string;
+  flood_season: boolean;
+  confidence: "raised" | "ordinary" | string;
+  automatic_action: string;
+  summary: string;
+  checks: {
+    water_level: ThreeCheckItem;
+    rising_trend: ThreeCheckItem;
+    trusted_iks: ThreeCheckItem;
+  };
+}
+
 export interface ReviewPacket {
   device_id: string;
   readings: Reading[];
   gated_decision: GatedDecision;
+  three_check?: ThreeCheckDecision;
   threshold_baseline: BaselineAssessment;
   persistence_baseline: BaselineAssessment;
   iks_corroboration: IksCorroboration;

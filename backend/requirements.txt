@@ -32,8 +32,15 @@ africastalking>=1.0,<2.0
 django-cors-headers>=4.3,<5.0
 
 # ---- Asynchronous Task Queue & Cache ----
+# redis 6+ resolves with Celery 5.4–5.x (Kombu 5.6+) and channels-redis 4.2+.
+# Do not pin redis back to 5.3; that pin conflicts with redis>=6.1.0.
 celery>=5.4,<6.0
 redis>=6.1.0
+
+# ---- WebSocket live readings (HTTP stays on the same ASGI app) ----
+channels>=4.2,<5
+channels-redis>=4.2,<5
+daphne>=4.1,<5
 
 # ---- Production WSGI Server & Static Files ----
 gunicorn>=22.0,<24.0

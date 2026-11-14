@@ -5,9 +5,9 @@ import { AXIS_TICK } from "./chartData";
 
 const LABELS: Record<string, string> = {
   water_level_cm: "River level",
-  rainfall_mm: "Rainfall",
   rate_cm_per_min: "Rate of rise",
-  soil_moisture_pct: "Soil moisture",
+  temperature_c: "Temperature",
+  humidity_pct: "Humidity",
 };
 
 function ShapTooltip({

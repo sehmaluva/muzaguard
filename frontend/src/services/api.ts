@@ -23,14 +23,32 @@ import {
 export * from "../types";
 export * from "./authStorage";
 
-const API_BASE =
-  (import.meta.env.VITE_API_BASE_URL as string | undefined) ??
-  "http://localhost:8000/api";
+const configuredBase = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim();
+const API_BASE = (configuredBase ? configuredBase : "http://localhost:8000/api").replace(/\/+$/, "");
+
+/** WebSocket for live readings, on the same host as the HTTP API. */
+export function readingsWebSocketUrl(token: string): string {
+  let httpOrigin: string;
+  if (/^https?:\/\//i.test(API_BASE)) {
+    httpOrigin = API_BASE.replace(/\/api\/?$/i, "");
+  } else if (typeof window !== "undefined") {
+    httpOrigin = window.location.origin;
+  } else {
+    httpOrigin = "http://localhost:8000";
+  }
+  const wsOrigin = httpOrigin.replace(/^http/i, "ws");
+  const url = new URL("/ws/readings/", wsOrigin.endsWith("/") ? wsOrigin : `${wsOrigin}/`);
+  if (token) url.searchParams.set("token", token);
+  return url.toString();
+}
 
 function authHeaders(token: string | null): HeadersInit {
-  return token
-    ? { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }
-    : { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+  };
+  if (token) headers.Authorization = `Bearer ${token}`;
+  return headers;
 }
 
 let activeRefreshPromise: Promise<string | null> | null = null;
@@ -71,39 +89,21 @@ async function attemptTokenRefresh(): Promise<string | null> {
   return activeRefreshPromise;
 }
 
-async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
-  const currentToken = token ?? loadStoredSession().token;
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...init,
-    headers: { ...authHeaders(currentToken), ...(init?.headers ?? {}) },
-  });
-
-  if (response.status === 401 && path !== "/auth/login/" && path !== "/auth/refresh/") {
-    const freshToken = await attemptTokenRefresh();
-    if (freshToken) {
-      const retryResponse = await fetch(`${API_BASE}${path}`, {
-        ...init,
-        headers: { ...authHeaders(freshToken), ...(init?.headers ?? {}) },
-      });
-      const retryText = await retryResponse.text();
-      const retryBody = retryText ? JSON.parse(retryText) : null;
-      if (retryResponse.ok) {
-        return retryBody as T;
-      }
-    }
-  }
-
-  const text = await response.text();
-  const trimmed = text.trim();
-  const isHtml =
+function isHtmlResponse(response: Response, trimmed: string): boolean {
+  return (
     response.headers.get("content-type")?.includes("text/html") ||
     trimmed.startsWith("<!DOCTYPE") ||
     trimmed.startsWith("<!doctype") ||
-    trimmed.startsWith("<html");
+    trimmed.startsWith("<html")
+  );
+}
 
-  if (isHtml) {
+async function readJson<T>(path: string, response: Response): Promise<T> {
+  const text = await response.text();
+  const trimmed = text.trim();
+  if (isHtmlResponse(response, trimmed)) {
     throw new Error(
-      `API endpoint ${path} returned HTML instead of JSON. Ensure the gateway or backend is properly routed.`
+      `API endpoint ${path} returned HTML instead of JSON (HTTP ${response.status}). Ensure the gateway or backend is properly routed.`
     );
   }
 
@@ -135,6 +135,29 @@ async function request<T>(path: string, token: string | null, init?: RequestInit
     throw new Error(finalMsg);
   }
   return body as T;
+}
+
+async function request<T>(path: string, token: string | null, init?: RequestInit): Promise<T> {
+  const currentToken = token ?? loadStoredSession().token;
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers: { ...authHeaders(currentToken), ...(init?.headers ?? {}) },
+  });
+
+  if (response.status === 401 && path !== "/auth/login/" && path !== "/auth/refresh/") {
+    const freshToken = await attemptTokenRefresh();
+    if (freshToken) {
+      const retryResponse = await fetch(`${API_BASE}${path}`, {
+        ...init,
+        headers: { ...authHeaders(freshToken), ...(init?.headers ?? {}) },
+      });
+      if (retryResponse.ok) {
+        return readJson<T>(path, retryResponse);
+      }
+    }
+  }
+
+  return readJson<T>(path, response);
 }
 
 export const api = {
@@ -272,13 +295,20 @@ export const api = {
   ): Promise<{ results: Reading[]; count: number }> {
     let url = `/sensors/readings/?device_id=${encodeURIComponent(deviceId)}&page_size=${pageSize}`;
     if (since) url += `&since=${encodeURIComponent(since)}`;
-    if (maxPoints) url += `&max_points=${maxPoints}`;
+    if (maxPoints != null) url += `&max_points=${encodeURIComponent(String(maxPoints))}`;
     return request<{ results: Reading[]; count: number }>(url, token);
   },
 
   alerts(token: string, deviceId?: string): Promise<{ results: AlertRecord[]; count?: number }> {
     const query = deviceId ? `?device_id=${encodeURIComponent(deviceId)}` : "";
     return request<{ results: AlertRecord[]; count?: number }>(`/alerts/${query}`, token);
+  },
+
+  allClear(token: string, deviceId: string): Promise<{ device_id: string; status: string; cleared_at: string }> {
+    return request(`/alerts/all-clear/${encodeURIComponent(deviceId)}/`, token, {
+      method: "POST",
+      body: "{}",
+    });
   },
 
   queueAlert(

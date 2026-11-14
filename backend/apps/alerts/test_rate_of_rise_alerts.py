@@ -66,8 +66,8 @@ class PendingAlertAndLatencyTests(APITestCase):
 
     def _high_pair(self, device_id, end=None):
         end = end or timezone.now()
-        first = self._post(device_id, end - timedelta(minutes=10), 10.0)
-        second = self._post(device_id, end, 30.0)
+        first = self._post(device_id, end - timedelta(minutes=1), 26.0)
+        second = self._post(device_id, end, 28.0)
         self.assertEqual(first.status_code, status.HTTP_201_CREATED)
         self.assertEqual(second.status_code, status.HTTP_201_CREATED)
         return second
@@ -78,17 +78,17 @@ class PendingAlertAndLatencyTests(APITestCase):
         self.assertNotIn("due to", english.lower())
         self.assertNotIn("kunaya", _shona.lower())
 
-    def test_high_reading_queues_one_pending_alert_and_does_not_send(self):
+    def test_danger_line_sends_one_emergency_without_approval(self):
         with patch("apps.alerts.services.AfricasTalkingClient") as client_class:
+            client_class.return_value.send_sms.return_value = {"sandbox_message_id": "AT-AUTO"}
             self._high_pair("NODE-A")
-            client_class.assert_not_called()
+            self.assertTrue(client_class.return_value.send_sms.called)
 
         alerts = list(Alert.objects.filter(device_id="NODE-A"))
         self.assertEqual(len(alerts), 1)
-        self.assertEqual(alerts[0].status, Alert.STATUS_PENDING)
-        self.assertEqual(alerts[0].risk_level, Alert.RISK_HIGH)
+        self.assertEqual(alerts[0].status, Alert.STATUS_SENT)
+        self.assertEqual(alerts[0].risk_level, "emergency")
         self.assertEqual(alerts[0].forecast_status, Alert.FORECAST_RATE)
-        self.assertIsNone(alerts[0].approved_at)
 
     def test_another_high_reading_does_not_duplicate_the_pending_alert(self):
         end = timezone.now() - timedelta(minutes=15)
@@ -97,34 +97,26 @@ class PendingAlertAndLatencyTests(APITestCase):
         self.assertEqual(later.status_code, status.HTTP_201_CREATED)
 
         self.assertEqual(Alert.objects.filter(device_id="NODE-B").count(), 1)
-        self.assertEqual(Alert.objects.get(device_id="NODE-B").status, Alert.STATUS_PENDING)
+        self.assertEqual(Alert.objects.get(device_id="NODE-B").status, Alert.STATUS_SENT)
 
-    def test_a_new_rise_after_normal_queues_a_second_alert(self):
-        # The first rise is old enough to fall outside the rate window, so a
-        # later flat pair can record a normal level and close the event.
-        start = timezone.now() - timedelta(minutes=180)
-        self._high_pair("NODE-C", start)
-        MonitoringNode.objects.filter(device_id="NODE-C").update(ward="ward_1")
+    def test_a_new_rise_after_normal_sends_a_second_alert(self):
+        from apps.alerts.services import clear_station
+
+        start = timezone.now() - timedelta(minutes=30)
         with patch("apps.alerts.services.AfricasTalkingClient", return_value=MockAfricasTalkingClient()):
-            approve_alert(Alert.objects.get(device_id="NODE-C").pk, self.rescue, "Gauge confirmed.")
-        # Keep every sample at or before the server clock. The gaps are unchanged:
-        # a flat 15-minute pair, then a later rise, all inside the 60-minute window.
-        flat_end = timezone.now() - timedelta(minutes=40)
-        flat_first = self._post("NODE-C", flat_end - timedelta(minutes=15), 30.0)
-        flat_second = self._post("NODE-C", flat_end, 30.0)
-        self.assertEqual(flat_first.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(flat_second.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(Alert.objects.filter(device_id="NODE-C").count(), 1)
-        rise_first = self._post("NODE-C", flat_end + timedelta(minutes=10), 30.0)
-        rise_second = self._post("NODE-C", flat_end + timedelta(minutes=20), 60.0)
-        self.assertEqual(rise_first.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(rise_second.status_code, status.HTTP_201_CREATED)
-
+            self._high_pair("NODE-C", start)
+            self.assertEqual(Alert.objects.filter(device_id="NODE-C").count(), 1)
+            clear_station("NODE-C", self.rescue)
+            Alert.objects.filter(device_id="NODE-C").update(
+                created_at=timezone.now() - timedelta(minutes=31)
+            )
+            flat_end = timezone.now() - timedelta(minutes=5)
+            self._post("NODE-C", flat_end - timedelta(minutes=2), 8.0)
+            self._post("NODE-C", flat_end - timedelta(minutes=1), 8.0)
+            self._post("NODE-C", flat_end, 8.0)
+            self._post("NODE-C", timezone.now() - timedelta(seconds=30), 26.0)
+            self._post("NODE-C", timezone.now(), 27.0)
         self.assertEqual(Alert.objects.filter(device_id="NODE-C").count(), 2)
-        self.assertEqual(
-            Alert.objects.filter(device_id="NODE-C", status=Alert.STATUS_PENDING).count(),
-            1,
-        )
 
     def test_flat_readings_and_reports_do_not_queue_an_alert(self):
         indicator = Indicator.objects.get(code="R1")
@@ -147,7 +139,7 @@ class PendingAlertAndLatencyTests(APITestCase):
         assessment = RiskAssessment.objects.filter(device_id="NODE-FLAT").order_by("-pk").first()
         self.assertEqual(assessment.risk_level, "normal")
         self.assertFalse(assessment.corroboration_applied)
-        self.assertEqual(assessment.corroboration_status, "noted")
+        self.assertEqual(assessment.corroboration_status, "none")
 
     def test_reports_without_a_sensor_do_not_queue_an_alert(self):
         indicator = Indicator.objects.get(code="R1")
@@ -185,12 +177,8 @@ class PendingAlertAndLatencyTests(APITestCase):
         self.assertEqual(alert.assessment_created_at, assessment.created_at)
         self.assertEqual(alert.assessment_id, assessment.pk)
 
-        MonitoringNode.objects.filter(device_id="NODE-TIME").update(ward="ward_1")
-        with patch("apps.alerts.services.AfricasTalkingClient", return_value=MockAfricasTalkingClient()):
-            approved = approve_alert(alert.pk, self.rescue, "Community and gauge agree.")
-
+        approved = alert
         approved.refresh_from_db()
-        self.assertEqual(approved.approved_by, self.rescue)
         self.assertIsNotNone(approved.approved_at)
         delivery = AlertDelivery.objects.filter(alert=approved, status=AlertDelivery.STATUS_SENT).get()
         self.assertIsNotNone(delivery.created_at)
@@ -204,7 +192,7 @@ class PendingAlertAndLatencyTests(APITestCase):
         rows = list(csv.DictReader(StringIO(exported.content.decode())))
         self.assertEqual(len(rows), 1)
         row = rows[0]
-        self.assertEqual(row["approved_by"], "latency_rescue")
+        self.assertEqual(row["approved_by"], "")
         self.assertTrue(row["reading_received_at"])
         self.assertTrue(row["assessment_created_at"])
         self.assertTrue(row["alert_queued_at"])
@@ -216,7 +204,7 @@ class PendingAlertAndLatencyTests(APITestCase):
 
         detail = self.client.get(f"/api/alerts/{approved.pk}/")
         self.assertEqual(detail.status_code, status.HTTP_200_OK)
-        self.assertEqual(detail.data["approved_by_username"], "latency_rescue")
+        self.assertFalse(detail.data["approved_by_username"])
         self.assertIsNotNone(detail.data["reading_received_at"])
         self.assertIsNotNone(detail.data["assessment_created_at"])
         self.assertIsNotNone(detail.data["queued_at"])

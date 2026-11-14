@@ -31,7 +31,12 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
   const [actionNotice, setActionNotice] = useState<string | null>(null);
 
   const gated = review?.gated_decision ?? null;
-  const reportIds = gated?.contributing_report_ids ?? [];
+  const rule = review?.three_check ?? null;
+  const checks = [
+    ["Check 1 · Water level", "2 readings at or above watch (20 cm / 10 cm gap) or danger (25 cm / 5 cm gap).", rule?.checks.water_level],
+    ["Check 2 · Rising trend", "2 rising steps across 3 readings. A single spike is ignored.", rule?.checks.rising_trend],
+    ["Check 3 · Trusted IKS", "A recent flood-sign report from an approved IKS provider, village head, or ward coordinator.", rule?.checks.trusted_iks],
+  ] as const;
 
   const handleQueue = async () => {
     if (!canDecide) return;
@@ -51,7 +56,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
     <div className="eoc-page">
       <header className="eoc-page-header">
         <div>
-          <span className="eoc-eyebrow">RATE OF RISE</span>
+          <span className="eoc-eyebrow">THREE-CHECK RULE</span>
           <h1 className="eoc-page-title">Risk decision</h1>
         </div>
 
@@ -116,39 +121,54 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
       <div className="eoc-panel" style={{ marginBottom: "22px" }}>
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">OPERATIONAL RULE</span>
-            <h3>Rate of rise</h3>
+            <span className="panel-kicker">ACTIVE RULE</span>
+            <h3>Three-check automatic rule</h3>
           </div>
-          {gated ? <StatusBadge type="risk" value={gated.risk_level} /> : null}
+          <span className="badge">{rule?.level ? rule.level : "—"}</span>
         </div>
 
         <div className="eoc-panel-body">
           <p className="threat-explanation">
-            {gated?.explanation || "Need two readings in the rate window."}
+            {rule?.summary || "Waiting for station readings."}
           </p>
           <p className="text-muted">
-            Sensor level before reports: {gated?.sensor_risk_level || "—"}.
-            {" "}
-            Rate: {gated?.rate_cm_per_min != null ? `${gated.rate_cm_per_min.toFixed(3)} cm/min` : "—"}.
-            {" "}
-            Window: {gated?.window_minutes != null ? `${gated.window_minutes} min` : "—"}.
+            Flood season is 15 Nov–31 Mar
+            {rule ? ` (${rule.flood_season ? "in season, confidence raised" : "outside the season"})` : ""}.
+            Confirmed danger is Emergency in any month.
           </p>
-          <p className="text-muted" title="Reporter support does not change sensor risk.">
-            Reporter support is separate from sensor risk.
-            {gated?.corroboration_applied
-              ? " Historical: this decision raised the level once; that rule is retired."
-              : " Reports do not change this risk."}
-            {reportIds.length ? ` Report ids: ${reportIds.join(", ")}.` : ""}
+          <div className="table-responsive">
+            <table className="eoc-table">
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>Rule</th>
+                  <th>Now</th>
+                </tr>
+              </thead>
+              <tbody>
+                {checks.map(([title, text, item]) => (
+                  <tr key={title}>
+                    <td><strong>{title}</strong></td>
+                    <td>{text}</td>
+                    <td>{item ? (item.met ? "Met" : "Not met") : "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="text-muted">
+            Normal: no public SMS, buzzer off. Watch: buzzer on, no public SMS.
+            Warning and Emergency: automatic public SMS and buzzer.
+            {rule?.automatic_action ? ` This station: ${rule.automatic_action}` : ""}
           </p>
-          {gated?.corroboration_reason ? <p>{gated.corroboration_reason}</p> : null}
         </div>
       </div>
 
       <div className="eoc-panel">
         <div className="eoc-panel-header">
           <div>
-            <span className="panel-kicker">COMPARISON ONLY</span>
-            <h3>Comparison notes</h3>
+            <span className="panel-kicker">BACKGROUND NOTES</span>
+            <h3>Rate of rise and thresholds</h3>
           </div>
         </div>
 
@@ -166,7 +186,7 @@ export const ForecastPage: React.FC<ForecastPageProps> = ({
                 <td><strong>Rate-of-rise rule</strong></td>
                 <td><StatusBadge type="risk" value={gated?.risk_level} size="sm" /></td>
                 <td>
-                  Queues a warning. Public SMS needs coordinator approval.
+                  Background only. It does not set the automatic SMS or buzzer level.
                 </td>
               </tr>
               <tr>
