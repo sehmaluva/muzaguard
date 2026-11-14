@@ -1,243 +1,243 @@
-# ─────────────────────────────────────────────────────────────
-# Render Infrastructure as Code (Blueprint) for MuzaGuard
-# Neon PostgreSQL/PostGIS + Redis + Django Backend + Celery Worker + React SPA
-# ─────────────────────────────────────────────────────────────
+# # ─────────────────────────────────────────────────────────────
+# # Render Infrastructure as Code (Blueprint) for MuzaGuard
+# # Neon PostgreSQL/PostGIS + Redis + Django Backend + Celery Worker + React SPA
+# # ─────────────────────────────────────────────────────────────
 
-services:
-  # ---- 1. In-Memory Redis Message Broker for Celery ----
-  - type: redis
-    name: muzaguard-redis
-    plan: starter
-    region: frankfurt
-    ipAllowList: []
+# services:
+#   # ---- 1. In-Memory Redis Message Broker for Celery ----
+#   - type: redis
+#     name: muzaguard-redis
+#     plan: starter
+#     region: frankfurt
+#     ipAllowList: []
 
-  # ---- 2. Django REST API + GeoDjango Web Service ----
-  - type: web
-    name: muzaguard-backend
-    runtime: docker
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
-    # HTTP and WebSocket on one ASGI process. Celery stays on the worker service.
-    # Render's Docker Command replaces the image ENTRYPOINT, so a bare
-    # `daphne -p 8000` never runs entrypoint.sh: migrations are skipped, and the
-    # process ignores $PORT. The proxy then answers with an HTML error page. The
-    # dashboard reports that as
-    # "API endpoint /monitoring/nodes/ returned HTML instead of JSON."
-    dockerCommand: /app/entrypoint.sh daphne
-    plan: starter
-    region: frankfurt
-    # Database-free. /api/health/ stays for the dashboard and does query Neon.
-    # If a blueprint sync does not update an existing service, set this path
-    # in the Render dashboard as well.
-    healthCheckPath: /healthz/
-    envVars:
-      # Prompts for your Neon database connection string during deploy:
-      - key: DATABASE_URL
-        sync: false
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: muzaguard-redis
-          property: connectionString
-      - key: CELERY_BROKER_URL
-        fromService:
-          type: redis
-          name: muzaguard-redis
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
-        fromService:
-          type: redis
-          name: muzaguard-redis
-          property: connectionString
-      - key: DJANGO_DEBUG
-        value: "false"
-      - key: DJANGO_ALLOWED_HOSTS
-        value: "localhost,127.0.0.1,.onrender.com"
-      # Static site from the muzaguard-frontend service below. Render's default
-      # hostname follows the service name (same pattern as muzaguard-backend).
-      # Replace this if the live dashboard URL differs.
-      - key: DJANGO_CORS_ALLOWED_ORIGINS
-        value: "https://muzaguard-frontend.onrender.com"
-      - key: DJANGO_SECRET_KEY
-        generateValue: true
-      - key: JWT_SIGNING_KEY
-        generateValue: true
-      # Generated per deployment. Not Fernet-formatted; the app derives a key.
-      # To rotate, prepend a new secret and keep the previous one, comma-separated.
-      - key: PHONE_ENCRYPTION_KEY
-        generateValue: true
-      - key: PHONE_HASH_KEY
-        generateValue: true
-      - key: MUZAGUARD_DEVICE_API_KEY
-        value: "change-me"
-      - key: SMS_PROVIDER
-        value: "africastalking"
-      - key: USSD_SERVICE_CODE
-        value: "*384#"
-      - key: AFRICASTALKING_USERNAME
-        sync: false
-      - key: AFRICASTALKING_API_KEY
-        sync: false
-      - key: AFRICASTALKING_SENDER_ID
-        sync: false
-      - key: TWILIO_ACCOUNT_SID
-        sync: false
-      - key: TWILIO_AUTH_TOKEN
-        sync: false
-      - key: TWILIO_FROM_NUMBER
-        sync: false
-      - key: TWILIO_MESSAGING_SERVICE_SID
-        sync: false
-      - key: WHATSAPP_ACCESS_TOKEN
-        sync: false
-      - key: WHATSAPP_PHONE_NUMBER_ID
-        sync: false
-      - key: WHATSAPP_API_VERSION
-        value: "v26.0"
-      - key: WHATSAPP_VERIFY_TOKEN
-        value: "muzaguard-dev"
-      - key: WHATSAPP_APP_SECRET
-        sync: false
-      # Inbound photos and voice notes are stored in Postgres (IksMedia.data),
-      # not on this service's disk. Download uses WHATSAPP_ACCESS_TOKEN above.
-      # 10485760 is 10 MB. Omit the variable to keep that default.
-      - key: IKS_MEDIA_MAX_BYTES
-        value: "10485760"
+#   # ---- 2. Django REST API + GeoDjango Web Service ----
+#   - type: web
+#     name: muzaguard-backend
+#     runtime: docker
+#     dockerfilePath: ./backend/Dockerfile
+#     dockerContext: ./backend
+#     # HTTP and WebSocket on one ASGI process. Celery stays on the worker service.
+#     # Render's Docker Command replaces the image ENTRYPOINT, so a bare
+#     # `daphne -p 8000` never runs entrypoint.sh: migrations are skipped, and the
+#     # process ignores $PORT. The proxy then answers with an HTML error page. The
+#     # dashboard reports that as
+#     # "API endpoint /monitoring/nodes/ returned HTML instead of JSON."
+#     dockerCommand: /app/entrypoint.sh daphne
+#     plan: starter
+#     region: frankfurt
+#     # Database-free. /api/health/ stays for the dashboard and does query Neon.
+#     # If a blueprint sync does not update an existing service, set this path
+#     # in the Render dashboard as well.
+#     healthCheckPath: /healthz/
+#     envVars:
+#       # Prompts for your Neon database connection string during deploy:
+#       - key: DATABASE_URL
+#         sync: false
+#       - key: REDIS_URL
+#         fromService:
+#           type: redis
+#           name: muzaguard-redis
+#           property: connectionString
+#       - key: CELERY_BROKER_URL
+#         fromService:
+#           type: redis
+#           name: muzaguard-redis
+#           property: connectionString
+#       - key: CELERY_RESULT_BACKEND
+#         fromService:
+#           type: redis
+#           name: muzaguard-redis
+#           property: connectionString
+#       - key: DJANGO_DEBUG
+#         value: "false"
+#       - key: DJANGO_ALLOWED_HOSTS
+#         value: "localhost,127.0.0.1,.onrender.com"
+#       # Static site from the muzaguard-frontend service below. Render's default
+#       # hostname follows the service name (same pattern as muzaguard-backend).
+#       # Replace this if the live dashboard URL differs.
+#       - key: DJANGO_CORS_ALLOWED_ORIGINS
+#         value: "https://muzaguard-frontend.onrender.com"
+#       - key: DJANGO_SECRET_KEY
+#         generateValue: true
+#       - key: JWT_SIGNING_KEY
+#         generateValue: true
+#       # Generated per deployment. Not Fernet-formatted; the app derives a key.
+#       # To rotate, prepend a new secret and keep the previous one, comma-separated.
+#       - key: PHONE_ENCRYPTION_KEY
+#         generateValue: true
+#       - key: PHONE_HASH_KEY
+#         generateValue: true
+#       - key: MUZAGUARD_DEVICE_API_KEY
+#         value: "change-me"
+#       - key: SMS_PROVIDER
+#         value: "africastalking"
+#       - key: USSD_SERVICE_CODE
+#         value: "*384#"
+#       - key: AFRICASTALKING_USERNAME
+#         sync: false
+#       - key: AFRICASTALKING_API_KEY
+#         sync: false
+#       - key: AFRICASTALKING_SENDER_ID
+#         sync: false
+#       - key: TWILIO_ACCOUNT_SID
+#         sync: false
+#       - key: TWILIO_AUTH_TOKEN
+#         sync: false
+#       - key: TWILIO_FROM_NUMBER
+#         sync: false
+#       - key: TWILIO_MESSAGING_SERVICE_SID
+#         sync: false
+#       - key: WHATSAPP_ACCESS_TOKEN
+#         sync: false
+#       - key: WHATSAPP_PHONE_NUMBER_ID
+#         sync: false
+#       - key: WHATSAPP_API_VERSION
+#         value: "v26.0"
+#       - key: WHATSAPP_VERIFY_TOKEN
+#         value: "muzaguard-dev"
+#       - key: WHATSAPP_APP_SECRET
+#         sync: false
+#       # Inbound photos and voice notes are stored in Postgres (IksMedia.data),
+#       # not on this service's disk. Download uses WHATSAPP_ACCESS_TOKEN above.
+#       # 10485760 is 10 MB. Omit the variable to keep that default.
+#       - key: IKS_MEDIA_MAX_BYTES
+#         value: "10485760"
 
-  # ---- 3. Asynchronous Celery Broadcast Worker ----
-  - type: worker
-    name: muzaguard-worker
-    runtime: docker
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
-    dockerCommand: celery -A config worker -l info --concurrency=2
-    plan: starter
-    region: frankfurt
-    envVars:
-      - key: DATABASE_URL
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: DATABASE_URL
-      - key: REDIS_URL
-        fromService:
-          type: redis
-          name: muzaguard-redis
-          property: connectionString
-      - key: CELERY_BROKER_URL
-        fromService:
-          type: redis
-          name: muzaguard-redis
-          property: connectionString
-      - key: CELERY_RESULT_BACKEND
-        fromService:
-          type: redis
-          name: muzaguard-redis
-          property: connectionString
-      - key: DJANGO_DEBUG
-        value: "false"
-      - key: DJANGO_SECRET_KEY
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: DJANGO_SECRET_KEY
-      - key: JWT_SIGNING_KEY
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: JWT_SIGNING_KEY
-      - key: PHONE_ENCRYPTION_KEY
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: PHONE_ENCRYPTION_KEY
-      - key: PHONE_HASH_KEY
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: PHONE_HASH_KEY
-      - key: SMS_PROVIDER
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: SMS_PROVIDER
-      - key: USSD_SERVICE_CODE
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: USSD_SERVICE_CODE
-      - key: AFRICASTALKING_USERNAME
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: AFRICASTALKING_USERNAME
-      - key: AFRICASTALKING_API_KEY
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: AFRICASTALKING_API_KEY
-      - key: AFRICASTALKING_SENDER_ID
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: AFRICASTALKING_SENDER_ID
-      - key: TWILIO_ACCOUNT_SID
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: TWILIO_ACCOUNT_SID
-      - key: TWILIO_AUTH_TOKEN
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: TWILIO_AUTH_TOKEN
-      - key: TWILIO_FROM_NUMBER
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: TWILIO_FROM_NUMBER
-      - key: TWILIO_MESSAGING_SERVICE_SID
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: TWILIO_MESSAGING_SERVICE_SID
-      - key: WHATSAPP_ACCESS_TOKEN
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: WHATSAPP_ACCESS_TOKEN
-      - key: WHATSAPP_PHONE_NUMBER_ID
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: WHATSAPP_PHONE_NUMBER_ID
-      - key: WHATSAPP_API_VERSION
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: WHATSAPP_API_VERSION
-      - key: WHATSAPP_VERIFY_TOKEN
-        fromService:
-          type: web
-          name: muzaguard-backend
-          envVarKey: WHATSAPP_VERIFY_TOKEN
-      # Photos and voice notes are downloaded on muzaguard-backend and stored
-      # in Postgres. This worker does not fetch WhatsApp media.
+#   # ---- 3. Asynchronous Celery Broadcast Worker ----
+#   - type: worker
+#     name: muzaguard-worker
+#     runtime: docker
+#     dockerfilePath: ./backend/Dockerfile
+#     dockerContext: ./backend
+#     dockerCommand: celery -A config worker -l info --concurrency=2
+#     plan: starter
+#     region: frankfurt
+#     envVars:
+#       - key: DATABASE_URL
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: DATABASE_URL
+#       - key: REDIS_URL
+#         fromService:
+#           type: redis
+#           name: muzaguard-redis
+#           property: connectionString
+#       - key: CELERY_BROKER_URL
+#         fromService:
+#           type: redis
+#           name: muzaguard-redis
+#           property: connectionString
+#       - key: CELERY_RESULT_BACKEND
+#         fromService:
+#           type: redis
+#           name: muzaguard-redis
+#           property: connectionString
+#       - key: DJANGO_DEBUG
+#         value: "false"
+#       - key: DJANGO_SECRET_KEY
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: DJANGO_SECRET_KEY
+#       - key: JWT_SIGNING_KEY
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: JWT_SIGNING_KEY
+#       - key: PHONE_ENCRYPTION_KEY
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: PHONE_ENCRYPTION_KEY
+#       - key: PHONE_HASH_KEY
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: PHONE_HASH_KEY
+#       - key: SMS_PROVIDER
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: SMS_PROVIDER
+#       - key: USSD_SERVICE_CODE
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: USSD_SERVICE_CODE
+#       - key: AFRICASTALKING_USERNAME
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: AFRICASTALKING_USERNAME
+#       - key: AFRICASTALKING_API_KEY
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: AFRICASTALKING_API_KEY
+#       - key: AFRICASTALKING_SENDER_ID
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: AFRICASTALKING_SENDER_ID
+#       - key: TWILIO_ACCOUNT_SID
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: TWILIO_ACCOUNT_SID
+#       - key: TWILIO_AUTH_TOKEN
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: TWILIO_AUTH_TOKEN
+#       - key: TWILIO_FROM_NUMBER
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: TWILIO_FROM_NUMBER
+#       - key: TWILIO_MESSAGING_SERVICE_SID
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: TWILIO_MESSAGING_SERVICE_SID
+#       - key: WHATSAPP_ACCESS_TOKEN
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: WHATSAPP_ACCESS_TOKEN
+#       - key: WHATSAPP_PHONE_NUMBER_ID
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: WHATSAPP_PHONE_NUMBER_ID
+#       - key: WHATSAPP_API_VERSION
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: WHATSAPP_API_VERSION
+#       - key: WHATSAPP_VERIFY_TOKEN
+#         fromService:
+#           type: web
+#           name: muzaguard-backend
+#           envVarKey: WHATSAPP_VERIFY_TOKEN
+#       # Photos and voice notes are downloaded on muzaguard-backend and stored
+#       # in Postgres. This worker does not fetch WhatsApp media.
 
-  # ---- 4. React Single Page Application (Static Site) ----
-  - type: web
-    name: muzaguard-frontend
-    runtime: static
-    buildCommand: cd frontend && npm install --legacy-peer-deps && npm run build
-    staticPublishPath: ./frontend/dist
-    # SPA fallback on this static host only. It does not proxy /api.
-    # VITE_API_BASE_URL below must stay an absolute backend origin. A relative
-    # /api would be rewritten to index.html, and the dashboard would report
-    # HTML instead of JSON for /monitoring/nodes/.
-    routes:
-      - type: rewrite
-        source: /*
-        destination: /index.html
-    envVars:
-      - key: VITE_API_BASE_URL
-        value: https://muzaguard-backend.onrender.com/api
+#   # ---- 4. React Single Page Application (Static Site) ----
+#   - type: web
+#     name: muzaguard-frontend
+#     runtime: static
+#     buildCommand: cd frontend && npm install --legacy-peer-deps && npm run build
+#     staticPublishPath: ./frontend/dist
+#     # SPA fallback on this static host only. It does not proxy /api.
+#     # VITE_API_BASE_URL below must stay an absolute backend origin. A relative
+#     # /api would be rewritten to index.html, and the dashboard would report
+#     # HTML instead of JSON for /monitoring/nodes/.
+#     routes:
+#       - type: rewrite
+#         source: /*
+#         destination: /index.html
+#     envVars:
+#       - key: VITE_API_BASE_URL
+#         value: https://muzaguard-backend.onrender.com/api

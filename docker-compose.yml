@@ -74,10 +74,7 @@ services:
 
   # ---- Celery Asynchronous Background Worker ----
   celery_worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    image: localhost/muzaguard_celery_worker:latest
+    image: localhost/muzaguard_backend:latest
     container_name: muzaguard_celery_worker
     restart: unless-stopped
     command: celery -A config worker -l info --concurrency=4

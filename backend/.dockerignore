@@ -1,3 +1,4 @@
+# Virtual environment & Python bytecode
 .venv
 __pycache__
 *.pyc
@@ -8,5 +9,22 @@ __pycache__
 .pytest_cache
 .coverage
 htmlcov/
+
+# Git
 .git
 .gitignore
+
+# Environment files (injected at runtime via compose / secrets)
+.env
+.env.*
+!.env.example
+
+# Local generated static and media
+staticfiles/
+media/
+
+# Logs & temp files
+*.log
+.DS_Store
+_bootstrap.sh
+README.md

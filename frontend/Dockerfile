@@ -1,10 +1,15 @@
+# syntax=docker/dockerfile:1
 # Stage 1: Build React application
-FROM node:20-alpine AS builder
+FROM node:22-alpine AS builder
 
 WORKDIR /app
 
-COPY package*.json ./
-RUN npm ci --legacy-peer-deps
+COPY package*.json .npmrc ./
+# Verify build tools and cache npm downloads across builds
+RUN --mount=type=cache,target=/root/.npm \
+    npm ci --include=dev \
+    && ./node_modules/.bin/tsc --version \
+    && ./node_modules/.bin/vite --version
 
 COPY . .
 

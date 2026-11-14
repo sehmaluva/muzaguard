@@ -1,7 +1,23 @@
+# Node dependencies and build artifacts
 node_modules
 dist
+
+# Git
 .git
 .gitignore
+
+# Environment files
+.env
+.env.*
+!.env.example
+
+# Logs and debug files
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+*.log
+
+# OS & misc files
+.DS_Store
+_bootstrap.sh
+README.md
