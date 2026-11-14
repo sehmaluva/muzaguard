@@ -34,9 +34,10 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
     }
   }
 
-  const fillAccount = (user: string) => {
+  const fillAccount = (user: "admin" | "rescue" | "viewer") => {
     setUsername(user);
-    setPassword("Pass12345!");
+    setPassword({ admin: "admin123", rescue: "rescue123", viewer: "viewer123" }[user]);
+    setError("");
   };
 
   return (
@@ -103,7 +104,7 @@ export default function LoginPage({ onLogin }: LoginPageProps) {
             <button
               type="button"
               className="btn-link"
-              onClick={() => fillAccount("rescue_coordinator")}
+              onClick={() => fillAccount("rescue")}
             >
               Coordinator
             </button>

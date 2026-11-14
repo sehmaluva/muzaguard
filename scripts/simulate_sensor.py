@@ -22,7 +22,7 @@ def build_reading(state, scenario, rng, step_index):
 
     if scenario == "normal":
         rainfall = max(0.0, rng.gauss(0.5, 0.4))
-        state["water"] = 32.0 + rng.gauss(0, 1.0)
+        state["water"] = 15.0 + rng.gauss(0, 1.0)
         state["soil"] = min(75.0, max(40.0, state["soil"] + rng.gauss(0, 0.2)))
     elif scenario == "rising":
         rainfall = max(0.0, rng.gauss(6.0, 1.5))
@@ -38,7 +38,7 @@ def build_reading(state, scenario, rng, step_index):
         cycle_step = step_index % 25
         if cycle_step < 5:
             # Baseline calm
-            state["water"] = 32.0 + rng.gauss(0, 0.8)
+            state["water"] = 15.0 + rng.gauss(0, 0.8)
             rainfall = 0.0
         elif cycle_step < 12:
             # Sudden heavy rain & rising
@@ -53,7 +53,9 @@ def build_reading(state, scenario, rng, step_index):
         else:
             # Dangerous high plateau
             rainfall = round(rng.uniform(2.0, 8.0), 1)
-            state["water"] = max(195.0, min(240.0, state["water"] + rng.gauss(-1.5, 2.0)))
+            state["water"] = max(
+                195.0, min(240.0, state["water"] + rng.gauss(-1.5, 2.0))
+            )
             rain_detected = rainfall > 3.0
 
         state["soil"] = min(99.0, max(45.0, 45.0 + (state["water"] / 240.0) * 50.0))
@@ -66,7 +68,9 @@ def build_reading(state, scenario, rng, step_index):
         "water_level_cm": water_level,
         "rainfall_mm": round(rainfall, 1),
         "temperature_c": round(25.5 + rng.gauss(0, 0.8), 1),
-        "humidity_pct": round(min(99.0, max(30.0, 60.0 + rainfall * 1.2 + rng.gauss(0, 1.5))), 1),
+        "humidity_pct": round(
+            min(99.0, max(30.0, 60.0 + rainfall * 1.2 + rng.gauss(0, 1.5))), 1
+        ),
         "soil_moisture_pct": round(state["soil"], 1),
         "battery_voltage": round(4.85 + rng.uniform(-0.02, 0.02), 2),
         "is_simulated": True,
@@ -120,7 +124,9 @@ def parse_args():
         help="Simulation scenario: 'normal', 'rising', or 'flash_flood' (default: flash_flood)",
     )
     args = parser.parse_args()
-    effective_interval = args.interval if args.interval is not None else args.hours * 3600.0
+    effective_interval = (
+        args.interval if args.interval is not None else args.hours * 60.0
+    )
     if effective_interval <= 0:
         parser.error("interval must be positive")
     args.effective_interval = effective_interval
@@ -144,7 +150,9 @@ def main():
     print("MuzaGuard telemetry demo simulator")
     print(f" Target Endpoint : {endpoint}")
     print(f" Device ID       : {device_id}")
-    print(f" Scenario        : {args.scenario} (Interval: {args.effective_interval:g}s / {args.effective_interval/3600.0:.2f}h)")
+    print(
+        f" Scenario        : {args.scenario} (Interval: {args.effective_interval:g}s / {args.effective_interval/60.0:.2f}h)"
+    )
     print(f" Coordinate      : ({lat}, {lng}) Chadereka Ward 1")
     print("=" * 68)
     print("Tip: Keep the web dashboard open to watch the live hydrograph update!\n")
@@ -168,9 +176,9 @@ def main():
                 risk_tag = (
                     "🚨 [CRITICAL FLOOD]"
                     if water >= 140.0
-                    else "⚡ [MODERATE WARNING]"
-                    if water >= 75.0
-                    else "🟢 [NORMAL SAFE]"
+                    else (
+                        "⚡ [MODERATE WARNING]" if water >= 75.0 else "🟢 [NORMAL SAFE]"
+                    )
                 )
 
                 print(
@@ -180,7 +188,11 @@ def main():
                     flush=True,
                 )
             except requests.RequestException as exc:
-                print(f"❌ Connection error to {endpoint}: {exc}", file=sys.stderr, flush=True)
+                print(
+                    f"❌ Connection error to {endpoint}: {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
 
             time.sleep(args.effective_interval)
     except KeyboardInterrupt:

@@ -387,11 +387,15 @@ AFRICASTALKING_SENDER_ID = os.environ.get("AFRICASTALKING_SENDER_ID")
 TWILIO_ACCOUNT_SID = os.environ.get("TWILIO_ACCOUNT_SID", "").strip()
 TWILIO_AUTH_TOKEN = os.environ.get("TWILIO_AUTH_TOKEN", "").strip()
 TWILIO_FROM_NUMBER = os.environ.get("TWILIO_FROM_NUMBER", "").strip()
-TWILIO_MESSAGING_SERVICE_SID = os.environ.get("TWILIO_MESSAGING_SERVICE_SID", "").strip()
+TWILIO_MESSAGING_SERVICE_SID = os.environ.get(
+    "TWILIO_MESSAGING_SERVICE_SID", ""
+).strip()
 ALERTS_ESCALATION_MINUTES = float(os.environ.get("ALERTS_ESCALATION_MINUTES", "15"))
 # Demo only. Not a validated duty-roster policy. One Celery countdown per
 # pending warning; the worker does not poll the database on a timer.
-COORDINATOR_ATTENTION_MINUTES = float(os.environ.get("COORDINATOR_ATTENTION_MINUTES", "15"))
+COORDINATOR_ATTENTION_MINUTES = float(
+    os.environ.get("COORDINATOR_ATTENTION_MINUTES", "15")
+)
 
 # Chadereka Ward 1, near the Hoya and Musengezi confluence, used when a
 # report does not carry its own coordinates.
@@ -402,7 +406,9 @@ IKS_DEFAULT_LNG = float(os.environ.get("IKS_DEFAULT_LNG", "31.05"))
 # environment variable does not crash a deploy. Confidence still decides
 # whether a classified report qualifies for the count.
 IKS_CORROBORATION_HOURS = float(os.environ.get("IKS_CORROBORATION_HOURS", "12"))
-IKS_CORROBORATION_MIN_REPORTS = int(os.environ.get("IKS_CORROBORATION_MIN_REPORTS", "2"))
+IKS_CORROBORATION_MIN_REPORTS = int(
+    os.environ.get("IKS_CORROBORATION_MIN_REPORTS", "2")
+)
 IKS_CORROBORATION_MIN_CONFIDENCE = int(
     os.environ.get("IKS_CORROBORATION_MIN_CONFIDENCE", "3")
 )
@@ -466,6 +472,17 @@ else:
     CHANNEL_LAYERS = {
         "default": {
             "BACKEND": "channels_redis.core.RedisChannelLayer",
-            "CONFIG": {"hosts": [_REDIS_URL]},
+            "CONFIG": {
+                "hosts": [
+                    {
+                        "address": _REDIS_URL,
+                        # Channels blocks for 5s waiting for messages. redis-py
+                        # 8 defaults to a 5s read timeout, racing that response
+                        # and disconnecting idle WebSockets. Allow headroom.
+                        "socket_timeout": 10,
+                        "socket_connect_timeout": 5,
+                    }
+                ]
+            },
         }
     }
